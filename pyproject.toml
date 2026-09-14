@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arborist"
+version = "0.1.0"
+description = "A class-based, HDF5-native rewrite of SatGen: dark matter subhalo merger trees, orbit integration, and optional empirical baryonic physics."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Sebastian Monzon", email = "s.monzon@yale.edu" },
+]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+    "h5py>=3.8",
+    "networkx>=3.0",
+    "colossus>=1.3",
+]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.7"]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+# The Green & van den Bosch (2019) tidal-stripping profile needs its
+# DASH-calibration interpolation tables (enclosed-mass, velocity-
+# dispersion), copied from SatGen's own src/etc/ -- see
+# arborist/potentials/green.py's module docstring.
+arborist = ["potentials/etc/*.npy"]

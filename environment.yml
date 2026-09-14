@@ -1,0 +1,10 @@
+# Provisions a Python interpreter (+ pip) only -- it deliberately does
+# NOT duplicate arborist's dependency list. pyproject.toml is the
+# single source of truth for those; see the README's "Installing"
+# section for the pip install step that reads it.
+name: arborist
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.10
+  - pip

@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+.ipynb_checkpoints/
+.DS_Store
+.vscode/
+.pytest_cache/
+outputs/
+local_data/
+
+# validation/ holds this project's dev-time validation scripts, tests, and
+# validation notebooks -- everything used to check the code against SatGen and
+# the literature, not needed by a new user just running the tutorial notebook.
+# Gitignored deliberately (Sebastian's call): not part of the tracked repo.
+validation/

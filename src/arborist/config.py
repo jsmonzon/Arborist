@@ -1,0 +1,141 @@
+"""
+arborist.config
+================
+
+Centralizes the handful of *resolution* parameters that determine what
+gets truncated where in an Arborist run, plus a standard logger used
+throughout the package.
+
+Units
+-----
+All masses in Arborist are in Msun/h, and all lengths are in kpc/h
+(peculiar velocities are the one exception -- they stay physical,
+kpc/Gyr, per the usual N-body convention). The two resolution knobs
+below are no different: they are absolute masses in Msun/h, not
+fractions of some other mass in the tree. This is a deliberate choice
+over SatGen's fractional convention -- an absolute Msun/h floor (in
+practice usually set from a target particle mass, e.g.
+``leaf_mass_resolution = Npart_min * m_particle``) is what you need to
+reason about completeness later, e.g. when comparing to a satellite
+luminosity function computed down to some Npart cut. A fraction of
+M_host,0 or m_accretion can't answer "is this sample complete above N
+particles?" without re-deriving the absolute mass anyway, so Arborist
+asks for the absolute number up front instead.
+
+Why this file exists
+---------------------
+SatGen has (at least) three independent truncation knobs that are easy
+to confuse because they cut different things at different pipeline
+stages:
+
+    1. leaf mass resolution (SatGen: ``psi_res`` / ``Mres``, there a
+       *fraction* of the host's z=0 mass)
+       -- the minimum *branch* mass, in absolute Msun/h, below which
+       the Parkinson+08 algorithm stops growing a branch when
+       *building* the merger tree -- i.e. how far down in mass (and
+       therefore how many branches) a tree resolves. Set this too low
+       and tree generation is prohibitively slow / memory-hungry; set
+       it too high and you silently lose real (if low-mass)
+       progenitors before they ever exist as a `Subhalo`.
+
+    2. disruption mass resolution (SatGen: ``phi_res``, there a
+       *fraction* m/m_acc)
+       -- the minimum bound mass, in absolute Msun/h, below which a
+       subhalo is treated as fully tidally disrupted and its orbit
+       integration stops -- i.e. how far down in mass a subhalo is
+       ground before Arborist gives up on it. This is a statement
+       about survival, not tree structure.
+
+    3. spatial resolution (SatGen: ``Rres``)
+       -- a minimum galactocentric radius (kpc/h) used as an alternate
+       /additional stopping criterion for orbit integration in some
+       evolution modes.
+
+Conflating these (or not logging which one actually fired for a given
+subhalo) makes it very hard to answer "why did this subhalo disappear
+from my sample?" after the fact. `ResolutionConfig` names each one
+explicitly, and every `Subhalo` records which criterion ended its
+evolution (see `Subhalo.termination_reason`).
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+
+@dataclass
+class ResolutionConfig:
+    """
+    The full set of resolution / truncation parameters for one Arborist
+    run, gathered in one place so a logged run always says exactly what
+    was cut and why.
+
+    ``leaf_mass_resolution`` and ``disruption_mass_resolution`` are
+    required (no default): they're absolute masses in Msun/h, and
+    what's appropriate depends entirely on the science case (e.g. a
+    target particle mass), so there's no sane package-wide default the
+    way there was for SatGen's fractional knobs.
+
+    Attributes
+    ----------
+    leaf_mass_resolution : float
+        Minimum branch mass [Msun/h] below which the merger-tree
+        builder stops growing a branch -- effectively how many
+        branches (leaves) the tree resolves. Analogous to SatGen's
+        ``psi_res`` / ``Mres``, but an absolute mass rather than a
+        fraction of the host's z=0 mass.
+    disruption_mass_resolution : float
+        Minimum bound mass [Msun/h] below which a subhalo is declared
+        disrupted and orbit integration stops -- how far down a
+        subhalo is ground before Arborist gives up on it. Analogous to
+        SatGen's ``phi_res``, but an absolute mass rather than a
+        fraction of the accretion mass.
+    spatial_resolution_kpc_h : float
+        Minimum galactocentric radius [kpc/h] used as an additional
+        orbit-integration stopping criterion. Analogous to SatGen's
+        ``Rres``.
+    max_branches : int
+        Hard cap on the number of branches a single tree is allowed to
+        grow to, purely as a safety valve against runaway trees --
+        NOT a physical resolution choice. Arborist trees are graphs,
+        not pre-allocated dense arrays, so this no longer needs to be
+        anywhere near SatGen's ``Nmax = 500000``.
+    """
+
+    leaf_mass_resolution: float
+    disruption_mass_resolution: float
+    spatial_resolution_kpc_h: float = 1e-3
+    max_branches: int = 100_000
+
+    def describe(self) -> str:
+        """Return a one-line, log-friendly summary of every cutoff."""
+        return (
+            f"leaf_mass_resolution={self.leaf_mass_resolution:.3g} Msun/h, "
+            f"disruption_mass_resolution={self.disruption_mass_resolution:.3g} Msun/h, "
+            f"spatial_resolution_kpc_h={self.spatial_resolution_kpc_h:.3g}, "
+            f"max_branches={self.max_branches}"
+        )
+
+
+def get_logger(name: str) -> logging.Logger:
+    """
+    Return a module-level logger configured the same way everywhere in
+    Arborist, so log lines from tree generation, orbit integration, and
+    tidal stripping are all formatted consistently and can be filtered
+    by module name.
+
+    Syntax
+    ------
+        log = get_logger(__name__)
+        log.info("...")
+    """
+    logger = logging.getLogger(name)
+    if not logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(
+            logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+        )
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+    return logger

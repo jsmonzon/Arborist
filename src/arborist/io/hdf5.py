@@ -1,0 +1,287 @@
+"""
+arborist.io.hdf5
+=================
+
+Native HDF5 read/write for `Tree`. Design goals, from the Arborist
+planning discussion:
+
+    - ONE file per tree, always -- no separate "unevolved" and "_evo"
+      copies the way SatGen's `jsm_SubEvo.py` writes ``tree_N.npz``
+      and ``tree_N_evo.npz`` side by side. Calling `Tree.evolve()`
+      mutates the in-memory tree; saving after that overwrites the
+      same file.
+    - Self-documenting: resolution parameters, the random seed used to
+      grow the tree, `evolve_seed`, and the cosmology/target_mass/z0/
+      zmax needed by `Tree.regrow()` are all written as file-level
+      attrs, so a saved tree always records what was truncated and how
+      to reproduce its unevolved skeleton deterministically, instead
+      of needing that skeleton persisted separately.
+    - Native structure, not padded arrays: each subhalo is its own HDF5
+      group, holding only its own lifetime-length time series (no
+      ``-99``-padded ``(Nmax, Nz)`` arrays, no dead rows).
+
+Scope of this first version ("simple per-tree HDF5", per the
+2026-09-10 AskUserQuestion decision -- the flat-columnar `Forest`
+schema for saving thousands of trees at once is deferred, see
+`arborist.forest`): this round-trips every bookkeeping field on `Tree`/
+`Host`/`Subhalo` -- structure, status, mass histories (both pre-infall
+`mass_history` and post-infall `bound_mass_history`), and the final
+bound-fraction/rmax/Vmax of each subhalo's tidal track -- but does NOT
+reconstruct LIVE `Orbit`/`Green` objects on `load_tree`. A loaded
+`Subhalo.orbit`/`.potential` are `None` even for a tree that was
+evolved before saving; `load_tree` is for analysis/plotting a tree's
+recorded trajectory, not for resuming `Tree.evolve()` mid-run on a
+loaded tree. (Re-growing via `Tree.regrow()` + a fresh `Tree.evolve()`
+call remains the way to get a live tree back.)
+
+Schema
+------
+    /                       (attrs: seed, evolve_seed, arborist_version,
+                             target_mass, z0, zmax,
+                             cosmology_h, cosmology_Om0, cosmology_Ob0,
+                             cosmology_sigma8, cosmology_ns,
+                             resolution.leaf_mass_resolution,
+                             resolution.disruption_mass_resolution,
+                             resolution.spatial_resolution_kpc_h,
+                             resolution.max_branches)
+    /host                   (attrs: z0_mass)
+        redshift, cosmic_time, mass, concentration    (datasets;
+                                                        concentration
+                                                        omitted if None)
+    /subhalos/<index>       (attrs: order, status, termination_reason,
+                             parent_index, current_host_index,
+                             accretion_redshift, accretion_mass,
+                             accretion_concentration, n_jump,
+                             final_bound_mass, final_bound_fraction,
+                             final_rmax_kpc_h, final_vmax_kpc_per_gyr)
+        mass_history, redshift_history, concentration_history   (pre-
+                             infall, from arborist.grow -- concentration_
+                             history omitted if None/empty)
+        phase_space_coords  (initial, at-accretion cylindrical state)
+        bound_mass_history, bound_redshift_history               (post-
+                             infall, from Tree.evolve() -- omitted if
+                             evolve() was never run on this subhalo)
+
+`<index>` is an integer assigned in `Tree.__iter__`'s topological
+(parent-before-child) order at save time -- `parent_index`/
+`current_host_index` are `-1` when the parent/current host is the
+`Host` itself (order-1 subhalos, or anything released all the way back
+to the host), otherwise another subhalo's `<index>`. Because indices
+are assigned topologically, `parent_index` (and `current_host_index`,
+since a subhalo can only currently orbit something that was itself
+accreted no later) always refers to an index written earlier in the
+file, which is what lets `load_tree` reconstruct the graph with a
+single forward pass over increasing index.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import numpy as np
+
+from arborist import __version__
+from arborist.config import ResolutionConfig, get_logger
+
+if TYPE_CHECKING:
+    from arborist.core.tree import Tree
+
+log = get_logger(__name__)
+
+
+def save_tree(tree: "Tree", path: str) -> None:
+    """
+    Write `tree` to a single HDF5 file at `path`, per the schema
+    documented in this module's docstring. Overwrites `path` if it
+    already exists (this is also what makes calling `Tree.save()`
+    again after `Tree.evolve()` "just work" -- there is deliberately
+    no separate evolved-tree file).
+    """
+    import h5py
+
+    from arborist.core.host import Host
+    from arborist.core.subhalo import Subhalo
+
+    host = tree.host
+
+    with h5py.File(path, "w") as f:
+        f.attrs["seed"] = -1 if tree.seed is None else int(tree.seed)
+        f.attrs["evolve_seed"] = -1 if tree.evolve_seed is None else int(tree.evolve_seed)
+        f.attrs["arborist_version"] = __version__
+        f.attrs["target_mass"] = float("nan") if tree.target_mass is None else float(tree.target_mass)
+        f.attrs["z0"] = float("nan") if tree.z0 is None else float(tree.z0)
+        f.attrs["zmax"] = float("nan") if tree.zmax is None else float(tree.zmax)
+
+        cosmology = tree.cosmology
+        for attr_name, colossus_name in (
+            ("cosmology_h", "h"), ("cosmology_Om0", "Om0"), ("cosmology_Ob0", "Ob0"),
+            ("cosmology_sigma8", "sigma8"), ("cosmology_ns", "ns"),
+        ):
+            value = getattr(cosmology, colossus_name, None) if cosmology is not None else None
+            f.attrs[attr_name] = float("nan") if value is None else float(value)
+
+        r = tree.resolution
+        f.attrs["resolution.leaf_mass_resolution"] = float(r.leaf_mass_resolution)
+        f.attrs["resolution.disruption_mass_resolution"] = float(r.disruption_mass_resolution)
+        f.attrs["resolution.spatial_resolution_kpc_h"] = float(r.spatial_resolution_kpc_h)
+        f.attrs["resolution.max_branches"] = int(r.max_branches)
+
+        g_host = f.create_group("host")
+        g_host.attrs["z0_mass"] = host.z0_mass
+        g_host.create_dataset("redshift", data=host.redshift)
+        g_host.create_dataset("cosmic_time", data=host.cosmic_time)
+        g_host.create_dataset("mass", data=host.mass)
+        if host.concentration is not None:
+            g_host.create_dataset("concentration", data=host.concentration)
+
+        subhalos = list(tree)  # Tree.__iter__: topological, parent-before-child
+        index_of = {sub: i for i, sub in enumerate(subhalos)}
+
+        g_subhalos = f.create_group("subhalos")
+        for sub, idx in index_of.items():
+            g = g_subhalos.create_group(str(idx))
+            g.attrs["order"] = int(sub.order)
+            g.attrs["status"] = sub.status.name
+            g.attrs["termination_reason"] = sub.termination_reason or ""
+            g.attrs["parent_index"] = (
+                -1 if sub.parent is host else index_of[sub.parent]
+            )
+            g.attrs["current_host_index"] = (
+                -1 if sub.current_host is host else index_of[sub.current_host]
+            )
+            g.attrs["accretion_redshift"] = sub.accretion_redshift
+            g.attrs["accretion_mass"] = sub.accretion_mass
+            g.attrs["accretion_concentration"] = sub.accretion_concentration
+            g.attrs["n_jump"] = int(sub.n_jump)
+
+            if sub.potential is not None:
+                g.attrs["final_bound_mass"] = float(sub.potential.Mh)
+                g.attrs["final_bound_fraction"] = float(sub.potential.fb)
+                g.attrs["final_rmax_kpc_h"] = float(sub.potential.rmax)
+                g.attrs["final_vmax_kpc_per_gyr"] = float(sub.potential.Vmax)
+
+            if sub.mass_history is not None:
+                g.create_dataset("mass_history", data=sub.mass_history)
+            if sub.redshift_history is not None:
+                g.create_dataset("redshift_history", data=sub.redshift_history)
+            if sub.concentration_history is not None and len(sub.concentration_history) > 0:
+                g.create_dataset("concentration_history", data=sub.concentration_history)
+            if sub.phase_space_coords is not None:
+                g.create_dataset("phase_space_coords", data=sub.phase_space_coords)
+            if sub.bound_mass_history is not None:
+                g.create_dataset("bound_mass_history", data=sub.bound_mass_history)
+            if sub.bound_redshift_history is not None:
+                g.create_dataset("bound_redshift_history", data=sub.bound_redshift_history)
+
+    log.info("saved tree to %s (%d subhalos)", path, len(subhalos))
+
+
+def load_tree(path: str) -> "Tree":
+    """
+    Read a `Tree` back from an HDF5 file written by `save_tree`. See
+    this module's docstring for what is and isn't reconstructed
+    (notably: `Subhalo.orbit`/`.potential` are left `None` -- this is
+    for analysis, not resuming `Tree.evolve()` mid-run).
+    """
+    import h5py
+
+    from arborist.core.host import Host
+    from arborist.core.subhalo import Status, Subhalo
+    from arborist.core.tree import Tree
+    from arborist.cosmology import build_cosmology
+
+    with h5py.File(path, "r") as f:
+        seed = int(f.attrs["seed"])
+        seed = None if seed == -1 else seed
+        evolve_seed = int(f.attrs["evolve_seed"])
+        evolve_seed = None if evolve_seed == -1 else evolve_seed
+        target_mass = float(f.attrs["target_mass"])
+        target_mass = None if np.isnan(target_mass) else target_mass
+        z0 = float(f.attrs["z0"])
+        z0 = None if np.isnan(z0) else z0
+        zmax = float(f.attrs["zmax"])
+        zmax = None if np.isnan(zmax) else zmax
+
+        cosmology_h = float(f.attrs["cosmology_h"])
+        cosmology = None
+        if not np.isnan(cosmology_h):
+            cosmology = build_cosmology(
+                h=cosmology_h,
+                Om0=float(f.attrs["cosmology_Om0"]),
+                Ob0=float(f.attrs["cosmology_Ob0"]),
+                sigma8=float(f.attrs["cosmology_sigma8"]),
+                ns=float(f.attrs["cosmology_ns"]),
+            )
+
+        resolution = ResolutionConfig(
+            leaf_mass_resolution=float(f.attrs["resolution.leaf_mass_resolution"]),
+            disruption_mass_resolution=float(f.attrs["resolution.disruption_mass_resolution"]),
+            spatial_resolution_kpc_h=float(f.attrs["resolution.spatial_resolution_kpc_h"]),
+            max_branches=int(f.attrs["resolution.max_branches"]),
+        )
+
+        g_host = f["host"]
+        host = Host(
+            redshift=g_host["redshift"][()],
+            cosmic_time=g_host["cosmic_time"][()],
+            mass=g_host["mass"][()],
+            concentration=g_host["concentration"][()] if "concentration" in g_host else None,
+            cosmology=cosmology,
+        )
+
+        tree = Tree(host, resolution=resolution, seed=seed)
+        tree.cosmology = cosmology
+        tree.target_mass = target_mass
+        tree.z0 = z0
+        tree.zmax = zmax
+        tree.evolve_seed = evolve_seed
+
+        g_subhalos = f["subhalos"]
+        # Group keys are the string form of the topologically-assigned
+        # save-time index -- sort numerically so every subhalo is
+        # created (and added to the tree, wiring parent -> child) only
+        # after its own parent already exists, in one forward pass.
+        indices = sorted(int(k) for k in g_subhalos.keys())
+
+        index_to_subhalo = {}
+        for idx in indices:
+            g = g_subhalos[str(idx)]
+            sub = Subhalo(
+                accretion_redshift=float(g.attrs["accretion_redshift"]),
+                accretion_mass=float(g.attrs["accretion_mass"]),
+                accretion_concentration=float(g.attrs["accretion_concentration"]),
+                phase_space_coords=(
+                    g["phase_space_coords"][()] if "phase_space_coords" in g else None
+                ),
+            )
+            parent_index = int(g.attrs["parent_index"])
+            parent_node = host if parent_index == -1 else index_to_subhalo[parent_index]
+            tree.add_subhalo(sub, parent=parent_node)
+
+            current_host_index = int(g.attrs["current_host_index"])
+            sub.current_host = (
+                host if current_host_index == -1 else index_to_subhalo[current_host_index]
+            )
+
+            sub.status = Status[g.attrs["status"]]
+            termination_reason = g.attrs["termination_reason"]
+            sub.termination_reason = termination_reason or None
+            # .get(..., 0): backward-compatible default for files saved
+            # before n_jump existed (2026-09-11).
+            sub.n_jump = int(g.attrs.get("n_jump", 0))
+
+            if "mass_history" in g:
+                sub.mass_history = g["mass_history"][()]
+            if "redshift_history" in g:
+                sub.redshift_history = g["redshift_history"][()]
+            if "concentration_history" in g:
+                sub.concentration_history = g["concentration_history"][()]
+            if "bound_mass_history" in g:
+                sub.bound_mass_history = g["bound_mass_history"][()]
+            if "bound_redshift_history" in g:
+                sub.bound_redshift_history = g["bound_redshift_history"][()]
+
+            index_to_subhalo[idx] = sub
+
+    log.info("loaded tree from %s (%d subhalos)", path, len(index_to_subhalo))
+    return tree
