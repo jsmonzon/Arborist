@@ -474,6 +474,10 @@ def grow_tree(
     tree.target_mass = target_mass
     tree.z0 = z0
     tree.zmax = zmax
+    # Recorded so arborist.io.hdf5 can self-document, on every saved
+    # tree, the Parkinson+08 calibration this tree was actually grown
+    # with -- see the 2026-09-14 "free parameters" discussion.
+    tree.parkinson_params = params
 
     # level-by-level branch queue: each entry is (mass, redshift, parent_node)
     # where parent_node is the Host or a Subhalo already registered in the

@@ -118,6 +118,101 @@ class ResolutionConfig:
         )
 
 
+@dataclass
+class PhysicsConfig:
+    """
+    Every free parameter of Arborist's EVOLUTION physics (dynamical
+    friction + tidal stripping) that isn't a truncation/resolution knob
+    (see `ResolutionConfig`) or a tree-GROWTH calibration constant (see
+    `arborist.grow.ParkinsonParams`). Threaded through `Tree.evolve()`
+    exactly the way `ResolutionConfig` is threaded through `grow_tree()`
+    -- one explicit object, logged and saved on every tree, no hidden
+    module-constant or class-default fallback.
+
+    Consolidates two previously-scattered knobs (2026-09-14 instruction:
+    "I don't want to search around for all the free parameters in the
+    code -- I would like one place... to consolidate this information
+    for me"):
+
+    Attributes
+    ----------
+    beta_DF : float
+        Dynamical-friction Coulomb-log prefactor -- multiplies
+        ln(M_host/m_satellite) in the Chandrasekhar drag formula
+        (`arborist.core.orbit._df_coefficient`). Green+20's calibrated
+        fiducial is 0.75; SatGen's own production runs (`jsm_SubEvo.py`)
+        hardcode exactly that. Until 2026-09-14 this was a hardcoded
+        module constant in `arborist.core.orbit` with NO way to change
+        it from outside that file -- now a real parameter, threaded
+        through `Orbit` -> its RHS functions -> the DF coefficient.
+    A_tidal : float
+        Tidal-stripping normalization -- `GvdBTidalTrack`'s own
+        constructor argument (used when `alpha_mode == "conc"` to set
+        the per-step stripping efficiency from the instantaneous
+        host/subhalo concentration ratio, see
+        `arborist.tidal.gvdb.alpha_from_concentration`). SatGen's own
+        `evolve.alpha_from_c2` hardcodes this same constant to 0.55.
+    alpha_mode : {"conc", "fixed"}
+        See `GvdBTidalTrack`. "conc" (default) matches SatGen's own
+        production runs.
+    alpha_fixed : float
+        See `GvdBTidalTrack`. Only used when `alpha_mode == "fixed"`.
+    min_tidal_radius_kpc_h : float
+        NATIVE kpc/h floor for the King62 tidal-radius search -- see
+        `GvdBTidalTrack`. Should normally match
+        `ResolutionConfig.spatial_resolution_kpc_h` (that class's own
+        docstring says so) -- NOT silently left at `GvdBTidalTrack`'s
+        own constructor default (0.1 kpc/h, two orders of magnitude
+        looser than both current projects' spatial resolution) the way
+        both projects' `run.py` scripts were doing until 2026-09-14.
+    tidal_radius_choice : {"King62"}
+        See `GvdBTidalTrack`. Only "King62" is implemented.
+    merger_crit : float
+        Merging threshold (log10, dimensionless) -- a SURVIVING subhalo
+        transitions to `Status.MERGED` the first timestep BOTH its
+        distance from, and velocity relative to, its immediate parent
+        (Host for an order-1 subhalo, else the parent Subhalo's own
+        live `Green` potential) fall below `10**merger_crit` of the
+        parent's own characteristic scale (rmax, Vmax) -- i.e. it has
+        dynamically coalesced with its parent, not just passed close
+        by. See `Subhalo.merge_if_close`. Ported from this project's
+        SatGen-lineage codebase's `jsm_ASH.py` (`mergers()`) --
+        `-2.0` is that code's own calibrated default (within 1% of the
+        parent's rmax AND Vmax); reimplemented here as a LIVE
+        first-crossing transition (2026-09-14 decision) rather than
+        SatGen's post-hoc scan over a stored trajectory + merge-vs-
+        disruption priority contest.
+
+    `Tree.evolve(physics=...)` builds a `GvdBTidalTrack` from the
+    tidal-track fields above (unless a `tidal_track=` object is passed
+    explicitly, e.g. to swap in a different algorithm entirely -- see
+    that method's docstring) and threads `beta_DF` into every `Orbit`
+    it constructs, regardless of which tidal track is in use. The
+    resolved `PhysicsConfig` is stored as `tree.physics_config` and
+    saved on every tree (`arborist.io.hdf5`), the same way
+    `tree.parkinson_params` records the growth-time calibration.
+    """
+
+    beta_DF: float = 0.75
+    A_tidal: float = 0.55
+    alpha_mode: str = "conc"
+    alpha_fixed: float = 0.55
+    min_tidal_radius_kpc_h: float = 1e-3
+    tidal_radius_choice: str = "King62"
+    merger_crit: float = -2.0
+
+    def describe(self) -> str:
+        """Return a one-line, log-friendly summary of every physics
+        free parameter -- same spirit as `ResolutionConfig.describe`."""
+        return (
+            f"beta_DF={self.beta_DF:.3g}, A_tidal={self.A_tidal:.3g}, "
+            f"alpha_mode={self.alpha_mode}, alpha_fixed={self.alpha_fixed:.3g}, "
+            f"min_tidal_radius_kpc_h={self.min_tidal_radius_kpc_h:.3g}, "
+            f"tidal_radius_choice={self.tidal_radius_choice}, "
+            f"merger_crit={self.merger_crit:.3g}"
+        )
+
+
 def get_logger(name: str) -> logging.Logger:
     """
     Return a module-level logger configured the same way everywhere in

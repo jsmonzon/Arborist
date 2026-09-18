@@ -10,12 +10,13 @@ planning discussion:
       and ``tree_N_evo.npz`` side by side. Calling `Tree.evolve()`
       mutates the in-memory tree; saving after that overwrites the
       same file.
-    - Self-documenting: resolution parameters, the random seed used to
-      grow the tree, `evolve_seed`, and the cosmology/target_mass/z0/
-      zmax needed by `Tree.regrow()` are all written as file-level
-      attrs, so a saved tree always records what was truncated and how
-      to reproduce its unevolved skeleton deterministically, instead
-      of needing that skeleton persisted separately.
+    - Self-documenting: resolution parameters, the random seeds used to
+      grow the tree (`seed`), evolve it (`evolve_seed`), and artificially
+      disrupt it (`ad_seed`), and the cosmology/target_mass/z0/zmax
+      needed by `Tree.regrow()` are all written as file-level attrs, so
+      a saved tree always records what was truncated and how to
+      reproduce its unevolved skeleton deterministically, instead of
+      needing that skeleton persisted separately.
     - Native structure, not padded arrays: each subhalo is its own HDF5
       group, holding only its own lifetime-length time series (no
       ``-99``-padded ``(Nmax, Nz)`` arrays, no dead rows).
@@ -25,25 +26,37 @@ Scope of this first version ("simple per-tree HDF5", per the
 schema for saving thousands of trees at once is deferred, see
 `arborist.forest`): this round-trips every bookkeeping field on `Tree`/
 `Host`/`Subhalo` -- structure, status, mass histories (both pre-infall
-`mass_history` and post-infall `bound_mass_history`), and the final
-bound-fraction/rmax/Vmax of each subhalo's tidal track -- but does NOT
-reconstruct LIVE `Orbit`/`Green` objects on `load_tree`. A loaded
-`Subhalo.orbit`/`.potential` are `None` even for a tree that was
-evolved before saving; `load_tree` is for analysis/plotting a tree's
-recorded trajectory, not for resuming `Tree.evolve()` mid-run on a
-loaded tree. (Re-growing via `Tree.regrow()` + a fresh `Tree.evolve()`
-call remains the way to get a live tree back.)
+`mass_history` and post-infall `bound_mass_history`), the full post-
+infall PHASE-SPACE trajectory (`position_history`/`velocity_history`/
+`current_host_history`/`dynamical_order_history`, added 2026-09-14 --
+see `Subhalo`'s class docstring), and the final bound-fraction/rmax/
+Vmax of each subhalo's tidal track -- but does NOT reconstruct LIVE
+`Orbit`/`Green` objects on `load_tree`. A loaded `Subhalo.orbit`/
+`.potential` are `None` even for a tree that was evolved before saving
+(use `Tree.reconstruct_potential` to rebuild a `Green` profile at any
+recorded step from persisted data instead); `load_tree` is for
+analysis/plotting a tree's recorded trajectory, not for resuming
+`Tree.evolve()` mid-run on a loaded tree. (Re-growing via `Tree.
+regrow()` + a fresh `Tree.evolve()` call remains the way to get a
+live tree back.)
 
 Schema
 ------
-    /                       (attrs: seed, evolve_seed, arborist_version,
+    /                       (attrs: seed, evolve_seed, ad_seed, arborist_version,
                              target_mass, z0, zmax,
                              cosmology_h, cosmology_Om0, cosmology_Ob0,
                              cosmology_sigma8, cosmology_ns,
                              resolution.leaf_mass_resolution,
                              resolution.disruption_mass_resolution,
                              resolution.spatial_resolution_kpc_h,
-                             resolution.max_branches)
+                             resolution.max_branches,
+                             parkinson_params.* (grow-time, omitted if
+                             tree.parkinson_params is unset),
+                             physics.* (evolve-time -- EVERY free
+                             parameter of the dynamical-friction/tidal-
+                             stripping physics, arborist.config.
+                             PhysicsConfig, omitted if
+                             tree.physics_config is unset))
     /host                   (attrs: z0_mass)
         redshift, cosmic_time, mass, concentration    (datasets;
                                                         concentration
@@ -53,7 +66,13 @@ Schema
                              accretion_redshift, accretion_mass,
                              accretion_concentration, n_jump,
                              final_bound_mass, final_bound_fraction,
-                             final_rmax_kpc_h, final_vmax_kpc_per_gyr)
+                             final_rmax_kpc_h, final_vmax_kpc_per_gyr,
+                             final_r_peri_kpc_h, final_r_apo_kpc_h --
+                             see Subhalo.final_r_peri/final_r_apo's
+                             docstring for exactly which moment these
+                             are measured at; NaN if never evolved or
+                             if the pericenter/apocenter root-find
+                             didn't converge)
         mass_history, redshift_history, concentration_history   (pre-
                              infall, from arborist.grow -- concentration_
                              history omitted if None/empty)
@@ -61,6 +80,16 @@ Schema
         bound_mass_history, bound_redshift_history               (post-
                              infall, from Tree.evolve() -- omitted if
                              evolve() was never run on this subhalo)
+        position_history, velocity_history, current_host_history,
+        dynamical_order_history                                  (post-
+                             infall PHASE-SPACE trajectory, index-
+                             aligned 1:1 with bound_mass_history/
+                             bound_redshift_history, from Tree.evolve()
+                             -- added 2026-09-14, omitted under the
+                             same condition as bound_mass_history.
+                             current_host_history uses the SAME
+                             topological indexing as current_host_index
+                             above, just one value per recorded step)
 
 `<index>` is an integer assigned in `Tree.__iter__`'s topological
 (parent-before-child) order at save time -- `parent_index`/
@@ -107,6 +136,7 @@ def save_tree(tree: "Tree", path: str) -> None:
     with h5py.File(path, "w") as f:
         f.attrs["seed"] = -1 if tree.seed is None else int(tree.seed)
         f.attrs["evolve_seed"] = -1 if tree.evolve_seed is None else int(tree.evolve_seed)
+        f.attrs["ad_seed"] = -1 if getattr(tree, "ad_seed", None) is None else int(tree.ad_seed)
         f.attrs["arborist_version"] = __version__
         f.attrs["target_mass"] = float("nan") if tree.target_mass is None else float(tree.target_mass)
         f.attrs["z0"] = float("nan") if tree.z0 is None else float(tree.z0)
@@ -125,6 +155,32 @@ def save_tree(tree: "Tree", path: str) -> None:
         f.attrs["resolution.disruption_mass_resolution"] = float(r.disruption_mass_resolution)
         f.attrs["resolution.spatial_resolution_kpc_h"] = float(r.spatial_resolution_kpc_h)
         f.attrs["resolution.max_branches"] = int(r.max_branches)
+
+        # Parkinson+08 calibration this tree was GROWN with (see
+        # arborist.grow.ParkinsonParams) -- None (tree.parkinson_params
+        # unset) for a tree grown before 2026-09-14 or built by hand.
+        pp = getattr(tree, "parkinson_params", None)
+        if pp is not None:
+            f.attrs["parkinson_params.G0"] = float(pp.G0)
+            f.attrs["parkinson_params.gamma1"] = float(pp.gamma1)
+            f.attrs["parkinson_params.gamma2"] = float(pp.gamma2)
+            f.attrs["parkinson_params.gamma3"] = float(pp.gamma3)
+
+        # Every evolution-physics free parameter this tree was EVOLVED
+        # with -- arborist.config.PhysicsConfig, 2026-09-14 consolidation
+        # (dynamical friction's beta_DF + every GvdBTidalTrack parameter,
+        # in ONE object/block, replacing the earlier tidal_track.*/
+        # dynamical_friction.* attrs written before that consolidation).
+        # None if tree.evolve() was never called.
+        phys = getattr(tree, "physics_config", None)
+        if phys is not None:
+            f.attrs["physics.beta_DF"] = float(phys.beta_DF)
+            f.attrs["physics.A_tidal"] = float(phys.A_tidal)
+            f.attrs["physics.alpha_mode"] = phys.alpha_mode
+            f.attrs["physics.alpha_fixed"] = float(phys.alpha_fixed)
+            f.attrs["physics.min_tidal_radius_kpc_h"] = float(phys.min_tidal_radius_kpc_h)
+            f.attrs["physics.tidal_radius_choice"] = phys.tidal_radius_choice
+            f.attrs["physics.merger_crit"] = float(phys.merger_crit)
 
         g_host = f.create_group("host")
         g_host.attrs["z0_mass"] = host.z0_mass
@@ -153,12 +209,34 @@ def save_tree(tree: "Tree", path: str) -> None:
             g.attrs["accretion_mass"] = sub.accretion_mass
             g.attrs["accretion_concentration"] = sub.accretion_concentration
             g.attrs["n_jump"] = int(sub.n_jump)
+            g.attrs["artificially_disrupted"] = bool(sub.artificially_disrupted)
+            g.attrs["artificial_disruption_mass"] = (
+                float("nan") if sub.artificial_disruption_mass is None
+                else float(sub.artificial_disruption_mass)
+            )
+            g.attrs["artificial_disruption_redshift"] = (
+                float("nan") if sub.artificial_disruption_redshift is None
+                else float(sub.artificial_disruption_redshift)
+            )
 
             if sub.potential is not None:
                 g.attrs["final_bound_mass"] = float(sub.potential.Mh)
                 g.attrs["final_bound_fraction"] = float(sub.potential.fb)
                 g.attrs["final_rmax_kpc_h"] = float(sub.potential.rmax)
                 g.attrs["final_vmax_kpc_per_gyr"] = float(sub.potential.Vmax)
+
+            # Persisted (r_peri, r_apo) -- see Subhalo.final_r_peri's
+            # docstring for exactly which moment these were frozen at
+            # (Tree.evolve() sets them; NOT recomputed here from
+            # sub.orbit, which would reintroduce the exact live-
+            # reference aliasing problem final_r_peri/final_r_apo were
+            # added to avoid -- see that docstring).
+            g.attrs["final_r_peri_kpc_h"] = (
+                float("nan") if sub.final_r_peri is None else float(sub.final_r_peri)
+            )
+            g.attrs["final_r_apo_kpc_h"] = (
+                float("nan") if sub.final_r_apo is None else float(sub.final_r_apo)
+            )
 
             if sub.mass_history is not None:
                 g.create_dataset("mass_history", data=sub.mass_history)
@@ -172,6 +250,14 @@ def save_tree(tree: "Tree", path: str) -> None:
                 g.create_dataset("bound_mass_history", data=sub.bound_mass_history)
             if sub.bound_redshift_history is not None:
                 g.create_dataset("bound_redshift_history", data=sub.bound_redshift_history)
+            if sub.position_history is not None:
+                g.create_dataset("position_history", data=sub.position_history)
+            if sub.velocity_history is not None:
+                g.create_dataset("velocity_history", data=sub.velocity_history)
+            if sub.current_host_history is not None:
+                g.create_dataset("current_host_history", data=sub.current_host_history)
+            if sub.dynamical_order_history is not None:
+                g.create_dataset("dynamical_order_history", data=sub.dynamical_order_history)
 
     log.info("saved tree to %s (%d subhalos)", path, len(subhalos))
 
@@ -195,6 +281,10 @@ def load_tree(path: str) -> "Tree":
         seed = None if seed == -1 else seed
         evolve_seed = int(f.attrs["evolve_seed"])
         evolve_seed = None if evolve_seed == -1 else evolve_seed
+        # .get(..., -1): backward-compatible for files saved before
+        # ad_seed existed (2026-09-18) -- such files load with it unset.
+        ad_seed = int(f.attrs.get("ad_seed", -1))
+        ad_seed = None if ad_seed == -1 else ad_seed
         target_mass = float(f.attrs["target_mass"])
         target_mass = None if np.isnan(target_mass) else target_mass
         z0 = float(f.attrs["z0"])
@@ -220,6 +310,37 @@ def load_tree(path: str) -> "Tree":
             max_branches=int(f.attrs["resolution.max_branches"]),
         )
 
+        # .get(...)-with-default throughout this block: backward-
+        # compatible for files saved before these were recorded
+        # (2026-09-14) -- such files simply load with these left unset
+        # (None), same as a tree that was never grown/evolved this way.
+        parkinson_params = None
+        if "parkinson_params.G0" in f.attrs:
+            from arborist.grow import ParkinsonParams
+
+            parkinson_params = ParkinsonParams(
+                G0=float(f.attrs["parkinson_params.G0"]),
+                gamma1=float(f.attrs["parkinson_params.gamma1"]),
+                gamma2=float(f.attrs["parkinson_params.gamma2"]),
+                gamma3=float(f.attrs["parkinson_params.gamma3"]),
+            )
+
+        physics_config = None
+        if "physics.beta_DF" in f.attrs:
+            from arborist.config import PhysicsConfig
+
+            physics_config = PhysicsConfig(
+                beta_DF=float(f.attrs["physics.beta_DF"]),
+                A_tidal=float(f.attrs["physics.A_tidal"]),
+                alpha_mode=str(f.attrs["physics.alpha_mode"]),
+                alpha_fixed=float(f.attrs["physics.alpha_fixed"]),
+                min_tidal_radius_kpc_h=float(f.attrs["physics.min_tidal_radius_kpc_h"]),
+                tidal_radius_choice=str(f.attrs["physics.tidal_radius_choice"]),
+                # .get(...)-with-default: backward-compatible for files
+                # saved before the merge flag existed (2026-09-14).
+                merger_crit=float(f.attrs.get("physics.merger_crit", -2.0)),
+            )
+
         g_host = f["host"]
         host = Host(
             redshift=g_host["redshift"][()],
@@ -235,6 +356,9 @@ def load_tree(path: str) -> "Tree":
         tree.z0 = z0
         tree.zmax = zmax
         tree.evolve_seed = evolve_seed
+        tree.ad_seed = ad_seed
+        tree.parkinson_params = parkinson_params
+        tree.physics_config = physics_config
 
         g_subhalos = f["subhalos"]
         # Group keys are the string form of the topologically-assigned
@@ -269,6 +393,21 @@ def load_tree(path: str) -> "Tree":
             # .get(..., 0): backward-compatible default for files saved
             # before n_jump existed (2026-09-11).
             sub.n_jump = int(g.attrs.get("n_jump", 0))
+            # .get(...)-with-default throughout: backward-compatible for
+            # files saved before the artificial-disruption flag existed
+            # (2026-09-14) -- such files simply load as "pass not run yet".
+            sub.artificially_disrupted = bool(g.attrs.get("artificially_disrupted", False))
+            _adm = float(g.attrs.get("artificial_disruption_mass", float("nan")))
+            sub.artificial_disruption_mass = None if np.isnan(_adm) else _adm
+            _adz = float(g.attrs.get("artificial_disruption_redshift", float("nan")))
+            sub.artificial_disruption_redshift = None if np.isnan(_adz) else _adz
+
+            # .get(...)-with-default: backward-compatible for files saved
+            # before final_r_peri/final_r_apo existed.
+            _frp = float(g.attrs.get("final_r_peri_kpc_h", float("nan")))
+            sub.final_r_peri = None if np.isnan(_frp) else _frp
+            _fra = float(g.attrs.get("final_r_apo_kpc_h", float("nan")))
+            sub.final_r_apo = None if np.isnan(_fra) else _fra
 
             if "mass_history" in g:
                 sub.mass_history = g["mass_history"][()]
@@ -280,6 +419,18 @@ def load_tree(path: str) -> "Tree":
                 sub.bound_mass_history = g["bound_mass_history"][()]
             if "bound_redshift_history" in g:
                 sub.bound_redshift_history = g["bound_redshift_history"][()]
+            # `in g` throughout: backward-compatible for files saved
+            # before the persisted trajectory existed (2026-09-14) --
+            # such files simply load with these unset (None), same as
+            # a subhalo evolve() was never run on.
+            if "position_history" in g:
+                sub.position_history = g["position_history"][()]
+            if "velocity_history" in g:
+                sub.velocity_history = g["velocity_history"][()]
+            if "current_host_history" in g:
+                sub.current_host_history = g["current_host_history"][()]
+            if "dynamical_order_history" in g:
+                sub.dynamical_order_history = g["dynamical_order_history"][()]
 
             index_to_subhalo[idx] = sub
 

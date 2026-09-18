@@ -102,13 +102,54 @@ def deltac(cosmology, z):
     return peaks.collapseOverdensity() / cosmology.growthFactor(z)
 
 
-def build_deltac_interpolator(cosmology, z_max=200.0):
+def build_deltac_interpolator(cosmology, z_max=200.0, n_grid=4000):
     """
     ``z(W)`` -- the inverse of `deltac` -- as a
     `scipy.interpolate.interp1d`, used by `arborist.grow` to step
     forward in the Parkinson+08 time variable. `deltac` grows
     monotonically with z, so this is safely invertible.
+
+    `W_grid` is built with a Python-level loop of SCALAR `deltac`
+    calls, not one vectorized `deltac(cosmology, z_grid)` call --
+    deliberately, to avoid a real Colossus quirk found 2026-09-18:
+    a Colossus cosmology built with `interpolation=True` (the
+    default -- see `build_cosmology`) answers `growthFactor` slightly
+    DIFFERENTLY for a scalar query than for an array query (the array
+    path goes through Colossus's own internal spline, the scalar path
+    doesn't). `arborist.grow` always calls `deltac` as a SCALAR, on
+    whatever `z0` a branch is currently at -- so a table built from
+    the vectorized call disagreed with that scalar call by ~5e-5 in W
+    right at the z=0 edge, which is enough to put `state.W0 + state.dW`
+    just OUTSIDE the table's own vectorized-derived minimum on a
+    tree's very first branching step at fine resolution (small `dW`),
+    crashing `interp1d`'s default `bounds_error=True`. Building the
+    table via the same scalar path removes the mismatch at its source
+    rather than papering over the crash. This makes table construction
+    ~250x slower (a Python loop of `n_grid` scalar Colossus calls
+    instead of one array call -- tens of ms instead of a fraction of a
+    ms) but it is built only ONCE per tree, so the cost is negligible
+    next to growing/evolving the tree itself.
+
+    `bounds_error=False, fill_value=(z_grid[0], z_grid[-1])` is kept as
+    a defensive backstop on top of that fix, not a substitute for it:
+    `z(W)` is genuinely monotonic, so clamping a query that still
+    lands a hair outside `[W_grid.min(), W_grid.max()]` (e.g. ordinary
+    float64 rounding, unrelated to the Colossus-specific bug above) to
+    the nearest edge is physically exact there, not an approximation.
+
+    Parameters
+    ----------
+    n_grid : int, optional
+        Number of grid points. 4000 (this function's long-standing
+        default) remains the default; raise it if `arborist.grow` is
+        ever run at leaf-mass resolutions much finer than this project
+        has validated (see `arborist.grow`'s own resolution-depth
+        guidance) and interpolation ACCURACY near z=0 (not crashing --
+        this function's fix already rules that out) needs tightening.
     """
-    z_grid = np.logspace(0.0, np.log10(1.0 + z_max), 4000) - 1.0
-    W_grid = deltac(cosmology, z_grid)
-    return interp1d(W_grid, z_grid, kind="linear")
+    z_grid = np.logspace(0.0, np.log10(1.0 + z_max), n_grid) - 1.0
+    W_grid = np.array([deltac(cosmology, float(z)) for z in z_grid])
+    return interp1d(
+        W_grid, z_grid, kind="linear",
+        bounds_error=False, fill_value=(z_grid[0], z_grid[-1]),
+    )

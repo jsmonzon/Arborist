@@ -9,13 +9,38 @@ scatter in subhalo populations rather than a single realization.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import List, Optional
 
 from arborist.config import ResolutionConfig, get_logger
 from arborist.core.tree import Tree
 from arborist.grow import ParkinsonParams, grow_tree
+from arborist.parallel import run_in_parallel
 
 log = get_logger(__name__)
+
+
+@dataclass
+class _GrowTask:
+    """Picklable bundle of `grow_tree` arguments for one tree -- see
+    `arborist.parallel.run_in_parallel`'s module docstring for why
+    this needs to be a plain, module-level, picklable object rather
+    than (say) a closure over `Forest.grow`'s local variables."""
+
+    cosmology: object
+    target_mass: float
+    resolution: ResolutionConfig
+    seed: Optional[int]
+    z0: float
+    zmax: float
+    params: Optional[ParkinsonParams]
+
+
+def _grow_one(task: "_GrowTask") -> Tree:
+    return grow_tree(
+        task.cosmology, task.target_mass, resolution=task.resolution,
+        seed=task.seed, z0=task.z0, zmax=task.zmax, params=task.params,
+    )
 
 
 class Forest:
@@ -58,6 +83,7 @@ class Forest:
         z0: float = 0.0,
         zmax: float = 20.0,
         params: Optional[ParkinsonParams] = None,
+        ncpus: int = 1,
     ) -> "Forest":
         """
         Grow `n_trees` independent trees for a host of `target_mass`
@@ -67,22 +93,34 @@ class Forest:
         `Tree.regrow()`). `resolution` is required -- see
         `arborist.config.ResolutionConfig`.
 
-        This runs sequentially. For large ensembles at fine mass
-        resolution, growing trees in parallel (e.g. with
-        ``multiprocessing.Pool``, one seed per worker) is a
-        straightforward extension -- each tree's growth is fully
-        independent of every other's.
+        ncpus : int, default 1
+            1 (the default) grows every tree sequentially, in-process
+            -- identical behavior to before this parameter existed.
+            >1 grows trees across `ncpus` worker processes instead,
+            via `arborist.parallel.run_in_parallel` -- each tree's
+            growth is fully independent of every other's (different
+            seed, same cosmology/target_mass/resolution), so this is
+            an embarrassingly parallel batch, not a physics change:
+            given the same `base_seed`, the trees this returns are
+            identical regardless of `ncpus`. See
+            `arborist.parallel`'s module docstring for what this
+            requires of anything you pass in (must be picklable if
+            ncpus>1) and how failures propagate (here: exceptions are
+            NOT caught -- a bad tree stops the whole batch, same as a
+            plain loop would; `projects/*/run.py` opts into
+            `catch_exceptions=True` instead, since a production run
+            of thousands of trees shouldn't die over one of them).
         """
-        trees = []
-        for i in range(n_trees):
-            seed = None if base_seed is None else base_seed + i
-            log.info("growing tree %d/%d (seed=%s)", i + 1, n_trees, seed)
-            trees.append(
-                grow_tree(
-                    cosmology, target_mass, resolution=resolution, seed=seed,
-                    z0=z0, zmax=zmax, params=params,
-                )
-            )
+        seeds = [None if base_seed is None else base_seed + i for i in range(n_trees)]
+        tasks = [
+            _GrowTask(cosmology, target_mass, resolution, seed, z0, zmax, params)
+            for seed in seeds
+        ]
+
+        def _log_progress(i, n, _tree):
+            log.info("grew tree %d/%d (seed=%s)", i + 1, n, seeds[i])
+
+        trees = run_in_parallel(_grow_one, tasks, ncpus=ncpus, on_result=_log_progress)
         return cls(trees)
 
     def __iter__(self):

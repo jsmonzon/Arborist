@@ -76,7 +76,14 @@ log = get_logger(__name__)
 # to SatGen's lnL_type=0 choice, ln(M_host/m_satellite) -- the only
 # one of SatGen's several lnL_type options actually used in
 # production; see `_coulomb_log` below.
-_LNL_PREF = 0.75
+#
+# This is ONLY the default value now (2026-09-14) -- the real,
+# runtime-configurable parameter is `beta_DF` on `Orbit`/
+# `arborist.config.PhysicsConfig`, threaded through `Orbit.integrate`'s
+# RHS functions down to `_df_coefficient`. Kept as a module constant
+# purely so `Orbit`/`PhysicsConfig`'s own default values have exactly
+# one place to point at.
+_DEFAULT_BETA_DF = 0.75
 
 # scipy.integrate.ode/dopri5 settings, unchanged from SatGen's own
 # orbit.py.
@@ -122,11 +129,19 @@ class Orbit(object):
         Cached from `potential.is_spherical` at construction time.
     """
 
-    def __init__(self, phase_space_coords: np.ndarray, potential=None, t0: float = 0.0):
+    def __init__(
+        self, phase_space_coords: np.ndarray, potential=None, t0: float = 0.0,
+        beta_DF: float = _DEFAULT_BETA_DF,
+    ):
         self.xv = np.asarray(phase_space_coords, dtype=float).copy()
         self.potential = potential
         self.t = float(t0)
         self.is_spherical = bool(getattr(potential, "is_spherical", False))
+        # Dynamical-friction Coulomb-log prefactor for every `integrate`
+        # call on this Orbit -- see `arborist.config.PhysicsConfig.beta_DF`
+        # and this module's docstring. Real constructor argument now
+        # (2026-09-14), not a hardcoded module constant.
+        self.beta_DF = float(beta_DF)
 
     def integrate(self, dt: float, mass: Optional[float] = None) -> np.ndarray:
         """
@@ -186,7 +201,7 @@ class Orbit(object):
         y0 = np.array([r0, 0.0, vr0, vtheta0])
         solver = ode(_rhs_spherical, jac=None).set_integrator("dopri5", **_DOPRI5_KWARGS)
         solver.set_initial_value(y0, self.t)
-        solver.set_f_params(self.potential, mass, h)
+        solver.set_f_params(self.potential, mass, h, self.beta_DF)
         solver.integrate(self.t + dt)
 
         r, theta, vr, vtheta = solver.y
@@ -212,7 +227,7 @@ class Orbit(object):
 
         solver = ode(_rhs_axisymmetric, jac=None).set_integrator("dopri5", **_DOPRI5_KWARGS)
         solver.set_initial_value(y0, self.t)
-        solver.set_f_params(self.potential, mass, h)
+        solver.set_f_params(self.potential, mass, h, self.beta_DF)
         solver.integrate(self.t + dt)
 
         R_phys, phi, z_phys, VR, Vphi, Vz = solver.y
@@ -343,28 +358,31 @@ def _coulomb_log(potential, mass_native):
     return np.log(potential.mass / mass_native)
 
 
-def _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag):
+def _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF):
     """Scalar coefficient k such that the dynamical-friction
     acceleration vector is ``k * Vrel_vector`` -- matching SatGen's
     ``fac * fac_s`` in `profiles.fDF` (Chandrasekhar's formula for a
     Maxwellian background):
 
-        f_DF = -4 pi G^2 m rho(R,z) ln(Lambda) [erf(X) - 2X/sqrt(pi) exp(-X^2)]
+        f_DF = -4 pi G^2 m rho(R,z) beta_DF ln(Lambda) [erf(X) - 2X/sqrt(pi) exp(-X^2)]
                * Vrel / |Vrel|^3,   X = |Vrel| / (sqrt(2) sigma(R,z))
 
-    All of rho_phys/sigma_phys/m_phys/Vrel_mag must already be in
-    genuinely physical units -- this function does no h-conversion of
-    its own, unlike the callers that assemble its inputs.
+    `beta_DF` is the Coulomb-log prefactor (see `Orbit.beta_DF` /
+    `arborist.config.PhysicsConfig.beta_DF`) -- a real caller-supplied
+    parameter, not a hardcoded constant (2026-09-14). All of
+    rho_phys/sigma_phys/m_phys/Vrel_mag must already be in genuinely
+    physical units -- this function does no h-conversion of its own,
+    unlike the callers that assemble its inputs.
     """
     Vrel_mag = max(Vrel_mag, _TINY)
     X = Vrel_mag / (np.sqrt(2.0) * sigma_phys)
     chandra = erf(X) - (2.0 / np.sqrt(np.pi)) * X * np.exp(-(X**2))
-    fac_s = rho_phys * (_LNL_PREF * lnL) * chandra / Vrel_mag**3
+    fac_s = rho_phys * (beta_DF * lnL) * chandra / Vrel_mag**3
     fac = -4.0 * np.pi * _G**2 * m_phys
     return fac * fac_s
 
 
-def _rhs_spherical(t, y, potential, mass_native, h):
+def _rhs_spherical(t, y, potential, mass_native, h, beta_DF):
     """RHS of the 4D in-plane polar EOM (see module docstring):
 
         dr/dt = vr
@@ -392,7 +410,7 @@ def _rhs_spherical(t, y, potential, mass_native, h):
         sigma_phys = potential.sigma_physical(r_safe, 0.0)
         lnL = _coulomb_log(potential, mass_native)
         Vrel_mag = float(np.hypot(vr, vtheta))
-        k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag)
+        k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF)
         df_r = k * vr
         df_theta = k * vtheta
 
@@ -404,7 +422,7 @@ def _rhs_spherical(t, y, potential, mass_native, h):
     ]
 
 
-def _rhs_axisymmetric(t, y, potential, mass_native, h):
+def _rhs_axisymmetric(t, y, potential, mass_native, h, beta_DF):
     """RHS of the full 6D cylindrical EOM -- direct analogue of
     SatGen's ``orbit.f``, in physical units (see module docstring)."""
     R, phi, z, VR, Vphi, Vz = y
@@ -418,7 +436,7 @@ def _rhs_axisymmetric(t, y, potential, mass_native, h):
         sigma_phys = potential.sigma_physical(R_safe, z)
         lnL = _coulomb_log(potential, mass_native)
         Vrel_mag = float(np.sqrt(VR**2 + Vphi**2 + Vz**2))
-        k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag)
+        k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF)
         fR += k * VR
         fphi += k * Vphi
         fz += k * Vz

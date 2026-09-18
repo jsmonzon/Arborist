@@ -186,6 +186,28 @@ class Subhalo(object):
         docstring) -- both are `float('nan')` if `self.orbit` is
         `None`, or if the root-find doesn't converge (e.g. a
         near-radial or numerically marginal orbit).
+    final_r_peri, final_r_apo : float or None
+        PERSISTED pericenter/apocenter [kpc/h, native], frozen by
+        `Tree.evolve()` at exactly the one physically meaningful
+        moment for this subhalo's life: for a subhalo that disrupts or
+        merges, at the step it does so (same instant as the last point
+        on `bound_mass_history`); for one that survives to z0, at the
+        tree's final step. Unlike `r_peri`/`r_apo` above, these are
+        ordinary persisted attributes -- `arborist.io.hdf5` round-trips
+        them like any other scalar, so they remain available after an
+        HDF5 round-trip even though `orbit`/`potential` themselves are
+        not reconstructed. `None` if this subhalo was never evolved
+        (e.g. `Status.UNBORN` for the whole run) or if the underlying
+        root-find didn't converge (see `apo_peri`). Deliberately
+        computed ONCE, at that one instant, rather than re-derived
+        later from `self.orbit` -- for an order>1 subhalo, `self.orbit.
+        potential` is a LIVE reference to `current_host.potential`
+        (see `Tree._potential_of`'s docstring), which keeps being
+        mutated in place for as long as `current_host` itself remains
+        `Status.SURVIVING`; computing `r_peri`/`r_apo` any later than
+        the instant this subhalo itself stopped evolving would silently
+        pick up the parent's SUBSEQUENT stripping instead of reflecting
+        this subhalo's own state at disruption/merging.
     full_redshift_history, full_mass_history : array or None (properties)
         The COMBINED pre-infall + post-infall history on one shared,
         continuous time axis -- `redshift_history`/`mass_history`
@@ -223,6 +245,69 @@ class Subhalo(object):
         non-increasing series instead of the backward-in-time growth
         record. `None` before `Tree.evolve()` has been run on this
         subhalo's tree.
+    position_history, velocity_history : array or None
+        This subhalo's POST-INFALL phase-space trajectory, index-
+        aligned 1:1 with `bound_mass_history`/`bound_redshift_history`
+        (same length, same index meaning -- index 0 is the accretion-
+        time state). Cartesian, shape `(N, 3)`: `position_history` in
+        [kpc/h], `velocity_history` in [kpc/Gyr] (physical). Recorded
+        RELATIVE TO `current_host_history[i]` AT THAT SAME INDEX `i`
+        (i.e. exactly the frame `self.orbit` was integrated in at that
+        step) -- NOT the host's own frame for an order>1 subhalo
+        currently (or formerly) orbiting another, still-alive, subhalo.
+        `Tree._stitched_trajectory` (used by `Tree.animate_accretion`/
+        `plot_subhalo_properties`/`plot3d`) is what stitches these,
+        together with `current_host_history`, into an absolute host-
+        frame trajectory -- see its docstring. `None` before
+        `Tree.evolve()` has been run. Added 2026-09-14 -- previously
+        this trajectory only existed ephemerally, in memory, opt-in
+        via `evolve(record_trajectory=True)`, and was never saved;
+        it's now standard, HDF5-persisted `Subhalo` state (see
+        `arborist.io.hdf5`'s module docstring).
+    current_host_history : array or None
+        Integer array, index-aligned with `position_history`: which
+        node `self` was orbiting (`current_host`) at each recorded
+        step -- `-1` for the `Host`, otherwise another subhalo's own
+        topological save-time index (same indexing scheme as
+        `arborist.io.hdf5`'s `current_host_index` attr, just one
+        value per step instead of only the final one). Needed because
+        an order>1 subhalo's `current_host` can change mid-life (see
+        `Tree._maybe_release`) -- this is what lets a loaded tree's
+        trajectory be stitched into the host's frame correctly at
+        every step, not just the final one.
+    dynamical_order_history : array or None
+        Integer array, index-aligned with `position_history`: this
+        subhalo's live `dynamical_order` at each recorded step (see
+        `dynamical_order` property) -- the same quantity, just also
+        kept as a time series rather than only computable live (which
+        needs a fully reconstructed `current_host` chain).
+    artificially_disrupted : bool
+        Whether `arborist.tidal.artificial_disruption.
+        apply_artificial_disruption` -- run automatically as the last
+        step of every `Tree.evolve()` call (2026-09-18; previously a
+        separate, opt-in post-processing pass a caller had to remember
+        to invoke) -- found `bound_mass_history` crossing below this
+        subhalo's own stochastic artificial-disruption mass (Green, van
+        den Bosch & Jiang 2021). Deliberately independent of `status`
+        -- this is a prediction of where an N-body simulation would
+        have spuriously lost this subhalo, not a statement about
+        Arborist's own evolution. `False` if `evolve()` hasn't been run
+        yet, OR if this subhalo's `accretion_mass` falls below
+        `arborist.tidal.artificial_disruption.LOG_M_CALIBRATION_FLOOR`
+        -- the model isn't calibrated there, so it's simply not applied
+        rather than applying an uncalibrated extrapolation (same
+        treatment as "never evaluated"; see `artificial_disruption_mass`).
+    artificial_disruption_mass : float or None
+        The drawn threshold [Msun/h] from that pass, or `None` if
+        `evolve()` hasn't been run, this subhalo had no
+        `bound_mass_history` to check, or its `accretion_mass` was
+        below the model's calibration floor (see `artificially_disrupted`
+        above) -- these three cases are indistinguishable from this
+        attribute alone.
+    artificial_disruption_redshift : float or None
+        Redshift of the first `bound_mass_history` crossing below
+        `artificial_disruption_mass`, or `None` if it never crossed (or
+        `artificial_disruption_mass` is itself `None` -- see above).
     """
 
     def __init__(
@@ -284,6 +369,28 @@ class Subhalo(object):
         # Post-infall bound-mass trajectory (Tree.evolve(), mutable/growing).
         self.bound_mass_history: Optional[np.ndarray] = None
         self.bound_redshift_history: Optional[np.ndarray] = None
+
+        # Post-infall phase-space + structural-hierarchy trajectory,
+        # index-aligned 1:1 with bound_mass_history/bound_redshift_history
+        # -- see class docstring. Added 2026-09-14.
+        self.position_history: Optional[np.ndarray] = None
+        self.velocity_history: Optional[np.ndarray] = None
+        self.current_host_history: Optional[np.ndarray] = None
+        self.dynamical_order_history: Optional[np.ndarray] = None
+
+        # Artificial-disruption flag (arborist.tidal.artificial_disruption,
+        # run automatically as the last step of Tree.evolve() -- see
+        # class docstring). Deliberately separate from status/termination_reason.
+        self.artificially_disrupted: bool = False
+        self.artificial_disruption_mass: Optional[float] = None
+        self.artificial_disruption_redshift: Optional[float] = None
+
+        # Persisted (pericenter, apocenter) at the one meaningful
+        # "final" moment of this subhalo's life -- see class docstring.
+        # Set once by Tree.evolve() (at disruption/merger, or at the
+        # tree's final z0 step for a survivor); None until then.
+        self.final_r_peri: Optional[float] = None
+        self.final_r_apo: Optional[float] = None
 
     @property
     def dynamical_order(self) -> int:
@@ -470,9 +577,72 @@ class Subhalo(object):
         if self.potential.Mh < resolution.disruption_mass_resolution:
             self.status = Status.DISRUPTED
             self.termination_reason = "disruption_mass_resolution"
-            log.info(
+            log.debug(
                 "%r disrupted: Mh=%.4e Msun/h < disruption_mass_resolution=%.4e Msun/h",
                 self, self.potential.Mh, resolution.disruption_mass_resolution,
+            )
+            return True
+        return False
+
+    def merge_if_close(self, parent_rmax, parent_Vmax, merger_crit: float) -> bool:
+        """
+        Check this subhalo's CURRENT position/velocity relative to its
+        immediate parent against `parent_rmax`/`parent_Vmax` (the
+        parent's own characteristic scale -- Host.potential_at(z) for
+        an order-1 subhalo, else the parent Subhalo's live `.potential`)
+        and, if BOTH `log10(r/parent_rmax)` and `log10(V/parent_Vmax)`
+        are below `merger_crit`, transition `status` to
+        `Status.MERGED` (setting `termination_reason`). Returns True
+        iff a transition just happened.
+
+        Ported from this project's SatGen-lineage codebase's
+        `jsm_ASH.py` (`mergers()`): a subhalo whose position AND
+        velocity relative to its parent have both collapsed to within
+        `10**merger_crit` of the parent's own rmax/Vmax has dynamically
+        coalesced with it, not just passed close by. Implemented here
+        as a LIVE, first-crossing transition (2026-09-14 decision) --
+        the first step this is true, evolution for this subhalo stops,
+        exactly like `disrupt_if_below` -- rather than SatGen's own
+        post-hoc scan over a stored trajectory (see
+        `arborist.config.PhysicsConfig.merger_crit`'s docstring for the
+        full design discussion).
+
+        Like `disrupt_if_below`, called from `Tree.evolve()` right
+        after the step's position update, and skipped entirely if this
+        subhalo already disrupted this same step (disruption takes
+        priority -- a subhalo can't merge with a parent's potential
+        anymore once it's below its own disruption floor).
+
+        `self.orbit.xv` is already CURRENT-HOST-relative (native
+        cylindrical, see `arborist.core.orbit`'s module docstring), so
+        no extra frame conversion is needed here -- this is exactly
+        SatGen's own `rmags`/`Vmags` (immediate-parent-relative, NOT
+        `rmags_stitched`/host-frame-absolute).
+        """
+        if self.status is not Status.SURVIVING:
+            return False
+        if self.orbit is None or parent_rmax is None or parent_Vmax is None:
+            return False
+        if parent_rmax <= 0 or parent_Vmax <= 0:
+            return False
+
+        from arborist.core.orbit import _cylindrical_to_cartesian
+
+        position, velocity = _cylindrical_to_cartesian(self.orbit.xv)
+        r = float(np.linalg.norm(position))
+        V = float(np.linalg.norm(velocity))
+        if r <= 0 or V <= 0:
+            return False
+
+        r_kscaled = np.log10(r / parent_rmax)
+        V_kscaled = np.log10(V / parent_Vmax)
+        if r_kscaled < merger_crit and V_kscaled < merger_crit:
+            self.status = Status.MERGED
+            self.termination_reason = "merger_crit"
+            log.debug(
+                "%r merged into its parent: log10(r/parent_rmax)=%.3f, "
+                "log10(V/parent_Vmax)=%.3f (merger_crit=%.2f)",
+                self, r_kscaled, V_kscaled, merger_crit,
             )
             return True
         return False

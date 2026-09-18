@@ -66,7 +66,7 @@ from arborist.tidal.base import TidalTrack
 log = get_logger(__name__)
 
 
-def alpha_from_concentration(host_concentration, subhalo_concentration, alpha0=0.55):
+def alpha_from_concentration(host_concentration, subhalo_concentration, A_tidal=0.55):
     """
     Stripping-efficiency prefactor alpha, as a function of the
     instantaneous host concentration and the subhalo's OWN (frozen,
@@ -75,8 +75,13 @@ def alpha_from_concentration(host_concentration, subhalo_concentration, alpha0=0
     the subhalo's INITIAL concentration is used deliberately, since the
     Green & van den Bosch (2019) density model already accounts for
     the stripped profile's evolution starting from that initial NFW.
+
+    `A_tidal` is the normalization (SatGen's own hardcoded 0.55) --
+    renamed from this function's original `alpha0` 2026-09-14 for a
+    consistent name across the codebase/params.yaml, see
+    `arborist.config.PhysicsConfig.A_tidal`.
     """
-    return alpha0 * ((subhalo_concentration / host_concentration) / 2.0) ** (-1.0 / 3.0)
+    return A_tidal * ((subhalo_concentration / host_concentration) / 2.0) ** (-1.0 / 3.0)
 
 
 class GvdBTidalTrack(TidalTrack):
@@ -91,7 +96,7 @@ class GvdBTidalTrack(TidalTrack):
     picking this task back up): "alpha will be a free parameter as
     before - remember one of the main things I want is explicit
     parameter logs." This applies most directly to `alpha_mode`/
-    `alpha_fixed`/`alpha0` (SatGen's own production default is
+    `alpha_fixed`/`A_tidal` (SatGen's own production default is
     `alpha_type='conc'`, i.e. `alpha_mode="conc"` here -- but it stays
     switchable and every per-step value is recorded on the subhalo via
     `subhalo.last_alpha`, not silently baked in).
@@ -102,16 +107,18 @@ class GvdBTidalTrack(TidalTrack):
         How the per-step stripping efficiency alpha is set.
         "conc" (default, matches SatGen's actual production runs):
         `alpha_from_concentration(host_potential.concentration,
-        subhalo.potential.concentration, alpha0)`. "fixed": always
+        subhalo.potential.concentration, A_tidal)`. "fixed": always
         `alpha_fixed`.
     alpha_fixed : float
         Value used when `alpha_mode == "fixed"`. Ignored otherwise.
         Default 0.55, matching SatGen's own `alpha_type='fixed'` value.
-    alpha0 : float
+    A_tidal : float
         The `alpha_from_c2` normalization constant -- 0.55 in SatGen's
         `evolve.alpha_from_c2`, hardcoded there; exposed here as its
-        own explicit, loggable parameter. Only used when
-        `alpha_mode == "conc"`.
+        own explicit, loggable parameter (named to match
+        `arborist.config.PhysicsConfig.A_tidal`, which is what
+        `Tree.evolve(physics=...)` actually builds this from -- see
+        that class's docstring). Only used when `alpha_mode == "conc"`.
     tidal_radius_choice : {"King62"}
         Which tidal-radius expression to solve. King62 is SatGen's own
         production default (the default arg of `evolve.msub` itself).
@@ -145,7 +152,7 @@ class GvdBTidalTrack(TidalTrack):
         self,
         alpha_mode: str = "conc",
         alpha_fixed: float = 0.55,
-        alpha0: float = 0.55,
+        A_tidal: float = 0.55,
         tidal_radius_choice: str = "King62",
         min_tidal_radius_kpc_h: float = 0.1,
     ):
@@ -158,13 +165,13 @@ class GvdBTidalTrack(TidalTrack):
             )
         self.alpha_mode = alpha_mode
         self.alpha_fixed = float(alpha_fixed)
-        self.alpha0 = float(alpha0)
+        self.A_tidal = float(A_tidal)
         self.tidal_radius_choice = tidal_radius_choice
         self.min_tidal_radius_kpc_h = float(min_tidal_radius_kpc_h)
         log.info(
-            "GvdBTidalTrack configured: alpha_mode=%s alpha_fixed=%.4f alpha0=%.4f "
+            "GvdBTidalTrack configured: alpha_mode=%s alpha_fixed=%.4f A_tidal=%.4f "
             "tidal_radius_choice=%s min_tidal_radius_kpc_h=%.4e",
-            self.alpha_mode, self.alpha_fixed, self.alpha0,
+            self.alpha_mode, self.alpha_fixed, self.A_tidal,
             self.tidal_radius_choice, self.min_tidal_radius_kpc_h,
         )
 
@@ -173,7 +180,7 @@ class GvdBTidalTrack(TidalTrack):
             alpha = self.alpha_fixed
         else:
             alpha = alpha_from_concentration(
-                host_potential.concentration, subhalo.potential.concentration, self.alpha0
+                host_potential.concentration, subhalo.potential.concentration, self.A_tidal
             )
         subhalo.last_alpha = float(alpha)  # explicit, inspectable -- see class docstring
         log.debug(
@@ -296,6 +303,6 @@ class GvdBTidalTrack(TidalTrack):
     def __repr__(self) -> str:
         return (
             f"GvdBTidalTrack(alpha_mode={self.alpha_mode!r}, "
-            f"alpha_fixed={self.alpha_fixed:.3f}, alpha0={self.alpha0:.3f}, "
+            f"alpha_fixed={self.alpha_fixed:.3f}, A_tidal={self.A_tidal:.3f}, "
             f"tidal_radius_choice={self.tidal_radius_choice!r})"
         )
