@@ -41,6 +41,13 @@ SLURM-array pattern):
 
     python projects/symphony_mw/run.py --host-index 3 --ncpus 8
 
+Pilot run -- one tree per host (45 total), to check real disk usage/
+timing before committing to the full 4500-tree ensemble. Seeds match
+what a full run would use for these same (host, realization=0) trees,
+so this is a valid subset, not a throwaway:
+
+    python projects/symphony_mw/run.py --realizations-per-host 1 --ncpus 8
+
 Output
 ------
 One HDF5 file per tree, at
@@ -223,9 +230,26 @@ def _run_one_realization(task: "_RealizationTask") -> dict:
     }
 
 
-def run_one_host(params: dict, host_index: int, overwrite: bool, ncpus: int = 1) -> None:
+def run_one_host(
+    params: dict, host_index: int, overwrite: bool, ncpus: int = 1,
+    realizations_per_host: Optional[int] = None,
+) -> None:
+    """`realizations_per_host`, if given, caps how many of this
+    host's realizations actually run (0..min(that, n_realizations_
+    per_host)-1) -- e.g. 1 for a quick 45-hosts-x-1-tree pilot to
+    check real disk usage/timing before committing to the full
+    ensemble. Seeds are still computed against params.yaml's FULL
+    n_realizations_per_host (see _seeds_for), NOT this cap -- so a
+    pilot tree is bit-for-bit identical to the same (host_index,
+    realization) tree a later full run would produce, and re-
+    running the full ensemble afterward just skips these as
+    already-done files (default --overwrite=False)."""
     host_mass = params["host_masses_msun_h"][host_index]
     n_realizations = params["n_realizations_per_host"]
+    n_to_run = (
+        n_realizations if realizations_per_host is None
+        else min(realizations_per_host, n_realizations)
+    )
     output_dir = os.path.join(_REPO_ROOT, params["output_dir"])
     os.makedirs(output_dir, exist_ok=True)
 
@@ -255,7 +279,7 @@ def run_one_host(params: dict, host_index: int, overwrite: bool, ncpus: int = 1)
         ])
 
     tasks = []
-    for realization in range(n_realizations):
+    for realization in range(n_to_run):
         path = os.path.join(output_dir, f"host{host_index:03d}_real{realization:03d}.h5")
         if os.path.exists(path) and not overwrite:
             log.info("host_%03d real_%03d: already exists, skipping (%s)", host_index, realization, path)
@@ -329,9 +353,21 @@ def main():
              "arborist.parallel for what this requires of params.yaml's "
              "cosmology/physics inputs (all confirmed picklable already).",
     )
+    parser.add_argument(
+        "--realizations-per-host", type=int, default=None,
+        help="only run this many realizations per host (default: all of "
+             "params.yaml's n_realizations_per_host). Seeds are still keyed "
+             "to the FULL n_realizations_per_host, so e.g. "
+             "--realizations-per-host 1 gives you the exact same 45 trees "
+             "(one per host) a full run would produce at realization 0 -- "
+             "useful for a quick pilot (real per-tree disk usage/timing) "
+             "before committing to the full ensemble.",
+    )
     args = parser.parse_args()
     if args.ncpus < 1:
         parser.error(f"--ncpus must be >= 1, got {args.ncpus}")
+    if args.realizations_per_host is not None and args.realizations_per_host < 1:
+        parser.error(f"--realizations-per-host must be >= 1, got {args.realizations_per_host}")
 
     params = load_params(args.params)
 
@@ -350,16 +386,26 @@ def main():
     if not os.path.exists(saved_params_path):
         shutil.copy(args.params, saved_params_path)
 
+    n_realizations_used = (
+        params["n_realizations_per_host"] if args.realizations_per_host is None
+        else min(args.realizations_per_host, params["n_realizations_per_host"])
+    )
     if args.host_index is not None:
         if not (0 <= args.host_index < 45):
             parser.error(f"--host-index must be in [0, 44], got {args.host_index}")
-        run_one_host(params, args.host_index, overwrite=args.overwrite, ncpus=args.ncpus)
+        run_one_host(
+            params, args.host_index, overwrite=args.overwrite, ncpus=args.ncpus,
+            realizations_per_host=args.realizations_per_host,
+        )
     else:
         t0 = time.time()
         for host_index in range(45):
-            run_one_host(params, host_index, overwrite=args.overwrite, ncpus=args.ncpus)
+            run_one_host(
+                params, host_index, overwrite=args.overwrite, ncpus=args.ncpus,
+                realizations_per_host=args.realizations_per_host,
+            )
         log.info("done -- all 45 hosts x %d realizations in %.1f min",
-                  params["n_realizations_per_host"], (time.time() - t0) / 60.0)
+                  n_realizations_used, (time.time() - t0) / 60.0)
 
 
 if __name__ == "__main__":
