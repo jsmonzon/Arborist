@@ -13,8 +13,8 @@ an implicit row index into several parallel ``(Nmax, Nz)`` arrays
 "has this subhalo survived / merged / disrupted" question had to be
 inferred from ``-99`` sentinels and mass thresholds scattered across
 `jsm_SubEvo.py`, `evolve.py`, and every downstream reader. Here that
-status is an explicit, first-class attribute (`Subhalo.status`) set in
-exactly one place, by exactly one method (`Subhalo.evolve_step`).
+status is an explicit, first-class attribute (`Subhalo.status`), set
+during evolution by `arborist.evolve.evolve_tree`.
 """
 
 from __future__ import annotations
@@ -121,7 +121,7 @@ class Subhalo(object):
         This subhalo's `Orbit` instance; created when it's accreted,
         and REPLACED (not mutated) by a release event, since the
         released subhalo's phase-space coordinates have to be
-        recomposited into its new host's frame -- see `evolve_step`.
+        recomposited into its new host's frame -- see `arborist.evolve`.
     potential : arborist.potentials.green.Green or None
         This subhalo's OWN structural profile once accreted -- both
         its own mass-loss bookkeeping (mutated in place by
@@ -165,14 +165,24 @@ class Subhalo(object):
         Alias for `accretion_redshift` -- the redshift this subhalo
         first became a subhalo of ITS OWN immediate parent (`parent`).
     z_acc_proper : float (property)
-        The redshift this subhalo (or its structural lineage) first
-        became a subhalo of the HOST specifically -- equal to `z_acc`
-        for an order-1 subhalo, but for order>1 it's the earlier of
-        "when I fell into my parent" and "when my parent (or ITS
-        parent, ...) first fell into the host", i.e.
-        ``min(accretion_redshift over self and every structural
-        ancestor up to but not including the Host)``. See the property
-        docstring for the recursive derivation.
+        The redshift this subhalo's lineage ACTUALLY fell into the
+        Host -- its order-1 ancestor's OWN `accretion_redshift` (equal
+        to `z_acc` itself for an order-1 subhalo). Matches Sebastian's
+        `proper_acc_redshift` in SatGen's `jsm_stellarhalo.py`
+        (`mcmc/src/jsm_stellarhalo.py`): walk `parent` up to the node
+        whose own `parent` IS the `Host` (the order-1 ancestor) and
+        return THAT node's `accretion_redshift` -- NOT a min over the
+        whole chain. A pre-processed order-3 subhalo's own
+        `accretion_redshift` (when it joined its order-2 parent, in
+        the field, well before the group fell into the host) and its
+        order-2 parent's `accretion_redshift` (same idea, one level
+        up) are both discarded; only the order-1 ancestor's value
+        survives. (Corrected 2026-09-24 -- an earlier version of this
+        property took `min(accretion_redshift over self and every
+        ancestor)`, which happens to agree with the order-1-ancestor
+        value whenever accretion redshifts strictly decrease with
+        order -- the physically expected case -- but is not the same
+        definition and can diverge if that ordering is ever violated.)
     r_peri, r_apo : float (properties)
         Instantaneous pericenter/apocenter distance [kpc/h, native],
         assuming the CURRENT host potential and orbital state stay
@@ -381,6 +391,12 @@ class Subhalo(object):
         # Artificial-disruption flag (arborist.tidal.artificial_disruption,
         # run automatically as the last step of Tree.evolve() -- see
         # class docstring). Deliberately separate from status/termination_reason.
+        # Stripped-profile state per step, index-aligned with
+        # bound_mass_history (arborist.evolve.evolve_tree).
+        self.rmax_history: Optional[np.ndarray] = None  # [kpc/h]
+        self.vmax_history: Optional[np.ndarray] = None  # [kpc/Gyr, physical]
+        self.tidal_radius_history: Optional[np.ndarray] = None  # [kpc/h]
+
         self.artificially_disrupted: bool = False
         self.artificial_disruption_mass: Optional[float] = None
         self.artificial_disruption_redshift: Optional[float] = None
@@ -417,25 +433,26 @@ class Subhalo(object):
     @property
     def z_acc_proper(self) -> Optional[float]:
         """
-        The redshift this subhalo's lineage first became a subhalo of
-        the HOST specifically, not just of its own immediate `parent`
-        -- see class docstring. Recursively,
-        ``z_acc_proper(S) = z_acc(S)`` if `S.parent` is the `Host`
-        (order 1), else ``min(z_acc(S), z_acc_proper(S.parent))`` --
-        which unrolls to a plain minimum of `accretion_redshift` over
-        `S` and every structural ancestor up to (not including) the
-        `Host`, computed here by walking `parent` directly rather than
-        recursing.
+        The redshift this subhalo's lineage ACTUALLY fell into the
+        HOST -- its order-1 ancestor's OWN `accretion_redshift` -- see
+        class docstring. Recursively, ``z_acc_proper(S) = z_acc(S)``
+        if `S.parent` is the `Host` (order 1), else
+        ``z_acc_proper(S) = z_acc_proper(S.parent)`` -- which unrolls
+        to walking `parent` up to the order-1 ancestor and returning
+        THAT node's own `accretion_redshift`, computed here
+        iteratively rather than recursing. Matches
+        `jsm_stellarhalo.py`'s `proper_acc_redshift`
+        (`self.proper_acc_index[ind] = self.proper_acc_index[
+        self.acc_ParentID[ind]]`, propagated from order 2 upward) --
+        NOT a min over the chain (see class docstring for the
+        2026-09-24 correction).
         """
         from arborist.core.host import Host
 
-        z_min = self.accretion_redshift
-        node = self.parent
-        while node is not None and not isinstance(node, Host):
-            if node.accretion_redshift is not None and node.accretion_redshift < z_min:
-                z_min = node.accretion_redshift
+        node = self
+        while node.parent is not None and not isinstance(node.parent, Host):
             node = node.parent
-        return z_min
+        return node.accretion_redshift
 
     def apo_peri(self):
         """
@@ -503,87 +520,6 @@ class Subhalo(object):
         post = np.full(n_post, self.accretion_concentration)
         return np.concatenate([pre, post])
 
-    def evolve_step(self, dt: float, host_potential) -> float:
-        """
-        Advance this subhalo by ONE timestep of length `dt` [Gyr]
-        through `host_potential` (`current_host`'s potential at the
-        START of this step -- a freshly-built `NFW` if `current_host`
-        is the `Host`, or `current_host.potential` directly, already
-        live-mutated, if `current_host` is itself a `Subhalo`; see
-        `Tree.evolve()`, which determines this each step):
-
-            1. Tidal mass loss: `self.tidal_track.mass_loss(self,
-               host_potential, dt)`, using this subhalo's orbital state
-               (position) as of the START of the step.
-            2. `self.tidal_track.structural_response(...)` mutates
-               `self.potential` IN PLACE to the new bound fraction --
-               done BEFORE the orbit is advanced, so any order+1 child
-               of THIS subhalo, processed later in the same outer
-               step, already sees the post-loss structure (matching
-               SatGen's own level-ascending causal ordering, without
-               needing its one-step-delayed dense-array bookkeeping
-               trick -- Arborist's live `Green` object achieves the
-               same causality directly).
-            3. The orbit is integrated over `dt` through
-               `host_potential` (frozen for the whole step -- the
-               "match SatGen exactly" choice), with dynamical friction
-               computed from this subhalo's PRE-loss bound mass
-               (SatGen's own `m_old` convention: the mass at the start
-               of the step, before this step's own stripping is
-               applied).
-        This method does NOT itself decide disruption -- it only
-        advances mass and orbit by one step. `Tree.evolve()` is
-        expected to record the returned mass into `bound_mass_history`
-        and then call `disrupt_if_below` immediately after, so that a
-        disruption-crossing value is still the last point recorded on
-        the trajectory (useful for plotting) before `status` flips
-        away from `Status.SURVIVING` and future `evolve_step` calls on
-        this subhalo become no-ops.
-
-        Returns the new bound mass [Msun/h] (for the caller's
-        `bound_mass_history` bookkeeping -- see class docstring: that
-        array is filled in by `Tree.evolve()`, not written here).
-        Does nothing (and returns the current mass unchanged) if
-        `self.status` is not `Status.SURVIVING`.
-        """
-        if self.status != Status.SURVIVING:
-            return self.potential.Mh if self.potential is not None else None
-
-        m_old = self.potential.Mh
-        dm = self.tidal_track.mass_loss(self, host_potential, dt)
-        new_mass = max(m_old - dm, 0.0)
-        new_bound_fraction = new_mass / self.potential.Minit
-        self.tidal_track.structural_response(self, new_bound_fraction)
-
-        self.orbit.potential = host_potential
-        self.orbit.integrate(dt, mass=m_old)
-
-        return self.potential.Mh
-
-    def disrupt_if_below(self, resolution) -> bool:
-        """
-        Check this subhalo's CURRENT bound mass (`self.potential.Mh`)
-        against `resolution.disruption_mass_resolution` and, if below
-        it, transition `status` to `Status.DISRUPTED` (setting
-        `termination_reason`). Returns True iff a transition just
-        happened. Separated out from `evolve_step` so `Tree.evolve()`
-        can call it right after recording the step's bound mass into
-        `bound_mass_history` (so the disruption-crossing value itself
-        is the last recorded point on that trajectory, useful for
-        plotting).
-        """
-        if self.status != Status.SURVIVING:
-            return False
-        if self.potential.Mh < resolution.disruption_mass_resolution:
-            self.status = Status.DISRUPTED
-            self.termination_reason = "disruption_mass_resolution"
-            log.debug(
-                "%r disrupted: Mh=%.4e Msun/h < disruption_mass_resolution=%.4e Msun/h",
-                self, self.potential.Mh, resolution.disruption_mass_resolution,
-            )
-            return True
-        return False
-
     def merge_if_close(self, parent_rmax, parent_Vmax, merger_crit: float) -> bool:
         """
         Check this subhalo's CURRENT position/velocity relative to its
@@ -602,14 +538,14 @@ class Subhalo(object):
         coalesced with it, not just passed close by. Implemented here
         as a LIVE, first-crossing transition (2026-09-14 decision) --
         the first step this is true, evolution for this subhalo stops,
-        exactly like `disrupt_if_below` -- rather than SatGen's own
+        exactly like disruption -- rather than SatGen's own
         post-hoc scan over a stored trajectory (see
         `arborist.config.PhysicsConfig.merger_crit`'s docstring for the
         full design discussion).
 
-        Like `disrupt_if_below`, called from `Tree.evolve()` right
-        after the step's position update, and skipped entirely if this
-        subhalo already disrupted this same step (disruption takes
+        Called from `arborist.evolve.evolve_tree` right after the
+        step's position update, and skipped entirely if this subhalo
+        already disrupted this same step (disruption takes
         priority -- a subhalo can't merge with a parent's potential
         anymore once it's below its own disruption floor).
 

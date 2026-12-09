@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from typing import Optional
 
 
 @dataclass
@@ -95,6 +96,13 @@ class ResolutionConfig:
         Minimum galactocentric radius [kpc/h] used as an additional
         orbit-integration stopping criterion. Analogous to SatGen's
         ``Rres``.
+    relative_disruption_fraction : float, optional
+        If set, switches disruption to SatGen's RELATIVE criterion: a
+        subhalo is disrupted once its bound mass falls to this fraction
+        of its OWN accretion mass (SatGen's ``phi_res``, e.g. 1e-4),
+        and `disruption_mass_resolution` is ignored. Default None: the
+        fixed absolute floor above. Must be >= 1e-5, the floor of the
+        DASH calibration behind the stripped (Green) profile.
     max_branches : int
         Hard cap on the number of branches a single tree is allowed to
         grow to, purely as a safety valve against runaway trees --
@@ -107,12 +115,25 @@ class ResolutionConfig:
     disruption_mass_resolution: float
     spatial_resolution_kpc_h: float = 1e-3
     max_branches: int = 100_000
+    relative_disruption_fraction: Optional[float] = None
+
+    def __post_init__(self):
+        f = self.relative_disruption_fraction
+        if f is not None and not (1e-5 <= f < 1):
+            # 1e-5: the floor of the DASH calibration the Green profile
+            # interpolates (SatGen asserts the same for phi_res)
+            raise ValueError(f"relative_disruption_fraction must be in [1e-5, 1), got {f!r}")
 
     def describe(self) -> str:
         """Return a one-line, log-friendly summary of every cutoff."""
+        disruption = (
+            f"relative_disruption_fraction={self.relative_disruption_fraction:.3g} (x m_acc), "
+            if self.relative_disruption_fraction is not None
+            else f"disruption_mass_resolution={self.disruption_mass_resolution:.3g} Msun/h, "
+        )
         return (
             f"leaf_mass_resolution={self.leaf_mass_resolution:.3g} Msun/h, "
-            f"disruption_mass_resolution={self.disruption_mass_resolution:.3g} Msun/h, "
+            + disruption +
             f"spatial_resolution_kpc_h={self.spatial_resolution_kpc_h:.3g}, "
             f"max_branches={self.max_branches}"
         )
@@ -183,6 +204,22 @@ class PhysicsConfig:
         SatGen's post-hoc scan over a stored trajectory + merge-vs-
         disruption priority contest.
 
+    coulomb_log_floor : float or None
+        Lower bound on the dynamical-friction Coulomb log
+        ln(M_host/m) (`arborist.core.orbit._coulomb_log`). Default 0:
+        a subhalo heavier than its host feels no dynamical friction,
+        rather than SatGen's negative log (friction that ACCELERATES
+        it). `None` reproduces SatGen's unclamped log.
+    release_on_host_termination : bool
+        Default True: the moment a subhalo is disrupted or merges, every
+        surviving subhalo currently orbiting it is released to that
+        subhalo's own host (phase-space coordinates vector-added), and
+        a subhalo accreted later onto an already-terminated host is
+        passed straight up to the nearest surviving one. False
+        reproduces SatGen, where they keep orbiting the terminated
+        host's frozen, floor-mass profile until the stochastic release
+        draw frees them.
+
     `Tree.evolve(physics=...)` builds a `GvdBTidalTrack` from the
     tidal-track fields above (unless a `tidal_track=` object is passed
     explicitly, e.g. to swap in a different algorithm entirely -- see
@@ -200,6 +237,8 @@ class PhysicsConfig:
     min_tidal_radius_kpc_h: float = 1e-3
     tidal_radius_choice: str = "King62"
     merger_crit: float = -2.0
+    coulomb_log_floor: Optional[float] = 0.0
+    release_on_host_termination: bool = True
 
     def describe(self) -> str:
         """Return a one-line, log-friendly summary of every physics
@@ -209,7 +248,9 @@ class PhysicsConfig:
             f"alpha_mode={self.alpha_mode}, alpha_fixed={self.alpha_fixed:.3g}, "
             f"min_tidal_radius_kpc_h={self.min_tidal_radius_kpc_h:.3g}, "
             f"tidal_radius_choice={self.tidal_radius_choice}, "
-            f"merger_crit={self.merger_crit:.3g}"
+            f"merger_crit={self.merger_crit:.3g}, "
+            f"coulomb_log_floor={self.coulomb_log_floor}, "
+            f"release_on_host_termination={self.release_on_host_termination}"
         )
 
 

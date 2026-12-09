@@ -27,9 +27,10 @@ this project. Two deliberate departures from a literal port, both
 agreed with Sebastian (see `arborist_progress.md`'s TidalTrack scope
 section and the follow-up architecture decision):
 
-    1. `update_rmax()`'s proper root-solve for r_max/V_max (which
-       exists in SatGen as the unused `update_mass_jsm`/`update_rmax`
-       pair) is ALWAYS called after a mass update here -- SatGen's own
+    1. r_max/V_max are ALWAYS recomputed after a mass update here
+       (SatGen has this as the unused `update_mass_jsm`/`update_rmax`
+       pair; Arborist reads r_max from a table built once by that same
+       root-solve -- see `_build_rmax_table`) -- SatGen's own
        production loop instead calls the sibling `update_mass()`,
        which leaves r_max/V_max frozen at their infall values for a
        subhalo's entire post-infall life. That's an acknowledged bug
@@ -126,8 +127,80 @@ _SIGMA_SPLINES = [
     for i in range(_N_R)
 ]
 
+# r_max / r_h as a function of (f_b, c_s). A stripped Green profile's
+# shape depends only on (f_b, c_s) in units of r_h, so r_max/r_h does too;
+# it is tabulated once by the exact root-find (`_build_rmax_table`, written
+# to etc/gvdb_rmax.npz) and interpolated in `Green.update_mass_jsm` instead
+# of root-finding after every mass update. Two tables: one in log10 f_b for
+# f_b <= _RMAX_FB_SPLIT, and one in log10(1 - f_b) above it, because the
+# transfer function's (1 - f_b)^0.0106 term makes r_max change steeply as
+# f_b -> 1. Outside the tables' concentration range the exact root-find is
+# used.
+_RMAX_TABLE_PATH = os.path.join(_ETC_DIR, "gvdb_rmax.npz")
+_RMAX_FB_SPLIT = 0.9
+_RMAX_LOG_1MFB_MIN = -10.0
+_RMAX_SPLINES = None
+_RMAX_LOG_CS_RANGE = (np.inf, -np.inf)
+if os.path.exists(_RMAX_TABLE_PATH):
+    _rmax_tab = np.load(_RMAX_TABLE_PATH)
+    _RMAX_SPLINES = (
+        RectBivariateSpline(_rmax_tab["log10fb"], _rmax_tab["log10cs"], _rmax_tab["low"]),
+        RectBivariateSpline(_rmax_tab["log10_1mfb"], _rmax_tab["log10cs"], _rmax_tab["high"]),
+    )
+    _RMAX_LOG_CS_RANGE = (float(_rmax_tab["log10cs"][0]), float(_rmax_tab["log10cs"][-1]))
 
-def _interp_from_grid(splines, r_by_rvir, log10fb, log10ch):
+
+def _tabulated_log10_rmax_over_rh(fb, log10fb, log10ch):
+    """log10(r_max/r_h) from the r_max tables, or None outside them."""
+    if _RMAX_SPLINES is None or not (_RMAX_LOG_CS_RANGE[0] <= log10ch <= _RMAX_LOG_CS_RANGE[1]):
+        return None
+    if fb <= _RMAX_FB_SPLIT:
+        return float(_RMAX_SPLINES[0](log10fb, log10ch)[0][0])
+    x = max(np.log10(max(1.0 - fb, 1e-300)), _RMAX_LOG_1MFB_MIN)
+    return float(_RMAX_SPLINES[1](x, log10ch)[0][0])
+
+
+def _exact_log10_rmax_over_rh(g):
+    """Root-find for one (f_b, c_s) state of Green `g`, bracketed like
+    `update_rmax` ([1e-4 r_h, r_h]) and widened to 10 r_h only where
+    r_max lies beyond r_h (c_s < 2.163, barely stripped) -- not always,
+    since past a few r_h the DASH table is extrapolating."""
+    lo, hi = 1e-4 * g.rh, g.rh
+    if g._rmax_root(lo) * g._rmax_root(hi) > 0:
+        hi = 10.0 * g.rh
+    sol = root_scalar(g._rmax_root, bracket=(lo, hi), method="brentq", xtol=1e-12 * g.rh)
+    return np.log10(sol.root / g.rh)
+
+
+def _build_rmax_table(n_low=201, n_high=121, n_cs=121):
+    """Tabulate log10(r_max/r_h) with the exact root-find on
+    (log10 f_b in [-5, log10 0.95]) x (log10 c_s) and
+    (log10(1 - f_b) in [-10, log10 0.2]) x (log10 c_s), overlapping
+    around _RMAX_FB_SPLIT, and write etc/gvdb_rmax.npz. Run once, after
+    any change to the DASH tables:
+    ``python -c "from arborist.potentials.green import _build_rmax_table; _build_rmax_table()"``
+    """
+    from arborist import build_cosmology
+
+    cosmology = build_cosmology(h=0.7, Om0=0.3, Ob0=0.0465, sigma8=0.8, ns=1.0)
+    log10fb = np.linspace(np.log10(_FBV_MIN), np.log10(0.95), n_low)
+    log10_1mfb = np.linspace(_RMAX_LOG_1MFB_MIN, np.log10(0.2), n_high)
+    log10cs = np.linspace(_LOG_CS_VALS[0], _LOG_CS_VALS[-1], n_cs)
+    low = np.empty((n_low, n_cs))
+    high = np.empty((n_high, n_cs))
+    for j, lc in enumerate(log10cs):
+        g = Green(1e10, 10**lc, delta=200.0, z=0.0, cosmology=cosmology)
+        for table, fbs in ((low, 10**log10fb), (high, 1.0 - 10**log10_1mfb)):
+            for i, fb in enumerate(fbs):
+                g.fb, g.log10fb = fb, np.log10(fb)
+                g.Mh = g.Minit * fb
+                table[i, j] = _exact_log10_rmax_over_rh(g)
+    np.savez(_RMAX_TABLE_PATH, log10fb=log10fb, log10_1mfb=log10_1mfb, log10cs=log10cs,
+             low=low, high=high)
+    return low, high
+
+
+def _interp_from_grid(splines, r_by_rvir, log10fb, log10ch, cache=None):
     """Shared linear-in-r-slice interpolation used by both the
     enclosed-mass and velocity-dispersion DASH grids -- direct port of
     SatGen's `profiles.Green._from_interp`, modulo one deliberate
@@ -141,8 +214,18 @@ def _interp_from_grid(splines, r_by_rvir, log10fb, log10ch):
     ind_high = np.searchsorted(_R_VALS, r_by_rvir)
     ind_high = min(max(ind_high, 1), _N_R - 1)
     ind_low = ind_high - 1
-    val1 = float(splines[ind_low](log10fb, log10ch)[0][0])
-    val2 = float(splines[ind_high](log10fb, log10ch)[0][0])
+    if cache is None:
+        val1 = float(splines[ind_low](log10fb, log10ch)[0][0])
+        val2 = float(splines[ind_high](log10fb, log10ch)[0][0])
+    else:
+        # `cache` maps r-slice index -> that slice's spline value at this
+        # (log10fb, log10ch); valid for one mass state (see Green._caches)
+        val1 = cache.get(ind_low)
+        if val1 is None:
+            val1 = cache[ind_low] = float(splines[ind_low](log10fb, log10ch)[0][0])
+        val2 = cache.get(ind_high)
+        if val2 is None:
+            val2 = cache[ind_high] = float(splines[ind_high](log10fb, log10ch)[0][0])
     frac = (r_by_rvir - _R_VALS[ind_low]) / (_R_VALS[ind_high] - _R_VALS[ind_low])
     return val1 + (val2 - val1) * frac
 
@@ -253,6 +336,7 @@ class Green(Potential):
         self.fb = 1.0
         self.log10fb = 0.0
         self.log10ch = np.log10(self.ch)
+        self._cache_log10fb = None  # mass state the caches below belong to
 
         # Physical-units multiplier for the DASH sigma interpolator --
         # same h-scaling cancellation as v_circ/v_max (see class Notes):
@@ -285,10 +369,22 @@ class Green(Potential):
         SatGen's own `Green.ch` 1:1, aiding direct validation."""
         return self.ch
 
-    def transfer(self, x):
-        """Green & van den Bosch (2019) transfer function H(x|f_b,c_s),
-        eqs (5-8) and Table 1 -- direct port of SatGen's
-        `profiles.Green.transfer`."""
+    def _caches(self):
+        """Per-mass-state caches: DASH r-slice values for M(<r) and
+        sigma(r), and the transfer function's three coefficients. All
+        depend only on (f_b, c_s), and f_b changes once per step while
+        these are evaluated many times per step; rebuilt whenever
+        `log10fb` has changed. Values are bit-identical to the uncached
+        computation."""
+        if self._cache_log10fb != self.log10fb:
+            self._cache_log10fb = self.log10fb
+            self._mass_slices = {}
+            self._sigma_slices = {}
+            self._transfer_coeffs = self._compute_transfer_coeffs()
+
+    def _compute_transfer_coeffs(self):
+        """(f_te, (c_s - r_te)/(c_s r_te), delta) of the transfer
+        function -- eqs (5-8) and Table 1 of Green & van den Bosch (2019)."""
         fp = _GVDB_FP
         fte = 10 ** (
             fp[0] * (self.ch / 10.0) ** fp[1] * self.log10fb
@@ -304,7 +400,15 @@ class Green(Potential):
             + fp[13] * (1.0 - self.fb) ** fp[14] * self.log10ch
         )
         rte = min(rte, self.ch)
-        return fte / (1.0 + (x * ((self.ch - rte) / (self.ch * rte))) ** delta)
+        return fte, (self.ch - rte) / (self.ch * rte), delta
+
+    def transfer(self, x):
+        """Green & van den Bosch (2019) transfer function H(x|f_b,c_s),
+        eqs (5-8) and Table 1 -- direct port of SatGen's
+        `profiles.Green.transfer`."""
+        self._caches()
+        fte, a, delta = self._transfer_coeffs
+        return fte / (1.0 + (x * a) ** delta)
 
     @physical(power_of_h=2)
     def density(self, R, z=0.0):
@@ -322,7 +426,9 @@ class Green(Potential):
         the profile in a way that doesn't integrate in closed form."""
         r = np.sqrt(R**2 + z**2)
         r_by_rvir = r / self.rh
-        frac = _interp_from_grid(_MASS_SPLINES, r_by_rvir, self.log10fb, self.log10ch)
+        self._caches()
+        frac = _interp_from_grid(_MASS_SPLINES, r_by_rvir, self.log10fb, self.log10ch,
+                                 self._mass_slices)
         return frac * self.Minit
 
     def rhobar(self, R, z=0.0):
@@ -360,7 +466,9 @@ class Green(Potential):
         (h-independent), like `circular_velocity` (see class Notes)."""
         r = np.sqrt(R**2 + z**2)
         r_by_rvir = r / self.rh
-        frac = _interp_from_grid(_SIGMA_SPLINES, r_by_rvir, self.log10fb, self.log10ch)
+        self._caches()
+        frac = _interp_from_grid(_SIGMA_SPLINES, r_by_rvir, self.log10fb, self.log10ch,
+                                 self._sigma_slices)
         return frac * self.sigma0
 
     def potential(self, R, z=0.0):
@@ -376,8 +484,10 @@ class Green(Potential):
     def update_mass_jsm(self, fb):
         """
         Update this Green profile's bound mass/fraction to `fb`
-        (dimensionless, `Mh/Minit`), then ALWAYS properly recompute
-        `rmax`/`Vmax` via `update_rmax`'s root-solve.
+        (dimensionless, `Mh/Minit`), then ALWAYS recompute `rmax`/`Vmax`:
+        from the tabulated r_max(f_b, c_s) (see `_build_rmax_table`),
+        or, outside the table's concentration range, by `update_rmax`'s
+        exact root-solve.
 
         Direct port of SatGen's `profiles.Green.update_mass_jsm`, with
         the one deliberate difference documented in the module
@@ -399,7 +509,12 @@ class Green(Potential):
         self.fb = max(float(fb), _FBV_MIN)
         self.Mh = self.Minit * self.fb
         self.log10fb = np.log10(self.fb)
-        self.update_rmax()
+        log_ratio = _tabulated_log10_rmax_over_rh(self.fb, self.log10fb, self.log10ch)
+        if log_ratio is None:
+            self.update_rmax()
+        else:
+            self.rmax = self.rh * 10**log_ratio
+            self.Vmax = float(np.sqrt(_G * self.enclosed_mass(self.rmax) / self.rmax))
 
     def _rmax_root(self, r):
         """f(r) = r^3*rho(r) - M(r)/(4*pi); f(r)=0 at r=r_max. Direct
@@ -409,9 +524,39 @@ class Green(Potential):
     def update_rmax(self):
         """Root-solve for the current r_max (see module docstring
         point 1) and update `Vmax` to match. Direct port of SatGen's
-        `profiles.Green.update_rmax`."""
-        bracket = (1e-4 * self.rh, self.rh)
-        sol = root_scalar(self._rmax_root, bracket=bracket, method="brentq")
+        `profiles.Green.update_rmax`.
+
+        Warm-starts brentq's bracket around the PREVIOUS `rmax`
+        (mass loss is smooth step-to-step, so rmax moves smoothly
+        too, [1e-4*rh, rh] otherwise spans 4 orders of magnitude and
+        costs brentq ~13-15 evaluations every single call, 2026-09-23
+        profiling) -- but only when that narrow bracket still actually
+        brackets a sign change; otherwise this falls straight back to
+        the original full [1e-4*rh, rh] bracket. So this can only
+        change how many evaluations the common case takes, never
+        whether update_rmax converges or what it converges to.
+        """
+        full_bracket = (1e-4 * self.rh, self.rh)
+        prev_rmax = getattr(self, "rmax", None)
+        if prev_rmax is not None:
+            lo = max(full_bracket[0], prev_rmax / 10.0)
+            hi = min(full_bracket[1], prev_rmax * 10.0)
+            # scipy raises ValueError itself when a bracket has no sign
+            # change -- catching that and falling through to the full
+            # bracket below costs no extra evaluations beyond what brentq
+            # needed anyway to find out (an earlier version pre-checked
+            # the bracket with 2 manual `_rmax_root` calls first, which
+            # cost MORE than the brentq iterations it saved).
+            if lo < hi:
+                try:
+                    sol = root_scalar(self._rmax_root, bracket=(lo, hi), method="brentq")
+                except ValueError:
+                    sol = None  # narrow bracket didn't hold -- fall through to the full one
+                if sol is not None and sol.converged:
+                    self.rmax = sol.root
+                    self.Vmax = float(np.sqrt(_G * self.enclosed_mass(self.rmax) / self.rmax))
+                    return
+        sol = root_scalar(self._rmax_root, bracket=full_bracket, method="brentq")
         if not sol.converged:
             raise ValueError("Green.update_rmax: root finding did not converge.")
         self.rmax = sol.root

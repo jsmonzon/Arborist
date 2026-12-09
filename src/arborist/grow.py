@@ -103,9 +103,22 @@ def _update_branch_state(cosmology, params: ParkinsonParams, M0, z0, Mres, Mmin)
     eps = 1e-3
     W0 = deltac(cosmology, z0)
     qres = min(Mres / M0, 0.499) if M0 > Mres else min(Mmin / M0, 0.499)
-    sigmares = cosmology.sigma(peaks.lagrangianR(qres * M0), z=0.0)
-    sigma0 = cosmology.sigma(peaks.lagrangianR(M0), z=0.0)
-    sigmah = cosmology.sigma(peaks.lagrangianR(0.5 * M0), z=0.0)
+    # Batched into ONE vectorized colossus call instead of 3 separate
+    # scalar ones (verified bit-for-bit identical across 5000 random
+    # masses spanning 1e5-1e13 Msun/h, 2026-09-23 -- unlike `deltac`'s
+    # `growthFactor` below, colossus's `sigma()` has no scalar-vs-array
+    # interpolation mismatch, so this is safe). `deltac`/`growthFactor`
+    # is deliberately left as a scalar call -- see this module's `deltac`
+    # docstring in arborist.cosmology for the documented bug that fix
+    # avoids; batching it here would reintroduce exactly that.
+    sigmares, sigma0, sigmah = cosmology.sigma(
+        np.array([
+            peaks.lagrangianR(qres * M0),
+            peaks.lagrangianR(M0),
+            peaks.lagrangianR(0.5 * M0),
+        ]),
+        z=0.0,
+    )
     S0 = sigma0**2
     Sh = sigmah**2
     Sres = sigmares**2
@@ -371,6 +384,33 @@ def _finalize_branch(M_fine, z_fine, zleaf, z_grid, t_grid, cosmology):
     grid and compute its concentration at each of those output times
     (via `_concentration_from_history`, up to the branch's leaf point).
     Returns (M_sample, z_sample, concentration_sample, grid_indices).
+
+    `concentration_sample` can legitimately be ONE SHORTER than
+    `M_sample`/`z_sample` -- no concentration is computed at a branch's
+    very last (highest-z / formation) grid point, since there's nothing
+    earlier to look back on there. Callers already handle that (frozen
+    at the last available value for any later query -- see `grow_tree`).
+
+    It must NEVER come back completely EMPTY, though, when `M_fine` is
+    non-empty: a branch that accretes close enough to `zmax` can have
+    its `_grow_branch_history` loop exit after exactly one fine-timestep
+    sample (`len(M_fine) == 1`), and that one sample's exact redshift
+    can land a hair on the wrong side of its nearest `z_grid` point
+    (`mask = z_fine >= z_grid[i]` failing on iteration 0) -- which used
+    to leave `concentration_sample` empty, `accretion_concentration`
+    NaN (see `grow_tree`'s `else: float(...) if len(c_sample) > 0 else
+    float("nan")` fallback), and every later DASH-table lookup on that
+    subhalo's `Green` potential silently NaN from birth (root cause of
+    the 2026-09-24 zmax-edge-case failures -- both the `concentration_
+    history` IndexError and the `Green.update_rmax` non-convergence
+    traced back to this). Guard against it directly here: if the masked
+    loop produces nothing, fall back to `_concentration_from_history`
+    on the branch's own FULL (unmasked) history -- well-defined even
+    for a single point (Zhao+09 evaluated with no measurable growth
+    converges to ~4.0, the expected concentration of a halo at the
+    instant it forms, before any subsequent accretion has lowered it --
+    not an arbitrary patch, just not skipping the one data point that
+    was actually available).
     """
     M_sample, z_sample = _downsample(M_fine, z_fine, z_grid)
     grid_indices = _find_closest_indices(z_grid, z_sample)
@@ -385,6 +425,8 @@ def _finalize_branch(M_fine, z_fine, zleaf, z_grid, t_grid, cosmology):
         if not np.any(mask):
             break
         concentrations.append(_concentration_from_history(M_fine[mask], t_fine[mask]))
+    if not concentrations and len(M_fine) > 0:
+        concentrations.append(_concentration_from_history(M_fine, t_fine))
     concentration_sample = np.array(concentrations)
     return M_sample, z_sample, concentration_sample, grid_indices
 
@@ -518,9 +560,32 @@ def grow_tree(
                 sub.concentration_history = c_sample
                 sub.accretion_mass = float(M_sample[0])
                 sub.accretion_redshift = float(z_sample[0])
-                sub.accretion_concentration = (
-                    float(c_sample[0]) if len(c_sample) > 0 else float("nan")
-                )
+                if len(c_sample) == 0:
+                    # `_finalize_branch` guarantees this can't happen any
+                    # more (2026-09-24 fix) -- kept as a loud, immediate
+                    # failure instead of a silent NaN, so if some other
+                    # degenerate branch shape ever slips past that
+                    # guarantee, it's caught HERE (seconds into grow_tree,
+                    # with the offending subhalo's own state in hand)
+                    # instead of resurfacing 100+ seconds later as an
+                    # unrelated-looking `Green.update_rmax` non-convergence
+                    # deep inside `Tree.evolve()`.
+                    raise RuntimeError(
+                        f"grow_tree: branch has no concentration samples at all "
+                        f"(accretion_mass={M_sample[0]:.4e}, accretion_redshift="
+                        f"{z_sample[0]:.4f}, len(M_fine)={len(M_fine)}) -- this "
+                        "should be impossible after the 2026-09-24 _finalize_branch "
+                        "fix; please report this tree's grow_seed."
+                    )
+                sub.accretion_concentration = float(c_sample[0])
+                if not np.isfinite(sub.accretion_concentration):
+                    raise RuntimeError(
+                        f"grow_tree: non-finite accretion_concentration "
+                        f"({sub.accretion_concentration!r}) at accretion_redshift="
+                        f"{sub.accretion_redshift:.4f} -- would silently poison this "
+                        "subhalo's Green potential (ch=nan) and fail much later, "
+                        "inside Tree.evolve()'s root-finder, instead of here."
+                    )
 
                 # host potential at this subhalo's accretion time, from
                 # its parent's own (already-fully-grown, since the tree
@@ -530,7 +595,29 @@ def grow_tree(
                     Mp = parent_node.mass[p_idx]
                     cp = parent_node.concentration[p_idx]
                 else:
-                    p_idx = _find_nearest_index(parent_node.redshift_history, sub.accretion_redshift)
+                    # `parent_node.concentration_history` can be SHORTER
+                    # than `parent_node.redshift_history`/`mass_history`
+                    # -- `_finalize_branch` stops computing concentration
+                    # once the parent branch reaches its own leaf point
+                    # (see its docstring), but `mass_history`/
+                    # `redshift_history` keep going. A child can accrete
+                    # onto this parent at a redshift past that leaf point
+                    # (the parent, once leafed, just persists to z0 while
+                    # children keep accreting onto it) -- searching
+                    # `redshift_history` for the nearest index and then
+                    # indexing `concentration_history` with it can
+                    # therefore go out of bounds (seed-dependent; this is
+                    # what caused 7/45 symphony_mw hosts to crash with
+                    # IndexError -- fixed 2026-09-24). Restrict the
+                    # search to the redshifts that actually HAVE a
+                    # concentration value, so `p_idx` indexes both arrays
+                    # consistently -- physically: the parent's
+                    # concentration is taken to be frozen at its own
+                    # leaf-point value for any later accretion time.
+                    n_c = len(parent_node.concentration_history)
+                    p_idx = _find_nearest_index(
+                        parent_node.redshift_history[:n_c], sub.accretion_redshift
+                    )
                     Mp = parent_node.mass_history[p_idx]
                     cp = parent_node.concentration_history[p_idx]
                 delta = mass_so.deltaVir(sub.accretion_redshift)

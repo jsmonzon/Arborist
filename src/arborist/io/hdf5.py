@@ -64,7 +64,16 @@ Schema
     /subhalos/<index>       (attrs: order, status, termination_reason,
                              parent_index, current_host_index,
                              accretion_redshift, accretion_mass,
-                             accretion_concentration, n_jump,
+                             accretion_concentration,
+                             accretion_redshift_proper (the order-1
+                             ancestor's OWN accretion_redshift, i.e.
+                             when this subhalo's lineage actually fell
+                             into the Host, as opposed to when it first
+                             became a subhalo of its own immediate
+                             parent -- equal to accretion_redshift
+                             itself for an order-1 subhalo; see
+                             Subhalo.z_acc_proper's docstring -- added
+                             2026-09-24), n_jump,
                              final_bound_mass, final_bound_fraction,
                              final_rmax_kpc_h, final_vmax_kpc_per_gyr,
                              final_r_peri_kpc_h, final_r_apo_kpc_h --
@@ -80,6 +89,10 @@ Schema
         bound_mass_history, bound_redshift_history               (post-
                              infall, from Tree.evolve() -- omitted if
                              evolve() was never run on this subhalo)
+        rmax_history, vmax_history, tidal_radius_history         (stripped-
+                             profile state per step, index-aligned with
+                             bound_mass_history -- written by
+                             arborist.evolve.evolve_tree only)
         position_history, velocity_history, current_host_history,
         dynamical_order_history                                  (post-
                              infall PHASE-SPACE trajectory, index-
@@ -116,6 +129,11 @@ if TYPE_CHECKING:
     from arborist.core.tree import Tree
 
 log = get_logger(__name__)
+
+
+def _nan_to_none(value):
+    value = float(value)
+    return None if np.isnan(value) else value
 
 
 def save_tree(tree: "Tree", path: str) -> None:
@@ -155,6 +173,9 @@ def save_tree(tree: "Tree", path: str) -> None:
         f.attrs["resolution.disruption_mass_resolution"] = float(r.disruption_mass_resolution)
         f.attrs["resolution.spatial_resolution_kpc_h"] = float(r.spatial_resolution_kpc_h)
         f.attrs["resolution.max_branches"] = int(r.max_branches)
+        f.attrs["resolution.relative_disruption_fraction"] = (
+            float("nan") if r.relative_disruption_fraction is None
+            else float(r.relative_disruption_fraction))
 
         # Parkinson+08 calibration this tree was GROWN with (see
         # arborist.grow.ParkinsonParams) -- None (tree.parkinson_params
@@ -181,6 +202,14 @@ def save_tree(tree: "Tree", path: str) -> None:
             f.attrs["physics.min_tidal_radius_kpc_h"] = float(phys.min_tidal_radius_kpc_h)
             f.attrs["physics.tidal_radius_choice"] = phys.tidal_radius_choice
             f.attrs["physics.merger_crit"] = float(phys.merger_crit)
+            f.attrs["physics.coulomb_log_floor"] = (
+                float("nan") if phys.coulomb_log_floor is None else float(phys.coulomb_log_floor))
+            f.attrs["physics.release_on_host_termination"] = bool(phys.release_on_host_termination)
+        # Tidal-radius floor evolve_tree actually used (SatGen's Rres) --
+        # physics.min_tidal_radius_kpc_h above is NOT what it uses.
+        r_floor = getattr(tree, "tidal_radius_floor_kpc_h", None)
+        if r_floor is not None:
+            f.attrs["evolve.tidal_radius_floor_kpc_h"] = float(r_floor)
 
         g_host = f.create_group("host")
         g_host.attrs["z0_mass"] = host.z0_mass
@@ -208,6 +237,7 @@ def save_tree(tree: "Tree", path: str) -> None:
             g.attrs["accretion_redshift"] = sub.accretion_redshift
             g.attrs["accretion_mass"] = sub.accretion_mass
             g.attrs["accretion_concentration"] = sub.accretion_concentration
+            g.attrs["accretion_redshift_proper"] = sub.z_acc_proper
             g.attrs["n_jump"] = int(sub.n_jump)
             g.attrs["artificially_disrupted"] = bool(sub.artificially_disrupted)
             g.attrs["artificial_disruption_mass"] = (
@@ -258,6 +288,9 @@ def save_tree(tree: "Tree", path: str) -> None:
                 g.create_dataset("current_host_history", data=sub.current_host_history)
             if sub.dynamical_order_history is not None:
                 g.create_dataset("dynamical_order_history", data=sub.dynamical_order_history)
+            for name in ("rmax_history", "vmax_history", "tidal_radius_history"):
+                if getattr(sub, name, None) is not None:
+                    g.create_dataset(name, data=getattr(sub, name))
 
     log.info("saved tree to %s (%d subhalos)", path, len(subhalos))
 
@@ -306,6 +339,8 @@ def load_tree(path: str) -> "Tree":
         resolution = ResolutionConfig(
             leaf_mass_resolution=float(f.attrs["resolution.leaf_mass_resolution"]),
             disruption_mass_resolution=float(f.attrs["resolution.disruption_mass_resolution"]),
+            relative_disruption_fraction=_nan_to_none(
+                f.attrs.get("resolution.relative_disruption_fraction", float("nan"))),
             spatial_resolution_kpc_h=float(f.attrs["resolution.spatial_resolution_kpc_h"]),
             max_branches=int(f.attrs["resolution.max_branches"]),
         )
@@ -339,6 +374,11 @@ def load_tree(path: str) -> "Tree":
                 # .get(...)-with-default: backward-compatible for files
                 # saved before the merge flag existed (2026-09-14).
                 merger_crit=float(f.attrs.get("physics.merger_crit", -2.0)),
+                # Files saved before these existed were evolved with
+                # SatGen's behaviour (unclamped, no release on termination).
+                coulomb_log_floor=_nan_to_none(f.attrs.get("physics.coulomb_log_floor", float("nan"))),
+                release_on_host_termination=bool(
+                    f.attrs.get("physics.release_on_host_termination", False)),
             )
 
         g_host = f["host"]
@@ -359,6 +399,8 @@ def load_tree(path: str) -> "Tree":
         tree.ad_seed = ad_seed
         tree.parkinson_params = parkinson_params
         tree.physics_config = physics_config
+        _floor = f.attrs.get("evolve.tidal_radius_floor_kpc_h")
+        tree.tidal_radius_floor_kpc_h = None if _floor is None else float(_floor)
 
         g_subhalos = f["subhalos"]
         # Group keys are the string form of the topologically-assigned
@@ -431,6 +473,9 @@ def load_tree(path: str) -> "Tree":
                 sub.current_host_history = g["current_host_history"][()]
             if "dynamical_order_history" in g:
                 sub.dynamical_order_history = g["dynamical_order_history"][()]
+            for name in ("rmax_history", "vmax_history", "tidal_radius_history"):
+                if name in g:
+                    setattr(sub, name, g[name][()])
 
             index_to_subhalo[idx] = sub
 

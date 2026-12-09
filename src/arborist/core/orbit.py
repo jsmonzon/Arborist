@@ -131,7 +131,7 @@ class Orbit(object):
 
     def __init__(
         self, phase_space_coords: np.ndarray, potential=None, t0: float = 0.0,
-        beta_DF: float = _DEFAULT_BETA_DF,
+        beta_DF: float = _DEFAULT_BETA_DF, lnL_floor: Optional[float] = 0.0,
     ):
         self.xv = np.asarray(phase_space_coords, dtype=float).copy()
         self.potential = potential
@@ -142,6 +142,10 @@ class Orbit(object):
         # and this module's docstring. Real constructor argument now
         # (2026-09-14), not a hardcoded module constant.
         self.beta_DF = float(beta_DF)
+        # Lower bound on the Coulomb log ln(M_host/m) -- see `_coulomb_log`
+        # and `arborist.config.PhysicsConfig.coulomb_log_floor`. None
+        # leaves it unclamped (SatGen's behaviour).
+        self.lnL_floor = None if lnL_floor is None else float(lnL_floor)
 
     def integrate(self, dt: float, mass: Optional[float] = None) -> np.ndarray:
         """
@@ -182,7 +186,7 @@ class Orbit(object):
 
         r0 = max(float(np.linalg.norm(pos_phys)), _TINY)
         e1 = pos_phys / r0
-        L_vec = np.cross(pos_phys, vel_phys)
+        L_vec = _cross3(pos_phys, vel_phys)
         L_mag = float(np.linalg.norm(L_vec))
         v0 = float(np.linalg.norm(vel_phys))
         sin_angle = L_mag / max(r0 * v0, _TINY)
@@ -193,7 +197,7 @@ class Orbit(object):
             # orientation is physically undetermined and irrelevant --
             # see module docstring. Any perpendicular e2 works.
             e3 = _arbitrary_perpendicular(e1)
-        e2 = np.cross(e3, e1)
+        e2 = _cross3(e3, e1)
 
         vr0 = float(np.dot(vel_phys, e1))
         vtheta0 = float(np.dot(vel_phys, e2))
@@ -201,7 +205,7 @@ class Orbit(object):
         y0 = np.array([r0, 0.0, vr0, vtheta0])
         solver = ode(_rhs_spherical, jac=None).set_integrator("dopri5", **_DOPRI5_KWARGS)
         solver.set_initial_value(y0, self.t)
-        solver.set_f_params(self.potential, mass, h, self.beta_DF)
+        solver.set_f_params(self.potential, mass, h, self.beta_DF, self.lnL_floor)
         solver.integrate(self.t + dt)
 
         r, theta, vr, vtheta = solver.y
@@ -227,7 +231,7 @@ class Orbit(object):
 
         solver = ode(_rhs_axisymmetric, jac=None).set_integrator("dopri5", **_DOPRI5_KWARGS)
         solver.set_initial_value(y0, self.t)
-        solver.set_f_params(self.potential, mass, h, self.beta_DF)
+        solver.set_f_params(self.potential, mass, h, self.beta_DF, self.lnL_floor)
         solver.integrate(self.t + dt)
 
         R_phys, phi, z_phys, VR, Vphi, Vz = solver.y
@@ -318,7 +322,7 @@ def find_pericenter_apocenter(xv, potential):
     r0 = max(float(np.linalg.norm(pos_native)), _TINY)
     v_squared = float(np.dot(vel_phys, vel_phys))
     E_orbit = 0.5 * v_squared + potential.potential(r0)
-    L2 = max(float(np.linalg.norm(np.cross(pos_native, vel_phys))) ** 2, _TINY)
+    L2 = max(float(np.linalg.norm(_cross3(pos_native, vel_phys))) ** 2, _TINY)
 
     # Search brackets scaled to the potential's own characteristic
     # radius (NFW: halo_radius, Green: rh -- both native kpc/h) rather
@@ -338,6 +342,14 @@ def find_pericenter_apocenter(xv, potential):
     return float(peri_result.root), float(apo_result.root)
 
 
+def _cross3(a, b):
+    """Cross product of two 3-vectors, written out (np.cross has a large
+    per-call overhead for 3-vectors, and this runs every step)."""
+    return np.array([a[1] * b[2] - a[2] * b[1],
+                     a[2] * b[0] - a[0] * b[2],
+                     a[0] * b[1] - a[1] * b[0]])
+
+
 def _arbitrary_perpendicular(v):
     """An arbitrary unit vector perpendicular to unit vector `v` --
     used only for the degenerate purely-radial-orbit case where the
@@ -348,14 +360,18 @@ def _arbitrary_perpendicular(v):
     return perp / np.linalg.norm(perp)
 
 
-def _coulomb_log(potential, mass_native):
+def _coulomb_log(potential, mass_native, floor=0.0):
     """ln(M_host/m_satellite) -- SatGen's lnL_type=0 (the only type
-    SatGen's own production runs actually use). Both masses are in
-    Arborist's native Msun/h convention; the ratio is h-independent
-    (any h-scaling common to both cancels), so no physical conversion
-    is needed here even though the dynamical-friction acceleration
-    itself is computed in physical units elsewhere."""
-    return np.log(potential.mass / mass_native)
+    SatGen's own production runs actually use) -- clamped below at
+    `floor` (0 by default; None = unclamped, as in SatGen). Unclamped,
+    the log goes negative whenever the satellite outweighs its host
+    (routine for the children of a subhalo stripped to the disruption
+    floor), which turns dynamical friction into an ACCELERATION along
+    the velocity. Both masses are in Arborist's native Msun/h
+    convention; the ratio is h-independent, so no physical conversion
+    is needed here."""
+    lnL = np.log(potential.mass / mass_native)
+    return lnL if floor is None else max(lnL, floor)
 
 
 def _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF):
@@ -382,7 +398,7 @@ def _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF):
     return fac * fac_s
 
 
-def _rhs_spherical(t, y, potential, mass_native, h, beta_DF):
+def _rhs_spherical(t, y, potential, mass_native, h, beta_DF, lnL_floor=0.0):
     """RHS of the 4D in-plane polar EOM (see module docstring):
 
         dr/dt = vr
@@ -398,17 +414,20 @@ def _rhs_spherical(t, y, potential, mass_native, h, beta_DF):
     """
     r, theta, vr, vtheta = y
     r_safe = max(r, _TINY)
+    # The `*_physical` wrappers' recipe (arborist.potentials.base.physical),
+    # inlined because this is the innermost loop: physical r -> native
+    # r*h, then fgrav * h, density * h^2, sigma unchanged.
+    r_nat = r_safe * h
 
-    fR, _fphi, _fz = potential.fgrav_physical(r_safe, 0.0)
-    g_r = fR
+    g_r = potential.fgrav(r_nat, 0.0)[0] * h
 
     if mass_native is None:
         df_r = df_theta = 0.0
     else:
         m_phys = mass_native / h
-        rho_phys = potential.density_physical(r_safe, 0.0)
-        sigma_phys = potential.sigma_physical(r_safe, 0.0)
-        lnL = _coulomb_log(potential, mass_native)
+        rho_phys = potential.density(r_nat, 0.0) * h**2
+        sigma_phys = potential.sigma(r_nat, 0.0)
+        lnL = _coulomb_log(potential, mass_native, lnL_floor)
         Vrel_mag = float(np.hypot(vr, vtheta))
         k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF)
         df_r = k * vr
@@ -422,7 +441,7 @@ def _rhs_spherical(t, y, potential, mass_native, h, beta_DF):
     ]
 
 
-def _rhs_axisymmetric(t, y, potential, mass_native, h, beta_DF):
+def _rhs_axisymmetric(t, y, potential, mass_native, h, beta_DF, lnL_floor=0.0):
     """RHS of the full 6D cylindrical EOM -- direct analogue of
     SatGen's ``orbit.f``, in physical units (see module docstring)."""
     R, phi, z, VR, Vphi, Vz = y
@@ -434,7 +453,7 @@ def _rhs_axisymmetric(t, y, potential, mass_native, h, beta_DF):
         m_phys = mass_native / h
         rho_phys = potential.density_physical(R_safe, z)
         sigma_phys = potential.sigma_physical(R_safe, z)
-        lnL = _coulomb_log(potential, mass_native)
+        lnL = _coulomb_log(potential, mass_native, lnL_floor)
         Vrel_mag = float(np.sqrt(VR**2 + Vphi**2 + Vz**2))
         k = _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF)
         fR += k * VR

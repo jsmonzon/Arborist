@@ -32,4 +32,4 @@ where = ["src"]
 # DASH-calibration interpolation tables (enclosed-mass, velocity-
 # dispersion), copied from SatGen's own src/etc/ -- see
 # arborist/potentials/green.py's module docstring.
-arborist = ["potentials/etc/*.npy"]
+arborist = ["potentials/etc/*.npy", "potentials/etc/*.npz"]

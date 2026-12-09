@@ -203,8 +203,12 @@ class GvdBTidalTrack(TidalTrack):
 
         # Angular speed [1/Gyr], physical -- see module docstring for
         # why this MUST use physical (R,z), not the raw native ones.
-        Lspec = np.cross([R_phys, 0.0, z_phys], [VR, Vphi, Vz])
-        Omega_phys = float(np.linalg.norm(Lspec)) / r_phys**2
+        # |r x v| for r = (R, 0, z), v = (VR, Vphi, Vz), written out
+        # (np.cross/np.linalg.norm on 3-vectors cost more than the rest
+        # of this method's non-root-finding work combined)
+        L_mag = np.sqrt((z_phys * Vphi) ** 2 + (z_phys * VR - R_phys * Vz) ** 2
+                        + (R_phys * Vphi) ** 2)
+        Omega_phys = float(L_mag) / r_phys**2
 
         # M(r)/r^3 [Msun/kpc^3, physical] at the HOST's position, via
         # tdyn_physical (see module docstring).
@@ -229,6 +233,36 @@ class GvdBTidalTrack(TidalTrack):
 
         a_phys = self.min_tidal_radius_kpc_h / h
         b_phys = 9.999 * sp.rh / h
+
+        # Warm-start: try brentq directly on a bracket centered on the
+        # PREVIOUS step's converged tidal radius (moves smoothly step to
+        # step -- 2026-09-23 profiling found this call site firing brentq
+        # once essentially every evolve_step). scipy itself raises
+        # ValueError when a bracket has no sign change, so we just let it
+        # -- catching that and falling through to the ORIGINAL logic on
+        # the full [a_phys, b_phys] bracket costs no extra function
+        # evaluations beyond what brentq needed anyway to find out (an
+        # earlier version of this warm-start pre-checked the bracket with
+        # 2 manual `_findlt` calls first, which turned out to cost MORE
+        # than the brentq iterations it saved -- see the corrected 3-tree
+        # 1e-3 profiling in the arborist_hdf5_compaction_and_vectorization
+        # memory note). `subhalo.last_tidal_radius` already exists for
+        # this (set at the bottom of this method, NATIVE units, `None`
+        # before any tidal-track step has run) -- no new state needed.
+        prev_lt_native = getattr(subhalo, "last_tidal_radius", None)
+        if prev_lt_native is not None:
+            prev_lt_phys = prev_lt_native / h
+            lo = max(a_phys, prev_lt_phys / 10.0)
+            hi = min(b_phys, prev_lt_phys * 10.0)
+            if lo < hi:
+                try:
+                    lt_native = float(brentq(_findlt, lo, hi, rtol=1e-5, maxiter=1000) * h)
+                    subhalo.last_tidal_radius = lt_native
+                    subhalo.last_tdyn_host = float(tdyn_host_phys)
+                    return lt_native
+                except ValueError:
+                    pass  # narrow bracket didn't hold -- fall through below
+
         fa, fb = _findlt(a_phys), _findlt(b_phys)
         if fa * fb > 0.0:
             lt_native = self.min_tidal_radius_kpc_h

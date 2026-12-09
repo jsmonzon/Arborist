@@ -31,24 +31,6 @@ from arborist.core.host import Host
 from arborist.core.subhalo import Status, Subhalo
 
 
-def _rmax_vmax(potential):
-    """(rmax, Vmax) from a `Potential`, tolerating the two naming
-    conventions in use across implementations: `Green` (subhalos) uses
-    `.rmax`/`.Vmax`; `NFW` (the host, via `Host.potential_at`) uses
-    `.r_max`/`.v_max`. Used by `Tree.evolve()`'s merge check
-    (`Subhalo.merge_if_close`) so it works uniformly whether the
-    current parent is the `Host` or another `Subhalo`. Returns
-    `(None, None)` if `potential` is `None`."""
-    if potential is None:
-        return None, None
-    rmax = getattr(potential, "rmax", None)
-    if rmax is None:
-        rmax = getattr(potential, "r_max", None)
-    Vmax = getattr(potential, "Vmax", None)
-    if Vmax is None:
-        Vmax = getattr(potential, "v_max", None)
-    return rmax, Vmax
-
 log = get_logger(__name__)
 
 
@@ -255,407 +237,32 @@ class Tree:
             cosmology=self.host.cosmology,
         )
 
-    def _initialize_subhalo(
-        self, subhalo: Subhalo, tidal_track, beta_DF: float, iz_accretion: int, index_of: dict,
-    ) -> None:
-        """
-        Bring `subhalo` from `Status.UNBORN` to `Status.SURVIVING` at
-        its own accretion step: build its (frozen-concentration) `Green`
-        potential from `accretion_mass`/`accretion_concentration`, its
-        `Orbit` from `phase_space_coords` (already sampled at grow
-        time, see `arborist.grow._sample_infall_orbit`) through its
-        `current_host`'s potential AT ACCRETION, attach `tidal_track`,
-        and start `bound_mass_history`/`bound_redshift_history` at
-        index 0 = `(accretion_mass, accretion_redshift)` (see
-        `Subhalo`'s class docstring). Does nothing beyond that -- no
-        mass loss or orbit integration happens on the accretion step
-        itself, matching SatGen's own `jsm_SubEvo.py` (`iz ==
-        izroot[id]` is an init-only branch there too).
-        """
-        from colossus.halo import mass_so
-        from arborist.potentials.green import Green
-        from arborist.core.orbit import Orbit
-
-        subhalo.potential = Green(
-            accretion_mass=subhalo.accretion_mass,
-            accretion_concentration=subhalo.accretion_concentration,
-            delta=mass_so.deltaVir(subhalo.accretion_redshift),
-            z=subhalo.accretion_redshift,
-            cosmology=self.host.cosmology,
-        )
-        host_potential = self._potential_of(subhalo.current_host, subhalo.accretion_redshift)
-        t0 = float(self.host.cosmic_time[iz_accretion])
-        subhalo.orbit = Orbit(
-            subhalo.phase_space_coords, potential=host_potential, t0=t0, beta_DF=beta_DF,
-        )
-        subhalo.tidal_track = tidal_track
-        subhalo.status = Status.SURVIVING
-        subhalo.bound_mass_history = np.array([subhalo.accretion_mass])
-        subhalo.bound_redshift_history = np.array([subhalo.accretion_redshift])
-
-        # Seed the phase-space trajectory's index 0 (accretion-time
-        # state) -- see class docstring; index_of resolves current_host
-        # to the same topological integer scheme arborist.io.hdf5 uses.
-        from arborist.core.orbit import _cylindrical_to_cartesian
-
-        position0, velocity0 = _cylindrical_to_cartesian(subhalo.orbit.xv)
-        subhalo.position_history = np.asarray(position0, dtype=float).reshape(1, 3)
-        subhalo.velocity_history = np.asarray(velocity0, dtype=float).reshape(1, 3)
-        subhalo.current_host_history = np.array(
-            [-1 if subhalo.current_host is self.host else index_of[subhalo.current_host]]
-        )
-        subhalo.dynamical_order_history = np.array([subhalo.dynamical_order], dtype=int)
-
-        log.debug(
-            "%r accreted onto %s at z=%.3f",
-            subhalo,
-            "host" if subhalo.current_host is self.host else repr(subhalo.current_host),
-            subhalo.accretion_redshift,
-        )
-
-    def _maybe_release(self, subhalo: Subhalo, z_now: float, dt_step: float, rng, beta_DF: float) -> None:
-        """
-        SatGen's order-release mechanic: an order>=2 subhalo that has
-        strayed beyond its IMMEDIATE parent's most recent tidal radius
-        gets a stochastic chance, each step, of being "released" to
-        orbit the grandparent instead -- `dyntime_frac = parent.
-        last_alpha * dt_step / parent.last_tdyn_host` (the PARENT's own
-        most recent stripping-efficiency/dynamical-time, computed when
-        the parent itself was stripped against the grandparent this
-        same step -- topological order guarantees the parent was
-        already processed this iz). Simplified from SatGen's own
-        `(r > VirialRadius[ip,iz]) & (iz <= izroot[ip])` condition: the
-        `iz <= izroot[ip]` half (parent has itself already been
-        accreted) is automatically true here, since `last_tidal_radius`
-        is only ever set once `GvdBTidalTrack.tidal_radius` has run on
-        the parent at least once, i.e. after the parent's own accretion.
-        """
-        parent = subhalo.current_host
-        if not isinstance(parent, Subhalo):
-            return  # order-1: current_host is the Host, nothing to release from
-        if parent.last_tidal_radius is None or parent.last_alpha is None:
-            return  # parent hasn't itself been stripped yet this run
-        if parent.last_tdyn_host is None or parent.last_tdyn_host <= 0:
-            return
-
-        r_native = float(np.sqrt(subhalo.orbit.xv[0] ** 2 + subhalo.orbit.xv[2] ** 2))
-        if r_native <= parent.last_tidal_radius:
-            return
-
-        dyntime_frac = parent.last_alpha * dt_step / parent.last_tdyn_host
-        if rng.random() >= dyntime_frac:
-            return
-
-        from arborist.core.orbit import Orbit, add_cylindrical_vectors
-
-        grandparent = parent.current_host
-        new_xv = add_cylindrical_vectors(subhalo.orbit.xv, parent.orbit.xv)
-        new_host_potential = self._potential_of(grandparent, z_now)
-        subhalo.current_host = grandparent
-        subhalo.orbit = Orbit(
-            new_xv, potential=new_host_potential, t0=subhalo.orbit.t, beta_DF=beta_DF,
-        )
-        subhalo.n_jump += 1  # dynamical_order just actually changed -- see Subhalo.n_jump
-
-        # Immediately correct the ex-parent's tracked bound mass for the
-        # subhalo it just lost -- SatGen defers this to "the start of the
-        # next timestep" purely as a dense-array bookkeeping artifact
-        # (see arborist_progress.md); Arborist's live Green object lets
-        # this be applied right away, which is at least as physically
-        # defensible and simpler.
-        if parent.potential is not None:
-            ejected = subhalo.potential.Mh if subhalo.potential is not None else 0.0
-            new_parent_fb = max(parent.potential.Mh - ejected, 0.0) / parent.potential.Minit
-            parent.tidal_track.structural_response(parent, new_parent_fb)
-
-        log.debug(
-            "%r released from %r to %s at z=%.3f (r=%.3e > parent tidal_radius=%.3e kpc/h)",
-            subhalo, parent,
-            "host" if grandparent is self.host else repr(grandparent),
-            z_now, r_native, parent.last_tidal_radius,
-        )
-
     def evolve(
         self,
         physics=None,
-        tidal_track=None,
-        dt=None,
         seed: Optional[int] = None,
         ad_seed: Optional[int] = None,
     ) -> None:
         """
-        Integrate every subhalo's orbit forward and apply tidal mass
-        loss in place, mutating this `Tree` -- there is deliberately no
-        separate "evolved tree" object. Saving after calling this
-        overwrites the unevolved save rather than producing a second
-        file (see `arborist.io.hdf5`).
-
-        Walks the host's own shared redshift/time grid (`self.host.
-        redshift`/`cosmic_time`, ascending in z -- the same grid every
-        branch was downsampled onto at grow time) from its highest-z
-        end down to z0, in parent-before-child (topological) order at
-        each step -- mirroring SatGen's `jsm_SubEvo.py` outer loop
-        (`for iz in range(izmax, 0, -1): for level in levels: ...`)
-        without needing its level-bucketing: `Tree.__iter__`'s
-        topological order already guarantees a parent is updated before
-        any of its children look at it, THIS SAME step (see
-        `Subhalo.evolve_step`'s docstring).
-
-        Every subhalo is reset to `Status.UNBORN` at the start of this
-        call, regardless of what `arborist.grow.grow_tree` set (it
-        marks freshly-grown subhalos `Status.SURVIVING` purely so
-        `evolve()` has something uniform to flip -- see
-        `arborist.core.subhalo`'s module docstring on `status` being
-        owned by exactly one method). Each subhalo transitions
-        UNBORN -> SURVIVING at its own accretion step (`_initialize_
-        subhalo`) and, from then on, SURVIVING -> DISRUPTED the moment
-        its bound mass crosses `resolution.disruption_mass_resolution`
-        (`Subhalo.disrupt_if_below`), OR SURVIVING -> MERGED the moment
-        its position/velocity relative to its immediate parent both
-        collapse within `physics.merger_crit` of the parent's own
-        rmax/Vmax (`Subhalo.merge_if_close`, checked only if it didn't
-        ALSO disrupt this same step -- disruption takes priority; see
-        that method's docstring). `Status.MERGED` was reserved but
-        unused before 2026-09-14 -- this is that implementation, ported
-        from this project's SatGen-lineage `jsm_ASH.py` (`mergers()`)
-        but as a live first-crossing transition rather than a post-hoc
-        scan (see `arborist.config.PhysicsConfig.merger_crit`'s
-        docstring). Calling `evolve()` again on an already-evolved tree
-        re-runs from scratch -- it is not designed for incremental
-        re-evolution.
-
-        As of 2026-09-18, `evolve()` also always ends by running
-        `arborist.tidal.artificial_disruption.apply_artificial_disruption`
-        on the tree it just finished evolving (see `ad_seed` below) --
-        this used to be a separate, opt-in post-processing step a
-        caller had to remember to invoke; it's now unconditional, since
-        every subhalo's `bound_mass_history` this needs is already
-        sitting right there once the main loop below finishes.
+        Integrate every subhalo's orbit and apply tidal stripping in
+        place -- a thin wrapper around `arborist.evolve.evolve_tree`,
+        which ports SatGen's `jsm_SubEvo.py` loop plus Arborist's
+        absolute disruption mass, live merging, per-step stripped-profile
+        histories and live artificial-disruption flag. See that module's
+        docstring for the full step-by-step description.
 
         Parameters
         ----------
         physics : PhysicsConfig, optional
-            Every free parameter of the evolution physics -- dynamical
-            friction (`beta_DF`) and tidal stripping (`A_tidal`/
-            `alpha_mode`/`alpha_fixed`/`min_tidal_radius_kpc_h`/
-            `tidal_radius_choice`) -- gathered in ONE explicit object,
-            the same way `ResolutionConfig` is threaded through
-            `grow_tree()` (see `arborist.config.PhysicsConfig`'s
-            docstring, 2026-09-14). Defaults to `PhysicsConfig()`
-            (Arborist's own code defaults) if not given. Stored as
-            `tree.physics_config` and saved on every tree
-            (`arborist.io.hdf5`).
-        tidal_track : TidalTrack, optional
-            ADVANCED override: swap in a different mass-loss-rate
-            algorithm entirely (see `arborist.tidal.base.TidalTrack`),
-            rather than just tuning `GvdBTidalTrack`'s own parameters
-            via `physics` above. When given, `physics`'s tidal-stripping
-            fields (`A_tidal`/`alpha_mode`/`alpha_fixed`/
-            `min_tidal_radius_kpc_h`/`tidal_radius_choice`) are ignored
-            for actually driving mass loss (this object is used
-            instead) but `physics.beta_DF` still governs dynamical
-            friction regardless, since DF is orthogonal to the tidal
-            track's own algorithm. Defaults to `None` (build a
-            `GvdBTidalTrack` from `physics`).
-        dt : float, optional
-            Fixed timestep [Gyr] to use for EVERY outer step, overriding
-            the host grid's own per-step spacing. Mainly a hook for
-            tests on a hand-built `Host` with only a couple of redshift
-            snapshots; when `None` (the default -- the normal case),
-            each step instead uses `self.host.cosmic_time[iz-1] -
-            self.host.cosmic_time[iz]`, i.e. exactly the grid the tree
-            was grown on, matching the "potential frozen per outer step"
-            cadence this project settled on (see arborist_progress.md).
+            Evolution physics parameters (defaults to `PhysicsConfig()`).
         seed : int, optional
-            Random seed for the stochastic pieces of evolution (e.g.
-            the order-release ejection draw -- see `_maybe_release`
-            above). Drawn from a self-contained `numpy.random.
-            default_rng(seed)` generator, NOT the global `numpy.random`
-            state `arborist.grow` uses -- so this is reproducible
-            regardless of what else has touched global RNG state
-            between growing and evolving a tree. Stored as
-            `self.evolve_seed`.
+            Seed for the stochastic release draws.
         ad_seed : int, optional
-            Random seed for the artificial-disruption pass
-            (`arborist.tidal.artificial_disruption.
-            apply_artificial_disruption`), run automatically at the end
-            of every `evolve()` call (2026-09-18 -- previously an
-            opt-in post-processing step a caller had to remember to
-            invoke separately; see that module's docstring). Its own,
-            independent RNG stream from `seed` above -- same reasoning
-            as keeping `arborist.grow`'s seed separate from this one.
-            Stored as `self.ad_seed`. Every subhalo gets
-            `artificially_disrupted`/`artificial_disruption_mass`/
-            `artificial_disruption_redshift` set, EXCEPT subhalos whose
-            `accretion_mass` falls below `arborist.tidal.
-            artificial_disruption.LOG_M_CALIBRATION_FLOOR` (1e10
-            Msun/h) -- the model isn't calibrated there, so those are
-            left exactly as if the pass had never run
-            (`artificially_disrupted=False`,
-            `artificial_disruption_mass=None`) rather than applying an
-            uncalibrated extrapolation. In practice this means
-            cluster-mass hosts get real flags and typical MW-mass
-            subhalos mostly don't -- an emergent consequence of the
-            mass floor, not a per-project special case.
-        Every surviving subhalo's native (current-host-relative)
-        cartesian position/velocity is recorded at every step into
-        `Subhalo.position_history`/`velocity_history` (plus
-        `current_host_history`/`dynamical_order_history` -- see
-        `Subhalo`'s class docstring), index-aligned with
-        `bound_mass_history`/`bound_redshift_history`. This is now
-        STANDARD, HDF5-persisted state (2026-09-14) -- there is no
-        longer an opt-in `record_trajectory` flag; every `evolve()`
-        call records it. `Tree._stitched_trajectory` (used by
-        `animate_accretion`/`plot_subhalo_properties`/`plot3d`) is
-        what stitches these current-host-relative positions into an
-        absolute host-frame trajectory; see that method's docstring.
+            Seed for the artificial-disruption mass draws.
         """
-        from arborist.config import PhysicsConfig
-        from arborist.core.orbit import _cylindrical_to_cartesian
-        from arborist.tidal.artificial_disruption import apply_artificial_disruption
+        from arborist.evolve import evolve_tree
 
-        self.evolve_seed = seed
-        self.ad_seed = ad_seed
-        rng = np.random.default_rng(seed)
-
-        physics = physics or PhysicsConfig()
-        # Recorded so arborist.io.hdf5 can self-document, on every
-        # saved tree, EVERY free parameter this tree was actually
-        # evolved with -- see the 2026-09-14 "free parameters"
-        # discussion (this replaces the old ad-hoc tidal_track_params
-        # dict scraped from whatever `tidal_track` object happened to
-        # be passed).
-        self.physics_config = physics
-        log.info("evolving tree: %s", physics.describe())
-
-        if tidal_track is None:
-            from arborist.tidal.gvdb import GvdBTidalTrack
-
-            tidal_track = GvdBTidalTrack(
-                alpha_mode=physics.alpha_mode,
-                alpha_fixed=physics.alpha_fixed,
-                A_tidal=physics.A_tidal,
-                tidal_radius_choice=physics.tidal_radius_choice,
-                min_tidal_radius_kpc_h=physics.min_tidal_radius_kpc_h,
-            )
-
-        z_grid = np.asarray(self.host.redshift, dtype=float)
-        t_grid = np.asarray(self.host.cosmic_time, dtype=float)
-        izmax = len(z_grid) - 1
-
-        subhalos = self.subhalos
-        for sub in subhalos:
-            sub.status = Status.UNBORN
-
-        accretion_iz = {
-            sub: int(np.argmin(np.abs(z_grid - sub.accretion_redshift))) for sub in subhalos
-        }
-
-        # Topological (save-time-equivalent) index of every subhalo,
-        # -1 sentinel reserved for the Host -- used to record
-        # current_host_history in the SAME integer scheme
-        # arborist.io.hdf5 uses for current_host_index, so it needs no
-        # translation at save time. Built once here (not per-step)
-        # since the graph itself never changes during evolve().
-        index_of = {sub: i for i, sub in enumerate(self)}
-
-        n_disrupted = 0
-        n_merged = 0
-        n_released = 0
-        for iz in range(izmax, 0, -1):
-            z_now = float(z_grid[iz])
-            z_next = float(z_grid[iz - 1])
-            dt_step = float(dt) if dt is not None else float(t_grid[iz - 1] - t_grid[iz])
-
-            for sub in self:  # topological (parent-before-child) order
-                if sub.status is Status.UNBORN:
-                    if accretion_iz[sub] == iz:
-                        self._initialize_subhalo(sub, tidal_track, physics.beta_DF, iz, index_of)
-                    continue
-                if sub.status is not Status.SURVIVING:
-                    continue
-
-                host_potential = self._potential_of(sub.current_host, z_now)
-                new_mass = sub.evolve_step(dt_step, host_potential)
-                sub.bound_mass_history = np.append(sub.bound_mass_history, new_mass)
-                sub.bound_redshift_history = np.append(sub.bound_redshift_history, z_next)
-
-                # Phase-space + structural-hierarchy trajectory --
-                # ALWAYS recorded (2026-09-14), same cadence as
-                # bound_mass_history above: one entry per processed
-                # step, including the terminating step for a subhalo
-                # that disrupts/merges this same iz (this is the LAST
-                # position/frame such a subhalo will ever appear in --
-                # exactly the "it disappears here" frame
-                # Tree.animate_accretion wants). current_host_history
-                # records sub.current_host as of THIS point (i.e.
-                # before any release event below reassigns it), so it
-                # stays paired with the frame position/velocity were
-                # just read in.
-                position, velocity = _cylindrical_to_cartesian(sub.orbit.xv)
-                sub.position_history = np.vstack([sub.position_history, position])
-                sub.velocity_history = np.vstack([sub.velocity_history, velocity])
-                host_idx = -1 if sub.current_host is self.host else index_of[sub.current_host]
-                sub.current_host_history = np.append(sub.current_host_history, host_idx)
-                sub.dynamical_order_history = np.append(
-                    sub.dynamical_order_history, sub.dynamical_order
-                )
-
-                disrupted = sub.disrupt_if_below(self.resolution)
-                if disrupted:
-                    n_disrupted += 1
-
-                merged = False
-                if not disrupted:
-                    parent_rmax, parent_Vmax = _rmax_vmax(host_potential)
-                    merged = sub.merge_if_close(parent_rmax, parent_Vmax, physics.merger_crit)
-                    if merged:
-                        n_merged += 1
-
-                if disrupted or merged:
-                    # Freeze (r_peri, r_apo) RIGHT NOW, using sub.orbit.xv/
-                    # .potential exactly as evolve_step just left them this
-                    # step. For an order>1 subhalo, host_potential (and
-                    # therefore sub.orbit.potential) is a LIVE reference to
-                    # current_host's own Green instance (Tree._potential_of),
-                    # which keeps getting mutated in place for as long as
-                    # current_host itself remains SURVIVING -- computing this
-                    # HERE, not later (e.g. at save time), is what keeps it
-                    # "at the moment of disruption/merging" instead of
-                    # silently drifting to reflect the parent's later state.
-                    # See Subhalo.final_r_peri/final_r_apo's docstring.
-                    sub.final_r_peri, sub.final_r_apo = sub.apo_peri()
-
-                if sub.dynamical_order > 1 and not disrupted and not merged:
-                    host_before = sub.current_host
-                    self._maybe_release(sub, z_next, dt_step, rng, physics.beta_DF)
-                    if sub.current_host is not host_before:
-                        n_released += 1
-
-        # Subhalos still SURVIVING once the grid is exhausted made it to
-        # z0 -- freeze their (r_peri, r_apo) here. Safe to read self.orbit
-        # directly at this point (unlike inside the loop above): evolve()
-        # is about to return, so nothing will mutate any potential further,
-        # whatever order a subhalo is.
-        for sub in subhalos:
-            if sub.status is Status.SURVIVING:
-                sub.final_r_peri, sub.final_r_apo = sub.apo_peri()
-
-        n_survived = sum(1 for s in subhalos if s.status is Status.SURVIVING)
-        log.info(
-            "evolved tree: %d subhalos, %d survived to z0, %d disrupted, %d merged, "
-            "%d order-release events",
-            len(subhalos), n_survived, n_disrupted, n_merged, n_released,
-        )
-
-        # Artificial disruption (Green, van den Bosch & Jiang 2021) --
-        # automatic as of 2026-09-18, always the last step of evolve():
-        # flags subhalos an N-body simulation would likely have
-        # spuriously lost, WITHOUT touching status/termination_reason
-        # (see arborist.tidal.artificial_disruption's module docstring
-        # and ad_seed's own docstring above for the calibration-floor
-        # skip). apply_artificial_disruption logs its own summary line.
-        apply_artificial_disruption(self, seed=ad_seed)
+        evolve_tree(self, physics=physics, seed=seed, ad_seed=ad_seed)
 
     def _stitched_trajectory(self) -> dict:
         """
@@ -717,12 +324,17 @@ class Tree:
         for sub in nodes_topo:
             if sub.position_history is None:
                 continue
-            accretion_iz = int(np.argmin(np.abs(z_grid - sub.accretion_redshift)))
             sid = id(sub)
+            # Map each row to its grid index through the redshift it was
+            # recorded at, rather than assuming a row<->iz offset --
+            # Tree.evolve() and arborist.evolve.evolve_tree space their
+            # rows differently (the latter also evolves on the accretion
+            # step, as SatGen does).
+            row_iz = np.argmin(
+                np.abs(z_grid[None, :] - np.asarray(sub.bound_redshift_history)[:, None]), axis=1
+            )
             for k in range(len(sub.position_history)):
-                iz = accretion_iz - k
-                if iz < 0:
-                    continue
+                iz = int(row_iz[k])
                 host_idx = int(sub.current_host_history[k])
                 parent_node = self.host if host_idx == -1 else index_to_node[host_idx]
                 x, y, z = sub.position_history[k]
