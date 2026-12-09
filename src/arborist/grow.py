@@ -34,6 +34,7 @@ References
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import Optional
 
@@ -445,6 +446,7 @@ def grow_tree(
     zmax: float = 20.0,
     params: Optional[ParkinsonParams] = None,
     concentration=None,
+    constraint=None,
 ) -> Tree:
     """
     Grow a new `Tree`: a stochastic merger history for a host of
@@ -484,6 +486,10 @@ def grow_tree(
         Concentration model: "zhao09" (default), "correa15" or
         "ludlow16", or a `arborist.concentration.ConcentrationConfig`
         to also set the model's constants.
+    constraint : MergerConstraint, optional
+        Force a satellite of a given mass to fall into the main branch
+        at a given redshift (see `arborist.constraints`). The forced
+        satellite is `tree.constrained_subhalo`.
 
     Notes
     -----
@@ -544,16 +550,30 @@ def grow_tree(
     # where parent_node is the Host or a Subhalo already registered in the
     # tree's graph. The main (host) branch is level 0; direct accretions
     # are level 1, etc. -- Tree.add_subhalo assigns `order` automatically.
+    if constraint is not None:
+        _check_constraint(constraint, target_mass, z0, zmax, Mres)
+        constraint = dataclasses.replace(constraint, host_mass=None)  # never mutate the caller's
+    tree.merger_constraint = constraint
+    tree.constrained_subhalo = None
+    tree.constraint_diagnostics = None
+
     current_level = [(target_mass, z0, None)]
 
     while current_level:
         next_level = []
         for M0, z_branch, parent_node in current_level:
-            if parent_node is None:
+            if parent_node is None and constraint is not None:
+                # the host's main branch, forced through the merger
+                M_fine, z_fine, zleaf, children = _grow_constrained_host(
+                    tree, constraint, cosmology, params, jures, z_of_W, M0, z_branch,
+                    Mres, Mmin, zmax,
+                )
+            elif parent_node is None:
                 # the host's own mass-accretion history
                 M_fine, z_fine, zleaf, children = _grow_branch_history(
                     cosmology, params, jures, z_of_W, M0, z_branch, Mres, Mmin, zmax
                 )
+            if parent_node is None:
                 M_sample, z_sample, c_sample, idx = _finalize_branch(
                     M_fine, z_fine, zleaf, z_grid, t_grid, cosmology
                 )
@@ -563,6 +583,9 @@ def grow_tree(
             else:
                 sub = Subhalo()
                 tree.add_subhalo(sub, parent=parent_node)
+                if (constraint is not None and isinstance(parent_node, Host)
+                        and M0 == constraint.satellite_mass and z_branch == constraint.redshift):
+                    tree.constrained_subhalo = sub
                 if len(tree) > resolution.max_branches:
                     raise RuntimeError(
                         f"tree exceeded resolution.max_branches={resolution.max_branches}; "
@@ -629,6 +652,42 @@ def grow_tree(
     log.info("grew tree with %d subhalos (%s concentrations)", len(tree),
              tree.concentration_config.describe())
     return tree
+
+
+def _check_constraint(constraint, target_mass, z0, zmax, Mres):
+    """Reject constraints the tree cannot satisfy."""
+    if not z0 < constraint.redshift < zmax:
+        raise ValueError(f"MergerConstraint.redshift must lie between z0={z0} and zmax={zmax}")
+    if constraint.satellite_mass <= Mres:
+        raise ValueError("MergerConstraint.satellite_mass must exceed the leaf mass resolution")
+    if constraint.satellite_mass >= 0.5 * target_mass:
+        raise ValueError("MergerConstraint.satellite_mass must be below half the host mass")
+
+
+def _grow_constrained_host(tree, constraint, cosmology, params, jures, z_of_W, M0, z0,
+                           Mres, Mmin, zmax):
+    """The host's main branch for a `MergerConstraint`: draw the host mass
+    at infall, grow the conditioned branch down to it, split off the
+    satellite, and grow on with Parkinson+08 (see `arborist.constraints`).
+    Returns what `_grow_branch_history` returns."""
+    from arborist.constraints import draw_host_mass, grow_pinned_main_branch
+
+    z_pin, m_sat = constraint.redshift, constraint.satellite_mass
+    constraint.host_mass = draw_host_mass(constraint, cosmology, params, jures, z_of_W,
+                                          M0, z0, Mres, Mmin, zmax)
+    M_a, z_a, children_a, diag = grow_pinned_main_branch(
+        cosmology, params, jures, z_of_W, M0, z0, constraint.host_mass, z_pin, Mres, Mmin)
+    M_b, z_b, zleaf, children_b = _grow_branch_history(
+        cosmology, params, jures, z_of_W, constraint.host_mass - m_sat, z_pin, Mres, Mmin, zmax)
+    # Parkinson+08 convention: at the step of a split the main branch
+    # already excludes the progenitor that split off.
+    M_a[-1] = constraint.host_mass - m_sat
+    tree.constraint_diagnostics = diag
+    log.info("constrained host: %s; %d conditioned steps, guard used %d times, "
+             "%.3e Msun/h merged at the pin", constraint.describe(), diag["steps"],
+             diag["guard"], diag["final_merger"])
+    return (np.concatenate([M_a, M_b[1:]]), np.concatenate([z_a, z_b[1:]]), zleaf,
+            children_a + [(m_sat, z_pin)] + children_b)
 
 
 def _parent_potential_at_accretion(sub, cosmology) -> NFW:

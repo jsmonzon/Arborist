@@ -56,6 +56,7 @@ user_guide/evolving
 user_guide/output
 user_guide/analysis
 user_guide/many_trees
+user_guide/constrained
 ```
 
 ```{toctree}

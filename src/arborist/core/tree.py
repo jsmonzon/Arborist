@@ -180,6 +180,7 @@ class Tree:
             zmax=self.zmax,
             params=getattr(self, "parkinson_params", None),
             concentration=getattr(self, "concentration_config", None),
+            constraint=getattr(self, "merger_constraint", None),
         )
 
     def _potential_of(self, node, z: float):

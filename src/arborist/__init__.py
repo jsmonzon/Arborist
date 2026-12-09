@@ -31,6 +31,7 @@ __version__ = "0.2.0"
 from arborist.canopy import Canopy
 from arborist.concentration import ConcentrationConfig
 from arborist.config import PhysicsConfig, ResolutionConfig
+from arborist.constraints import MergerConstraint
 from arborist.core.host import Host
 from arborist.core.orbit import Orbit
 from arborist.core.subhalo import Status, Subhalo
@@ -42,6 +43,6 @@ from arborist.grow import ParkinsonParams, grow_tree
 __all__ = [
     "Tree", "Host", "Subhalo", "Status", "Orbit",
     "build_cosmology", "deltac", "build_deltac_interpolator",
-    "ResolutionConfig", "PhysicsConfig", "ParkinsonParams", "ConcentrationConfig",
+    "ResolutionConfig", "PhysicsConfig", "ParkinsonParams", "ConcentrationConfig", "MergerConstraint",
     "grow_tree", "Forest", "Canopy", "__version__",
 ]

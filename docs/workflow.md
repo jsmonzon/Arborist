@@ -75,6 +75,7 @@ src/arborist/
 ├── grow.py              grow_tree: Parkinson+08 trees, Li+20 orbits
 ├── concentration.py     Zhao+09, Correa+15 and Ludlow+16 concentrations
 ├── evolve.py            evolve_tree: the evolution loop
+├── constraints.py       MergerConstraint: constrained merger trees
 ├── forest.py            Forest: many trees
 ├── parallel.py          run_in_parallel: multiprocessing helper
 ├── canopy.py            Canopy: one-snapshot view

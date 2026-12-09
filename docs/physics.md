@@ -9,6 +9,7 @@ is taken from. Full citations are on the {doc}`references` page.
 | Merger trees (extended Press–Schechter) | {mod}`arborist.grow` | Parkinson, Cole & Helly (2008) |
 | Merger-tree calibration $(G_0,\gamma_1,\gamma_2,\gamma_3)$ | {class}`~arborist.grow.ParkinsonParams` | Benson, Ludlow & Cole (2021) |
 | Concentration (choice of three) | {mod}`arborist.concentration` | Zhao et al. (2009); Correa et al. (2015a, c); Ludlow et al. (2016) |
+| Constrained merger trees | {mod}`arborist.constraints` | Nadler et al. (2023); Lacey & Cole (1993) |
 | Infall velocity and angle | {mod}`arborist.grow` | Li et al. (2020) |
 | Host and pre-infall density profile | {class}`~arborist.potentials.nfw.NFW` | Navarro, Frenk & White (1997) |
 | NFW velocity dispersion | {class}`~arborist.potentials.nfw.NFW` | Zentner & Bullock (2003) |

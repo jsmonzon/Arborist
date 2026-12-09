@@ -7,6 +7,13 @@
    :members:
 ```
 
+## `arborist.constraints`
+
+```{eval-rst}
+.. automodule:: arborist.constraints
+   :members:
+```
+
 ## `arborist.forest`
 
 ```{eval-rst}

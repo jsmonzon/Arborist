@@ -26,6 +26,11 @@
 - Infall orbits are drawn from their own random stream, after the merger
   history and the concentrations. Trees for a given seed therefore differ
   from 0.1 (same merger history, different orbits).
+- Constrained merger trees: `grow_tree(..., constraint=MergerConstraint(satellite_mass, redshift))`
+  forces a satellite into the main branch (`arborist.constraints`),
+  validated against brute-force selection of unconstrained trees.
+- Tests consolidated into one file per part of the package, with a `slow`
+  marker (`pytest -m "not slow"` takes about ten seconds).
 - `Tree.regrow()` now passes the tree's `ParkinsonParams` (it silently
   used the defaults before) and its concentration model.
 - `PhysicsConfig.satgen()` gives SatGen's physics in one call.

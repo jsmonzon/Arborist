@@ -189,6 +189,18 @@ def save_tree(tree: "Tree", path: str) -> None:
             f.attrs["parkinson_params.gamma2"] = float(pp.gamma2)
             f.attrs["parkinson_params.gamma3"] = float(pp.gamma3)
 
+        # merger constraint the tree was grown with
+        mc = getattr(tree, "merger_constraint", None)
+        if mc is not None:
+            f.attrs["constraint.satellite_mass"] = float(mc.satellite_mass)
+            f.attrs["constraint.redshift"] = float(mc.redshift)
+            f.attrs["constraint.n_pilot"] = int(mc.n_pilot)
+            if mc.host_mass is not None:
+                f.attrs["constraint.host_mass"] = float(mc.host_mass)
+            sat = getattr(tree, "constrained_subhalo", None)
+            if sat is not None:
+                f.attrs["constraint.subhalo_index"] = tree.subhalos.index(sat)
+
         # concentration model the tree was grown with
         cc = getattr(tree, "concentration_config", None)
         if cc is not None:
@@ -417,6 +429,21 @@ def load_tree(path: str) -> "Tree":
         tree.ad_seed = ad_seed
         tree.parkinson_params = parkinson_params
         tree.concentration_config = concentration_config
+        tree.merger_constraint = None
+        tree.constrained_subhalo = None
+        constrained_index = None
+        if "constraint.satellite_mass" in f.attrs:
+            from arborist.constraints import MergerConstraint
+
+            tree.merger_constraint = MergerConstraint(
+                satellite_mass=float(f.attrs["constraint.satellite_mass"]),
+                redshift=float(f.attrs["constraint.redshift"]),
+                host_mass=(float(f.attrs["constraint.host_mass"])
+                           if "constraint.host_mass" in f.attrs else None),
+                n_pilot=int(f.attrs.get("constraint.n_pilot", 400)),
+            )
+            constrained_index = (int(f.attrs["constraint.subhalo_index"])
+                                 if "constraint.subhalo_index" in f.attrs else None)
         tree.physics_config = physics_config
         _floor = f.attrs.get("evolve.tidal_radius_floor_kpc_h")
         tree.tidal_radius_floor_kpc_h = None if _floor is None else float(_floor)
@@ -499,4 +526,6 @@ def load_tree(path: str) -> "Tree":
             index_to_subhalo[idx] = sub
 
     log.info("loaded tree from %s (%d subhalos)", path, len(index_to_subhalo))
+    if constrained_index is not None:
+        tree.constrained_subhalo = tree.subhalos[constrained_index]
     return tree

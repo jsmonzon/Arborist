@@ -12,8 +12,10 @@
 - Hairer, E., Nørsett, S. P., & Wanner, G. 1993, *Solving Ordinary Differential Equations I*, 2nd ed., Springer — DOPRI5.
 - Jiang, F., Dekel, A., Freundlich, J., et al. 2021, MNRAS, 502, 621 — SatGen.
 - King, I. 1962, AJ, 67, 471 — tidal radius.
+- Lacey, C., & Cole, S. 1993, MNRAS, 262, 627 — EPS first-crossing distribution.
 - Li, Z.-Z., Zhao, D.-H., Jing, Y. P., Han, J., & Dong, F.-Y. 2020, ApJ, 905, 177 — infall kinematics.
 - Ludlow, A. D., Bose, S., Angulo, R. E., et al. 2016, MNRAS, 460, 1214 — concentration model.
+- Nadler, E. O., Benson, A., Driskell, T., Du, X., & Gluscevic, V. 2023, MNRAS, 521, 3201 — constrained EPS trees.
 - Navarro, J. F., Frenk, C. S., & White, S. D. M. 1997, ApJ, 490, 493 — NFW profile.
 - Ogiya, G., van den Bosch, F. C., Hahn, O., et al. 2019, MNRAS, 485, 189 — DASH.
 - Parkinson, H., Cole, S., & Helly, J. 2008, MNRAS, 383, 557 — merger trees.
