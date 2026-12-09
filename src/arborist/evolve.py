@@ -242,6 +242,10 @@ def evolve_tree(
     physics = physics or PhysicsConfig()
     # backend="numpy" is the plain-Python reference: tidal radii one by one
     batched_tides = integrator == "batched" and backend != "numpy"
+    if tree.cosmology is not None:
+        from arborist.concentration import _use
+
+        _use(tree.cosmology)  # Colossus functions read the current cosmology
     tree.physics_config = physics
     tree.evolve_seed = seed
     tree.ad_seed = ad_seed

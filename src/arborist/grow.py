@@ -510,6 +510,9 @@ def grow_tree(
         (`Subhalo.phase_space_coords`). No orbit *integration* or tidal
         stripping has happened yet -- see `Tree.evolve()`.
     """
+    from arborist.concentration import _use
+
+    _use(cosmology)  # Colossus functions read the current cosmology (needed in spawned workers)
     params = params or ParkinsonParams()
     if seed is not None:
         np.random.seed(seed)

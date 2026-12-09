@@ -115,6 +115,115 @@ def _mainbranch(seed):
     return rows
 
 
+Z_GRID = np.linspace(0.0, 3.0, 61)
+
+
+def _mah_tables():
+    global _MB_CACHE
+    if "_MB_CACHE" not in globals():  # built once per worker process
+        from arborist.cosmology import build_deltac_interpolator
+        from arborist.grow import ParkinsonParams, _JuresTable
+
+        cosmology, _ = _setup()
+        params = ParkinsonParams()
+        _MB_CACHE = (cosmology, params, _JuresTable.build(params), build_deltac_interpolator(cosmology))
+    return _MB_CACHE
+
+
+def _on_grid(M, z):
+    ok = np.isfinite(M) & (M > 0)
+    return np.interp(Z_GRID, z[ok], np.log10(M[ok] / M0), right=np.nan)
+
+
+def _mah_bruteforce(seed):
+    """Host MAH of one unconstrained main branch, flagged if a satellite
+    in the selection window merged into it."""
+    from arborist.grow import _grow_branch_history
+
+    cosmology, params, jures, z_of_W = _mah_tables()
+    np.random.seed(seed)
+    M, z, _, children = _grow_branch_history(cosmology, params, jures, z_of_W,
+                                             M0, 0.0, LEAF, 0.04 * LEAF, 3.5)
+    hit = any(MASS_WINDOW[0] * M_SAT < m < MASS_WINDOW[1] * M_SAT and Z_WINDOW[0] < zc < Z_WINDOW[1]
+              for m, zc in children)
+    return dict(hit=hit, logm=_on_grid(np.asarray(M), np.asarray(z)))
+
+
+def _mah_constrained(seed):
+    """Host MAH of one constrained main branch."""
+    from types import SimpleNamespace
+
+    from arborist.constraints import MergerConstraint
+    from arborist.grow import _grow_constrained_host
+
+    cosmology, params, jures, z_of_W = _mah_tables()
+    np.random.seed(seed)
+    M, z, _, _ = _grow_constrained_host(
+        SimpleNamespace(), MergerConstraint(satellite_mass=M_SAT, redshift=Z_SAT),
+        cosmology, params, jures, z_of_W, M0, 0.0, LEAF, 0.04 * LEAF, 3.5)
+    return dict(hit=True, logm=_on_grid(np.asarray(M), np.asarray(z)))
+
+
+def run_mah(first, n, ncpus):
+    """Brute-force and constrained host MAHs for the MAH comparison figure."""
+    from arborist.parallel import run_in_parallel
+
+    os.makedirs(OUT, exist_ok=True)
+    for kind, worker in (("bruteforce", _mah_bruteforce), ("constrained", _mah_constrained)):
+        nk = n if kind == "bruteforce" else max(n // 10, 1)
+        res = [r for r in run_in_parallel(worker, list(range(first, first + nk)), ncpus=ncpus,
+                                          catch_exceptions=True) if isinstance(r, dict)]
+        path = f"{OUT}/mah_{kind}_{first}_{nk}.pkl"
+        pickle.dump(dict(z=Z_GRID, hit=np.array([r["hit"] for r in res]),
+                         logm=np.array([r["logm"] for r in res])), open(path, "wb"))
+        print(f"mah {kind}: {len(res)} branches -> {path}")
+
+
+def plot_mah():
+    """One panel: host MAH of brute-force-selected vs constrained trees."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    style = os.path.expanduser("~/Research/SatGen/notebooks/paper1/paper.mplstyle")
+    if not os.path.exists(style):
+        style = os.path.join(os.path.dirname(__file__), "..", "..", "SatGen", "notebooks", "paper1", "paper.mplstyle")
+    if os.path.exists(style):
+        plt.style.use(style)
+
+    def load(kind):
+        files = glob.glob(f"{OUT}/mah_{kind}_*.pkl")
+        d = [pickle.load(open(f, "rb")) for f in files]
+        return np.concatenate([x["hit"] for x in d]), np.concatenate([x["logm"] for x in d])
+
+    hit_b, logm_b = load("bruteforce")
+    _, logm_c = load("constrained")
+    fig, ax = plt.subplots(figsize=(6, 4.5))
+    bands = [
+        (logm_b, "0.6", f"all unconstrained ({len(logm_b)})", ":"),
+        (logm_b[hit_b], "k", f"brute-force selected ({hit_b.sum()})", "-"),
+        (logm_c, "C3", f"constrained ({len(logm_c)})", "--"),
+    ]
+    for logm, color, label, ls in bands:
+        lo, med, hi = np.nanpercentile(logm, [16, 50, 84], axis=0)
+        ax.plot(Z_GRID, med, color=color, ls=ls, lw=2, label=label)
+        if color != "0.6":
+            ax.fill_between(Z_GRID, lo, hi, color=color, alpha=0.15, lw=0)
+    ax.axvline(Z_SAT, color="0.4", lw=0.8)
+    ax.text(Z_SAT + 0.04, -1.55, f"satellite infall, $z={Z_SAT}$", fontsize=9, color="0.3")
+    ax.set_xlabel("redshift $z$")
+    ax.set_ylabel(r"$\log_{10}\,M_{\rm host}(z)/M_0$")
+    ax.set_xlim(0, 3)
+    ax.set_ylim(-1.7, 0.05)
+    ax.legend(fontsize=9, loc="upper right")
+    ax.set_title(rf"$M_0=10^{{12}}$, satellite $10^{{{np.log10(M_SAT):.0f}}}\,M_\odot/h$ at $z={Z_SAT}$",
+                 fontsize=10)
+    fig.tight_layout()
+    os.makedirs("docs/_static/validation", exist_ok=True)
+    fig.savefig("docs/_static/validation/constrained_mah.png", dpi=150)
+    print("wrote docs/_static/validation/constrained_mah.png")
+
+
 def run(kind, first, n, ncpus):
     from arborist.parallel import run_in_parallel
 
@@ -208,5 +317,9 @@ def plot():
 if __name__ == "__main__":
     if sys.argv[1] == "plot":
         plot()
+    elif sys.argv[1] == "plot_mah":
+        plot_mah()
+    elif sys.argv[1] == "mah":
+        run_mah(int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))
     else:
         run(sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]))

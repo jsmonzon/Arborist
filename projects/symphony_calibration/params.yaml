@@ -1,0 +1,72 @@
+# projects/symphony_calibration/params.yaml
+#
+# Every setting of the Symphony-MW calibration. The scripts read nothing
+# else. See README.md for the plan and the order of the stages.
+
+# --- Where things live -------------------------------------------------
+# Override either with the environment variables SYMPHONY_DATA_DIR and
+# SYMCAL_OUTPUT_DIR (handy on the cluster, where these sit on scratch).
+symphony_data_dir: /path/to/symphony        # base directory passed to symlib
+output_dir: local_data/projects/symphony_calibration
+
+suite: SymphonyMilkyWay
+n_hosts: 45
+finder: rockstar          # "rockstar" (symlib.read_subhalos) or "symfind" (symlib.read_symfind)
+
+# --- Cosmology ------------------------------------------------------------
+# Stage 0 reads the real values from symlib.simulation_parameters and
+# writes them to targets.h5; the runs use those. These are only the
+# fallback for running stage 1 before the data is downloaded.
+fallback_cosmology: {h: 0.7, Om0: 0.286, Ob0: 0.048, sigma8: 0.82, ns: 0.96}
+
+# --- One set of cuts, applied identically to Symphony and to Arborist -------
+# All masses in units of the Symphony particle mass m_p, so the cuts follow
+# the simulation's resolution. m_p comes from symlib (stage 0); this is the
+# fallback [Msun/h] (Nadler et al. 2023, Symphony-MW).
+fallback_particle_mass_msun_h: 4.0e+5
+analysis:
+  mpeak_min_particles: 300      # sample: subhalos with peak mass above this
+  mz0_min_particles: 50         # z=0 bound-mass SHMF is plotted above this
+  r_max_rvir: 1.0               # subhalos within this many host R_vir at z=0
+  z_grid: {start: 0.0, stop: 4.0, num: 81}            # host MAH grid
+  mass_ratio_bins: {start: -6.0, stop: -1.0, num: 26}  # log10(m / M_host)
+  radius_bins: {start: 0.0, stop: 1.0, num: 21}        # r / R_vir
+
+# --- Arborist resolution ----------------------------------------------------
+# Branches are grown down to leaf_factor x the peak-mass cut, so every
+# subhalo that can enter the sample is in the tree.
+resolution:
+  leaf_factor: 0.25
+  spatial_resolution_kpc_h: 1.0e-3
+
+n_realizations: 20            # trees per host per grid point
+seeds:                        # common random numbers: the same seeds at every grid point
+  grow_base: 1000000          # tree j of host i: grow_base + 1000 * i + j
+  evolve_base: 2000000
+  ad_base: 3000000
+
+# --- Stage 1: trees only (host MAH, peak-mass SHMF) -------------------------
+# Every combination of the lists below is one grid point.
+stage1:
+  grid:
+    G0: [0.70, 0.80, 0.943, 1.05, 1.15]
+    gamma1: [-0.30, -0.158, 0.0]
+  fixed:
+    gamma2: 0.0488
+    gamma3: 0.202
+    concentration: zhao09
+
+# --- Stage 2: evolution (bound SHMF, radial distribution, stripped mass) ----
+stage2:
+  grid:
+    A_tidal: [0.35, 0.45, 0.55, 0.65, 0.75]
+    beta_DF: [0.5, 0.75, 1.0]
+    disruption_particles: [10, 30, 100]     # disruption floor, in particles
+  fixed:                                    # take the stage-1 best fit here
+    G0: 0.943
+    gamma1: -0.158
+    gamma2: 0.0488
+    gamma3: 0.202
+    concentration: zhao09
+    alpha_mode: conc
+    merger_crit: -2.0

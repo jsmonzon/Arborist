@@ -1,0 +1,104 @@
+"""
+Stage 0: measure the calibration targets from the Symphony-MW suite, once.
+
+    python extract_targets.py           # writes <output_dir>/targets.h5
+
+For each of the 45 hosts it records, in Arborist units (Msun/h, physical
+kpc/h):
+
+- the host mass-accretion history, log10 M_vir(z)/M_vir(0), on the
+  analysis redshift grid, plus M_vir and R_vir at z=0;
+- every subhalo that ever fell into the host: peak mass, redshift of
+  first infall into the host (`merger_snap`), z=0 bound mass (0 if it no
+  longer exists) and z=0 distance from the host centre.
+
+From these the comparison computes the same statistics for Symphony and
+Arborist with the same cuts: the peak-mass and bound-mass SHMFs, the
+radial distribution and the stripped mass fraction. Nothing downstream
+reads the simulation again.
+
+symlib's default units are Msun and physical kpc, with positions centred
+on the host; they are converted here by multiplying by h.
+
+Check before trusting: the field names follow the symlib documentation
+(read_subhalos -> SUBHALO_DTYPE and HISTORY_DTYPE). `finder: symfind`
+uses symlib.read_symfind, whose interface should be checked against the
+installed symlib version.
+"""
+
+from __future__ import annotations
+
+import h5py
+import numpy as np
+import symlib
+
+from common import linspace, load_params, targets_path
+
+
+def read_host(sim_dir: str, finder: str):
+    if finder == "symfind":
+        return symlib.read_symfind(sim_dir)
+    return symlib.read_subhalos(sim_dir)
+
+
+def main():
+    params = load_params()
+    base, suite = params["symphony_data_dir"], params["suite"]
+    z_grid = linspace(params["analysis"]["z_grid"])
+    n_hosts = symlib.n_hosts(suite)
+    if n_hosts != params["n_hosts"]:
+        raise ValueError(f"symlib reports {n_hosts} hosts in {suite}, params.yaml says {params['n_hosts']}")
+
+    path = targets_path(params)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with h5py.File(path, "w") as f:
+        first = symlib.get_host_directory(base, suite, 0)
+        sim = symlib.simulation_parameters(first)
+        h = float(sim["h100"])
+        f.attrs["suite"] = suite
+        f.attrs["finder"] = params["finder"]
+        f.attrs["cosmology.h"] = h
+        f.attrs["cosmology.Om0"] = float(sim["Om0"])
+        f.attrs["cosmology.Ob0"] = float(sim.get("Ob0", params["fallback_cosmology"]["Ob0"]))
+        f.attrs["cosmology.sigma8"] = float(sim["sigma8"])
+        f.attrs["cosmology.ns"] = float(sim["ns"])
+        f.attrs["particle_mass_msun_h"] = float(sim["mp"])  # symlib "mp" is in Msun/h
+        f.create_dataset("z_grid", data=z_grid)
+
+        mah, mvir0, rvir0, names = [], [], [], []
+        for i in range(n_hosts):
+            sim_dir = symlib.get_host_directory(base, suite, i)
+            halos, hist = read_host(sim_dir, params["finder"])
+            a = symlib.scale_factors(sim_dir)
+            z = 1.0 / a - 1.0
+
+            host = halos[0]
+            ok = host["ok"] & (host["mvir"] > 0)
+            m = host["mvir"][ok] * h
+            order = np.argsort(z[ok])
+            mah.append(np.interp(z_grid, z[ok][order], np.log10(m[order] / m[order][0]), right=np.nan))
+            mvir0.append(float(host["mvir"][-1] * h))
+            rvir0.append(float(host["rvir"][-1] * h))
+            names.append(sim_dir.rstrip("/").split("/")[-1])
+
+            subs, sh = halos[1:], hist[1:]
+            alive = subs["ok"][:, -1]
+            infall = sh["merger_snap"]  # first infall into the host's R_vir
+            g = f.create_group(f"subhalos/{i:02d}")
+            g.create_dataset("m_peak", data=sh["mpeak"] * h)
+            g.create_dataset("z_infall_host", data=np.where(infall >= 0, z[np.clip(infall, 0, len(z) - 1)], np.nan))
+            g.create_dataset("m_z0", data=np.where(alive, subs["mvir"][:, -1] * h, 0.0))
+            g.create_dataset("r_z0", data=np.where(alive, np.linalg.norm(subs["x"][:, -1], axis=1) * h, np.nan))
+            g.create_dataset("preprocessed", data=sh["preprocess"] >= 0)
+            print(f"host {i:02d} {names[-1]}: M_vir = {mvir0[-1]:.3e} Msun/h, {len(subs)} subhalos, "
+                  f"{int(alive.sum())} at z=0")
+
+        f.create_dataset("hosts/mah", data=np.array(mah))
+        f.create_dataset("hosts/mvir_z0", data=np.array(mvir0))
+        f.create_dataset("hosts/rvir_z0", data=np.array(rvir0))
+        f.create_dataset("hosts/name", data=np.array(names, dtype="S"))
+    print(f"wrote {path}")
+
+
+if __name__ == "__main__":
+    main()
