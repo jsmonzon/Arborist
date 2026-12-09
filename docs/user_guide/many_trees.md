@@ -1,18 +1,30 @@
 # Many trees
 
+## How Arborist uses your cores
+
+- **One tree** always runs in one process. Growing it is fast, and its
+  evolution already uses all cores through numba's threaded kernels.
+- **Many trees** go through `Forest`. With `ncpus > 1` each tree runs in its
+  own worker process, and each worker uses one numba thread, so `ncpus`
+  workers use `ncpus` cores.
+
+Trees are independent, so the results never depend on `ncpus`.
+
 ## In a script: `Forest`
 
 ```python
-from arborist import Forest
+from arborist import Forest, PhysicsConfig
 
 forest = Forest.grow(cosmology, target_mass=1e12, n_trees=100,
                      resolution=resolution, base_seed=1000, ncpus=8)
-for tree in forest.trees:
-    tree.evolve(physics=PhysicsConfig(), seed=tree.seed)
+forest.evolve(PhysicsConfig(), base_seed=2000, base_ad_seed=3000, ncpus=8)
+paths = forest.save("output/", ncpus=8)        # output/tree_00000.h5, ...
+
+forest = Forest.load("output/", ncpus=8)       # later, for analysis
 ```
 
-Each tree gets its own seed (`base_seed + i`), so any one of them can be
-regrown on its own later.
+Tree `i` uses seeds `base_seed + i` (and likewise for evolution), so any one
+tree can be regrown or re-evolved on its own later.
 
 ## Any per-tree job in parallel: `run_in_parallel`
 
@@ -40,8 +52,8 @@ sizes = run_in_parallel(grow_evolve_save, [Job(s, f"tree_{s}.h5") for s in range
                         ncpus=8, catch_exceptions=True)
 ```
 
-The numba kernels already use several threads for one tree, so with many
-trees set `NUMBA_NUM_THREADS=1` and let `run_in_parallel` use the cores.
+Worker processes are limited to one numba thread each (`numba_threads=1`),
+so no extra setup is needed.
 
 ## Production runs: `projects/`
 

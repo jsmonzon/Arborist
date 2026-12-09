@@ -7,7 +7,8 @@ on_result callback, and catch_exceptions isolation.
 
 Forest.grow(ncpus=...) itself -- the thing that actually matters
 scientifically (parallelizing must not change which trees you get) --
-is covered separately in test_forest.py.
+is covered in test_grow.py; Forest.evolve/save/load are covered at the
+end of this file.
 """
 
 import pickle
@@ -18,6 +19,10 @@ from arborist import build_cosmology
 from arborist.concentration import ConcentrationConfig
 from arborist.config import PhysicsConfig, ResolutionConfig
 from arborist.grow import ParkinsonParams
+import numba
+import numpy as np
+
+from arborist.forest import Forest
 from arborist.parallel import TaskError, run_in_parallel
 
 _FAST_RESOLUTION = ResolutionConfig(
@@ -127,3 +132,58 @@ def test_run_in_parallel_catch_exceptions_isolates_one_bad_task_multiprocess():
             assert isinstance(r.exc, ValueError)
         else:
             assert r == i * i
+
+
+# --- numba threads in worker processes ----------------------------------
+
+def _numba_threads(_):
+    return numba.get_num_threads()
+
+
+def test_workers_use_one_numba_thread():
+    """ncpus>1: each worker is pinned to one numba thread (no oversubscription)."""
+    assert run_in_parallel(_numba_threads, [0, 1], ncpus=2) == [1, 1]
+
+
+# --- Forest.evolve / save / load across processes -----------------------
+
+def _evolved_signature(tree):
+    """Accretion properties plus the full bound-mass history of every subhalo."""
+    return sorted(
+        (round(s.accretion_mass, 6), round(s.accretion_redshift, 6), str(s.status),
+         tuple(np.round(np.asarray(s.bound_mass_history, dtype=float), 6)))
+        for s in tree.subhalos
+    )
+
+
+@pytest.mark.slow
+def test_forest_evolve_does_not_depend_on_ncpus(cosmology):
+    def evolved(ncpus):
+        forest = Forest.grow(cosmology, target_mass=1e12, n_trees=3,
+                             resolution=_FAST_RESOLUTION, base_seed=11)
+        return forest.evolve(PhysicsConfig(), base_seed=5, base_ad_seed=9, ncpus=ncpus)
+
+    sequential, parallel = evolved(1), evolved(3)
+    for t_seq, t_par in zip(sequential, parallel):
+        assert _evolved_signature(t_seq) == _evolved_signature(t_par)
+
+
+@pytest.mark.slow
+def test_forest_save_load_round_trip_in_parallel(cosmology, tmp_path):
+    forest = Forest.grow(cosmology, target_mass=1e12, n_trees=3,
+                         resolution=_FAST_RESOLUTION, base_seed=3)
+    forest.evolve(PhysicsConfig(), base_seed=1, base_ad_seed=2, ncpus=2)
+    paths = forest.save(tmp_path, ncpus=2)
+    assert [p.split("/")[-1] for p in paths] == ["tree_00000.h5", "tree_00001.h5", "tree_00002.h5"]
+
+    from_dir = Forest.load(tmp_path, ncpus=2)
+    from_list = Forest.load(paths[::-1], ncpus=1)
+    assert len(from_dir) == 3
+    for original, loaded in zip(forest, from_dir):
+        assert _evolved_signature(original) == _evolved_signature(loaded)
+    assert _evolved_signature(from_list[0]) == _evolved_signature(forest[2])
+
+
+def test_forest_load_empty_directory_raises(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        Forest.load(tmp_path)

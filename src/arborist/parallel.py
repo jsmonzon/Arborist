@@ -2,11 +2,24 @@
 arborist.parallel
 ==================
 
-Thin multiprocessing wrapper shared by `Forest.grow` and the
-`projects/*/run.py` scripts. Not a general task-queue system --
+Thin multiprocessing wrapper shared by `Forest` (grow, evolve, save,
+load) and the `projects/*/run.py` scripts. Not a general task-queue system --
 just the one pattern this package needs: run the same one-tree job
 (grow, or grow+evolve+save) over a list of independent argument
 tuples, on `ncpus` worker processes instead of one.
+
+Where the cores go
+------------------
+Arborist parallelizes across trees, never within one tree's merger
+history or time steps:
+
+- A single `Tree` (grow, evolve, save, load) always runs in one
+  process. Its evolution still uses several cores through numba's
+  threaded kernels (one thread per core by default).
+- Many trees, through `Forest` with `ncpus > 1` (or
+  `run_in_parallel` directly), run one tree per worker process. Each
+  worker is pinned to ONE numba thread, so `ncpus` processes use
+  `ncpus` cores rather than `ncpus x n_cores` competing threads.
 
 Design
 ------
@@ -16,16 +29,15 @@ Design
   no pickling requirement on `worker`/`tasks` at all. This is
   deliberate: nothing pays any multiprocessing cost or complexity
   unless the caller actually asked for more than one core.
-- `ncpus > 1` runs tasks in a `multiprocessing.Pool(ncpus)`, using
-  Python's PLATFORM DEFAULT start method (fork on Linux, spawn on
-  macOS/Windows -- whatever bare `multiprocessing.Pool()` gives you
-  unadorned; this module does not force either). `worker` must
+- `ncpus > 1` runs tasks in a `multiprocessing.Pool(ncpus)` with the
+  "spawn" start method on every platform (fork can deadlock once the
+  parent has run numba's threaded kernels). `worker` must
   therefore be a plain module-level function (not a closure, lambda,
   or bound method -- spawn re-imports it by module path + name), and
   everything in each task plus its result must be picklable.
   `colossus.cosmology.cosmology.Cosmology`, `ResolutionConfig`,
   `ParkinsonParams`, and `PhysicsConfig` are all confirmed picklable
-  (see validation/tests/test_parallel.py) -- the usual grow/evolve
+  (see tests/test_parallel.py) -- the usual grow/evolve
   arguments need no special handling.
 - Results come back in the SAME ORDER as `tasks`, regardless of
   which worker finishes first (`Pool.imap`, not `imap_unordered`),
@@ -81,6 +93,14 @@ class TaskError:
         return f"TaskError({self.exc!r})"
 
 
+def _init_worker(numba_threads: int) -> None:
+    """Pool initializer: limit numba's thread pool in each worker so
+    that worker processes don't oversubscribe the cores."""
+    import numba
+
+    numba.set_num_threads(max(1, min(int(numba_threads), numba.config.NUMBA_NUM_THREADS)))
+
+
 def _call_worker(payload):
     """
     Module-level (spawn-safe) wrapper actually invoked by the worker
@@ -110,6 +130,7 @@ def run_in_parallel(
     ncpus: int = 1,
     on_result: Optional[Callable[[int, int, Any], None]] = None,
     catch_exceptions: bool = False,
+    numba_threads: int = 1,
 ) -> List[Any]:
     """
     Run `worker(task)` for each `task` in `tasks`; see the module
@@ -138,6 +159,10 @@ def run_in_parallel(
         plain-loop behavior). True: caught per-task and returned as a
         `TaskError` in that task's place; the caller must check
         `isinstance(result, TaskError)`.
+    numba_threads : int, default 1
+        numba threads per worker process when `ncpus > 1`. Leave at 1
+        so `ncpus` workers use `ncpus` cores. Ignored when
+        `ncpus == 1` (the current process keeps its own setting).
 
     Returns
     -------
@@ -168,7 +193,10 @@ def run_in_parallel(
     ncpus = min(ncpus, n)
     log.info("running %d task(s) across %d worker process(es)", n, ncpus)
     results = [None] * n
-    with mp.Pool(processes=ncpus) as pool:
+    # "spawn", not fork: forking a parent that has already run numba's
+    # threaded kernels can deadlock the children.
+    with mp.get_context("spawn").Pool(processes=ncpus, initializer=_init_worker,
+                 initargs=(numba_threads,)) as pool:
         for i, result in enumerate(pool.imap(_call_worker, payloads)):
             results[i] = result
             if on_result is not None:
