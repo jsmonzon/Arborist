@@ -102,6 +102,17 @@ parkinson_params:
   gamma2: 0.0488
   gamma3: 0.202
 
+# --- Concentration model (arborist.concentration.ConcentrationConfig) -------
+# model: zhao09 (Zhao+09), correa15 (Correa+15) or ludlow16 (Ludlow+16).
+# The constants below are only read by the model they belong to.
+concentration:
+  model: zhao09
+  correa15_A: 880.0          # Planck cosmologies; see the docs for others
+  ludlow16_f: 0.02
+  ludlow16_C_tree: 400.0
+  ludlow16_C_analytic: 650.0
+  ludlow16_cmh: auto
+
 # --- Evolution physics (dynamical friction + tidal stripping) --------------
 # EVERY free parameter of Tree.evolve()'s physics, consolidated in ONE
 # block (arborist.config.PhysicsConfig) -- 2026-09-14 instruction: "I

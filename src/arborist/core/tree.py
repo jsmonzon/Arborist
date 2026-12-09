@@ -178,6 +178,8 @@ class Tree:
             seed=self.seed,
             z0=self.z0,
             zmax=self.zmax,
+            params=getattr(self, "parkinson_params", None),
+            concentration=getattr(self, "concentration_config", None),
         )
 
     def _potential_of(self, node, z: float):

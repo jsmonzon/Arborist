@@ -14,12 +14,17 @@ progenitors going back in time. A branch stops when it drops below
 `leaf_mass_resolution` or reaches `zmax`. Each progenitor that merges
 into a larger one becomes a {class}`~arborist.core.subhalo.Subhalo`.
 
-**Concentrations.** Each branch's NFW concentration at every output time
-follows from its own mass history, with the Zhao et al. (2009) relation.
+**Concentrations.** Every halo gets an NFW concentration at every output
+time, from one of three models: Zhao et al. (2009, default), Correa et al.
+(2015) or Ludlow et al. (2016); see {doc}`configuration`. Because Ludlow+16
+needs each halo's full set of progenitors, the concentrations are assigned
+after the whole merger history is grown.
 
-**Orbits at infall.** Each subhalo starts at its parent's virial radius,
+**Orbits at infall.** Last, each subhalo starts at its parent's virial radius,
 in a random direction, with a speed and infall angle drawn from the
-distributions of Li et al. (2020).
+distributions of Li et al. (2020). These draws use their own random
+stream, so the merger history for a given seed does not depend on the
+concentration model.
 
 ## Reproducibility
 

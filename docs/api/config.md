@@ -7,6 +7,13 @@
    :members:
 ```
 
+## `arborist.concentration`
+
+```{eval-rst}
+.. automodule:: arborist.concentration
+   :members:
+```
+
 ## `arborist.cosmology`
 
 ```{eval-rst}

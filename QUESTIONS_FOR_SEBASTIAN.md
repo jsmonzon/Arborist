@@ -6,12 +6,13 @@ not change.
 
 ## Decisions I made while you were away (please confirm)
 
-1. **Release draws are now pre-drawn**, one uniform per subhalo per step,
+1. **[Confirmed 2026-12-09]** **Release draws are now pre-drawn**, one uniform per subhalo per step,
    instead of drawn only when a subhalo is outside its parent's release
    radius. This makes results independent of processing order (needed for
    batching). With releases *off*, results are bit-identical to the old
    loop. With releases *on*, the same seed gives a different but
-   statistically equivalent realization from v0.1 trees. OK?
+   statistically equivalent realization from v0.1 trees. The release
+   condition itself is still evaluated from the evolved state each step.
 2. **Default `integrator="batched"`, `backend="auto"`** (numba if
    installed). `"scalar"` stays as the reference path and is what the
    tests compare against.
@@ -37,7 +38,7 @@ not change.
    warnings).
 2. **License.** There is no LICENSE file. SatGen is MIT-licensed; MIT
    would be the natural choice. Also want a `CITATION.cff`?
-3. **Citations to verify** (I fixed one, could not verify two):
+3. **[Deferred by Sebastian]** **Citations to verify** (I fixed one, could not verify two):
    - Fixed: the merger-tree paper is Parkinson, Cole & **Helly** (2008);
      the code said "Hatton" in several places.
    - `ParkinsonParams` defaults are attributed to "Benson, Ludlow & Cole
@@ -60,9 +61,10 @@ not change.
 7. **`Canopy` only reports accretion properties.** Should it also expose
    z=0 bound mass, position, r_max and V_max for evolved trees? That would
    make the "z=0 snapshot" story complete.
-8. **Concentration models.** Only Zhao+09 is wired into `grow_tree`. The
-   HAB paper needs the alternatives (Ludlow+16, Correa+15, vdB+14) — add
-   a `concentration_model` option to `grow_tree`?
+8. **[Done 2026-12-09]** Concentration models: `grow_tree(..., concentration=
+   "zhao09" | "correa15" | "ludlow16")`. Infall orbits now use their own
+   random stream, so a given seed gives a different tree than v0.1 (same
+   merger history, different orbits).
 
 ## Follow-ups I did not get to
 

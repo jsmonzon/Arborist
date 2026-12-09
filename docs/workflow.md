@@ -72,7 +72,8 @@ src/arborist/
 ├── config.py            ResolutionConfig, PhysicsConfig
 ├── constants.py         physical constants
 ├── cosmology.py         build_cosmology, collapse barrier
-├── grow.py              grow_tree: Parkinson+08 trees, Zhao+09 concentrations, Li+20 orbits
+├── grow.py              grow_tree: Parkinson+08 trees, Li+20 orbits
+├── concentration.py     Zhao+09, Correa+15 and Ludlow+16 concentrations
 ├── evolve.py            evolve_tree: the evolution loop
 ├── forest.py            Forest: many trees
 ├── parallel.py          run_in_parallel: multiprocessing helper

@@ -52,6 +52,9 @@ Schema
                              resolution.max_branches,
                              parkinson_params.* (grow-time, omitted if
                              tree.parkinson_params is unset),
+                             concentration.* (grow-time concentration
+                             model, arborist.concentration.
+                             ConcentrationConfig),
                              physics.* (evolve-time -- EVERY free
                              parameter of the dynamical-friction/tidal-
                              stripping physics, arborist.config.
@@ -185,6 +188,12 @@ def save_tree(tree: "Tree", path: str) -> None:
             f.attrs["parkinson_params.gamma1"] = float(pp.gamma1)
             f.attrs["parkinson_params.gamma2"] = float(pp.gamma2)
             f.attrs["parkinson_params.gamma3"] = float(pp.gamma3)
+
+        # concentration model the tree was grown with
+        cc = getattr(tree, "concentration_config", None)
+        if cc is not None:
+            for name, value in vars(cc).items():
+                f.attrs[f"concentration.{name}"] = value
 
         # Every evolution-physics free parameter this tree was EVOLVED
         # with -- arborist.config.PhysicsConfig, 2026-09-14 consolidation
@@ -359,6 +368,16 @@ def load_tree(path: str) -> "Tree":
                 gamma3=float(f.attrs["parkinson_params.gamma3"]),
             )
 
+        concentration_config = None
+        if "concentration.model" in f.attrs:
+            from arborist.concentration import ConcentrationConfig
+
+            fields = {k.split(".", 1)[1]: f.attrs[k] for k in f.attrs
+                      if k.startswith("concentration.")}
+            fields = {k: (str(v) if isinstance(v, (str, bytes, np.str_)) else float(v))
+                      for k, v in fields.items()}
+            concentration_config = ConcentrationConfig(**fields)
+
         physics_config = None
         if "physics.beta_DF" in f.attrs:
             from arborist.config import PhysicsConfig
@@ -397,6 +416,7 @@ def load_tree(path: str) -> "Tree":
         tree.evolve_seed = evolve_seed
         tree.ad_seed = ad_seed
         tree.parkinson_params = parkinson_params
+        tree.concentration_config = concentration_config
         tree.physics_config = physics_config
         _floor = f.attrs.get("evolve.tidal_radius_floor_kpc_h")
         tree.tidal_radius_floor_kpc_h = None if _floor is None else float(_floor)

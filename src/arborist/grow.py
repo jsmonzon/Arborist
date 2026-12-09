@@ -45,6 +45,7 @@ from scipy.stats import lognorm
 from colossus.halo import mass_so
 from colossus.lss import peaks
 
+from arborist.concentration import ConcentrationConfig, assign_concentrations
 from arborist.config import ResolutionConfig, get_logger
 from arborist.core.host import Host
 from arborist.core.subhalo import Status, Subhalo
@@ -277,7 +278,8 @@ def _concentration_from_history(mass_history, time_history, version="zhao"):
     return 4.0 * (1.0 + (time_history[0] / (coeff1 * time_history[idx])) ** coeff2) ** 0.125
 
 
-def _sample_infall_orbit(host_potential: NFW, subhalo_mass, z, cosmology, sample_unbound=False):
+def _sample_infall_orbit(host_potential: NFW, subhalo_mass, z, cosmology, rng=None,
+                         sample_unbound=False):
     """
     Sample a subhalo's infall velocity and angle following the
     Li et al. (2020) universal infall-kinematics model, then convert
@@ -285,7 +287,11 @@ def _sample_infall_orbit(host_potential: NFW, subhalo_mass, z, cosmology, sample
     6-vector [R, phi, z, VR, Vphi, Vz] in [kpc/h, rad, kpc/h, kpc/Gyr,
     kpc/Gyr, kpc/Gyr] -- positions are h-scaled, velocities are physical
     (the usual N-body convention: peculiar velocities aren't h-scaled).
+    All random numbers come from `rng` (a `numpy.random.Generator`, or
+    NumPy's global random state if None).
     """
+    if rng is None:
+        rng = np.random.mtrand._rand
     Mhost = host_potential.mass
     zeta = subhalo_mass / Mhost
     sigma_Mhost = cosmology.sigma(peaks.lagrangianR(Mhost), z=z)
@@ -297,30 +303,30 @@ def _sample_infall_orbit(host_potential: NFW, subhalo_mass, z, cosmology, sample
     if not sample_unbound:
         v_by_vvir_max = np.sqrt(2.0 * np.abs(host_potential.potential(r0))) / host_potential.circular_velocity(r0)
         while True:
-            v_by_vvir = lognorm.rvs(s=0.22, scale=1.2)
+            v_by_vvir = lognorm.rvs(s=0.22, scale=1.2, random_state=rng)
             if v_by_vvir < v_by_vvir_max:
                 break
     else:
-        v_by_vvir = lognorm.rvs(s=0.20, scale=1.20)
+        v_by_vvir = lognorm.rvs(s=0.20, scale=1.20, random_state=rng)
 
     eta = 0.89 * np.exp(-np.log(v_by_vvir / 1.04) ** 2.0 / (2.0 * 0.20**2.0)) + A * (v_by_vvir + 1) + B
     if eta <= 0:
-        one_minus_cos2t = np.random.uniform()
+        one_minus_cos2t = rng.uniform()
     else:
-        cum = np.random.uniform(0.0, 0.9999)
+        cum = rng.uniform(0.0, 0.9999)
         one_minus_cos2t = (-1.0 / eta) * np.log(1.0 - cum * (1.0 - np.exp(-eta)))
     theta = np.arccos(np.sqrt(1.0 - one_minus_cos2t))
     gamma = np.pi if np.isnan(theta) else np.pi - theta
 
     V0 = v_by_vvir * host_potential.circular_velocity(r0)
-    theta_pos = np.arccos(2.0 * np.random.random() - 1.0)  # isotropic position angle
-    zeta_v = 2.0 * np.pi * np.random.random()  # azimuthal angle of velocity vector
+    theta_pos = np.arccos(2.0 * rng.random() - 1.0)  # isotropic position angle
+    zeta_v = 2.0 * np.pi * rng.random()  # azimuthal angle of velocity vector
     sin_t, cos_t = np.sin(theta_pos), np.cos(theta_pos)
     sin_g, cos_g = np.sin(gamma), np.cos(gamma)
     sin_z, cos_z = np.sin(zeta_v), np.cos(zeta_v)
     return np.array([
         r0 * sin_t,
-        np.random.random() * 2.0 * np.pi,
+        rng.random() * 2.0 * np.pi,
         r0 * cos_t,
         V0 * (sin_g * cos_z * cos_t + cos_g * sin_t),
         V0 * sin_g * sin_z,
@@ -438,6 +444,7 @@ def grow_tree(
     z0: float = 0.0,
     zmax: float = 20.0,
     params: Optional[ParkinsonParams] = None,
+    concentration=None,
 ) -> Tree:
     """
     Grow a new `Tree`: a stochastic merger history for a host of
@@ -473,6 +480,19 @@ def grow_tree(
     params : ParkinsonParams, optional
         The Parkinson+08 algorithm's own calibration constants.
         Defaults to the Benson+21 recalibration.
+    concentration : str or ConcentrationConfig, optional
+        Concentration model: "zhao09" (default), "correa15" or
+        "ludlow16", or a `arborist.concentration.ConcentrationConfig`
+        to also set the model's constants.
+
+    Notes
+    -----
+    The tree is built in three passes: the merger history (from NumPy's
+    global random state, seeded with `seed`), then the concentrations of
+    every halo, then each subhalo's infall orbit in its parent's NFW
+    potential (from a separate generator, also seeded with `seed`). For
+    a given seed every concentration model therefore has the same merger
+    history.
 
     Returns
     -------
@@ -586,48 +606,6 @@ def grow_tree(
                         "inside Tree.evolve()'s root-finder, instead of here."
                     )
 
-                # host potential at this subhalo's accretion time, from
-                # its parent's own (already-fully-grown, since the tree
-                # is grown level-by-level) mass/concentration history
-                if isinstance(parent_node, Host):
-                    p_idx = _find_nearest_index(parent_node.redshift, sub.accretion_redshift)
-                    Mp = parent_node.mass[p_idx]
-                    cp = parent_node.concentration[p_idx]
-                else:
-                    # `parent_node.concentration_history` can be SHORTER
-                    # than `parent_node.redshift_history`/`mass_history`
-                    # -- `_finalize_branch` stops computing concentration
-                    # once the parent branch reaches its own leaf point
-                    # (see its docstring), but `mass_history`/
-                    # `redshift_history` keep going. A child can accrete
-                    # onto this parent at a redshift past that leaf point
-                    # (the parent, once leafed, just persists to z0 while
-                    # children keep accreting onto it) -- searching
-                    # `redshift_history` for the nearest index and then
-                    # indexing `concentration_history` with it can
-                    # therefore go out of bounds (seed-dependent; this is
-                    # what caused 7/45 symphony_mw hosts to crash with
-                    # IndexError -- fixed 2026-09-24). Restrict the
-                    # search to the redshifts that actually HAVE a
-                    # concentration value, so `p_idx` indexes both arrays
-                    # consistently -- physically: the parent's
-                    # concentration is taken to be frozen at its own
-                    # leaf-point value for any later accretion time.
-                    n_c = len(parent_node.concentration_history)
-                    p_idx = _find_nearest_index(
-                        parent_node.redshift_history[:n_c], sub.accretion_redshift
-                    )
-                    Mp = parent_node.mass_history[p_idx]
-                    cp = parent_node.concentration_history[p_idx]
-                delta = mass_so.deltaVir(sub.accretion_redshift)
-                host_potential_at_accretion = NFW(
-                    mass=Mp, concentration=cp, delta=delta, z=sub.accretion_redshift,
-                    cosmology=cosmology,
-                )
-                sub.phase_space_coords = _sample_infall_orbit(
-                    host_potential_at_accretion, sub.accretion_mass,
-                    sub.accretion_redshift, cosmology,
-                )
                 sub.status = Status.SURVIVING
                 branch_node = sub
 
@@ -635,5 +613,39 @@ def grow_tree(
                 next_level.append((child_mass, child_z, branch_node))
         current_level = next_level
 
-    log.info("grew tree with %d subhalos", len(tree))
+    # pass 2: concentrations (Zhao+09 already computed above)
+    tree.concentration_config = ConcentrationConfig.coerce(concentration)
+    assign_concentrations(tree, tree.concentration_config)
+
+    # pass 3: infall orbits, parent before child, in the parent's NFW
+    # potential at the moment of accretion
+    rng = np.random.default_rng(None if seed is None else [seed, 1])
+    for sub in tree.subhalos:
+        sub.phase_space_coords = _sample_infall_orbit(
+            _parent_potential_at_accretion(sub, cosmology), sub.accretion_mass,
+            sub.accretion_redshift, cosmology, rng,
+        )
+
+    log.info("grew tree with %d subhalos (%s concentrations)", len(tree),
+             tree.concentration_config.describe())
     return tree
+
+
+def _parent_potential_at_accretion(sub, cosmology) -> NFW:
+    """The NFW potential of `sub`'s parent at `sub`'s accretion
+    redshift, from the parent's own mass and concentration history."""
+    parent_node = sub.parent
+    if isinstance(parent_node, Host):
+        p_idx = _find_nearest_index(parent_node.redshift, sub.accretion_redshift)
+        Mp = parent_node.mass[p_idx]
+        cp = parent_node.concentration[p_idx]
+    else:
+        # A parent's concentration history stops at its own leaf point,
+        # while its mass history continues; a subhalo that accretes after
+        # that sees the parent's concentration frozen at the leaf value.
+        n_c = len(parent_node.concentration_history)
+        p_idx = _find_nearest_index(parent_node.redshift_history[:n_c], sub.accretion_redshift)
+        Mp = parent_node.mass_history[p_idx]
+        cp = parent_node.concentration_history[p_idx]
+    return NFW(mass=Mp, concentration=cp, delta=mass_so.deltaVir(sub.accretion_redshift),
+               z=sub.accretion_redshift, cosmology=cosmology)

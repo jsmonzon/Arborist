@@ -46,6 +46,42 @@ The four constants $(G_0, \gamma_1, \gamma_2, \gamma_3)$ of the Parkinson,
 Cole & Helly (2008) algorithm. The defaults are the Benson, Ludlow &
 Cole (2021) recalibration; you rarely need to change them.
 
+## Concentrations: `ConcentrationConfig`
+
+```python
+tree = grow_tree(cosmology, 1e12, resolution=resolution, seed=42,
+                 concentration="ludlow16")      # or "zhao09" (default), "correa15"
+```
+
+| Model | Concentration from | Assembly bias |
+|---|---|---|
+| `"zhao09"` | the time at which the halo's own main branch had 4 % of its mass (Zhao et al. 2009) | yes, from the main branch |
+| `"correa15"` | mass and redshift only, through the analytic mean accretion history (Correa et al. 2015) | none: every halo of a given mass and redshift gets the same $c$ |
+| `"ludlow16"` | the redshift at which the halo's collapsed mass history (all progenitors above $f M$) reached $M(<r_{-2})$ (Ludlow et al. 2016) | yes, from the full progenitor tree |
+
+Pass a {class}`~arborist.concentration.ConcentrationConfig` to change a
+model's constants:
+
+| Field | Default | Meaning |
+|---|---|---|
+| `correa15_A` | 880 | $\langle\rho\rangle(<r_{-2}) = A\,\rho_{\rm crit}(z_{-2})$; 880 for Planck, 887 for WMAP5/7, 950 for WMAP9 |
+| `ludlow16_f` | 0.02 | progenitor threshold, in units of the halo's mass |
+| `ludlow16_C_tree` | 400 | normalization for a collapsed mass history read off a Parkinson+08 tree |
+| `ludlow16_C_analytic` | 650 | normalization for the analytic collapsed mass history |
+| `ludlow16_cmh` | `"auto"` | `"auto"`: from the tree where it is complete (mass ≥ leaf mass / $f$), analytic otherwise; or `"tree"` / `"analytic"` everywhere |
+
+For a given seed, every model gives **the same merger history and the
+same set of subhalos**; only the concentrations (and the infall orbits,
+which depend on the parent's concentration) differ. That isolates the
+effect of the concentration model, e.g. for assembly-bias studies.
+
+Arborist uses Bryan & Norman virial masses throughout. Correa+15 is solved
+in $M_{200c}$ and converted with the NFW profile of the solution; Ludlow+16
+is solved directly with $\Delta_{\rm vir}$, as SatGen did. Against
+Correa's own code (COMMAH) Arborist agrees to about 1 %, and against
+Colossus's implementation of Ludlow+16 to about 1–2 % when both use
+$M_{200c}$ (see `tests/test_concentration.py`).
+
 ## Evolution physics: `PhysicsConfig`
 
 ```python

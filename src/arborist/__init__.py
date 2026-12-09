@@ -29,6 +29,7 @@ Documentation: https://arborist.readthedocs.io
 __version__ = "0.2.0"
 
 from arborist.canopy import Canopy
+from arborist.concentration import ConcentrationConfig
 from arborist.config import PhysicsConfig, ResolutionConfig
 from arborist.core.host import Host
 from arborist.core.orbit import Orbit
@@ -41,6 +42,6 @@ from arborist.grow import ParkinsonParams, grow_tree
 __all__ = [
     "Tree", "Host", "Subhalo", "Status", "Orbit",
     "build_cosmology", "deltac", "build_deltac_interpolator",
-    "ResolutionConfig", "PhysicsConfig", "ParkinsonParams",
+    "ResolutionConfig", "PhysicsConfig", "ParkinsonParams", "ConcentrationConfig",
     "grow_tree", "Forest", "Canopy", "__version__",
 ]

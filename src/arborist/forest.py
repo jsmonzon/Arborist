@@ -34,12 +34,14 @@ class _GrowTask:
     z0: float
     zmax: float
     params: Optional[ParkinsonParams]
+    concentration: object = None
 
 
 def _grow_one(task: "_GrowTask") -> Tree:
     return grow_tree(
         task.cosmology, task.target_mass, resolution=task.resolution,
         seed=task.seed, z0=task.z0, zmax=task.zmax, params=task.params,
+        concentration=task.concentration,
     )
 
 
@@ -84,6 +86,7 @@ class Forest:
         zmax: float = 20.0,
         params: Optional[ParkinsonParams] = None,
         ncpus: int = 1,
+        concentration=None,
     ) -> "Forest":
         """
         Grow `n_trees` independent trees for a host of `target_mass`
@@ -91,7 +94,8 @@ class Forest:
         base_seed+n_trees-1` (or unseeded, if `base_seed` is None --
         then trees are not individually reproducible via
         `Tree.regrow()`). `resolution` is required -- see
-        `arborist.config.ResolutionConfig`.
+        `arborist.config.ResolutionConfig`. `concentration` chooses the
+        concentration model, as in `grow_tree`.
 
         ncpus : int, default 1
             1 (the default) grows every tree sequentially, in-process
@@ -113,7 +117,7 @@ class Forest:
         """
         seeds = [None if base_seed is None else base_seed + i for i in range(n_trees)]
         tasks = [
-            _GrowTask(cosmology, target_mass, resolution, seed, z0, zmax, params)
+            _GrowTask(cosmology, target_mass, resolution, seed, z0, zmax, params, concentration)
             for seed in seeds
         ]
 

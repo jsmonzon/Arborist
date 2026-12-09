@@ -19,6 +19,15 @@
   (statistically equivalent) realizations from 0.1 for the same seed.
 - Result: 4× faster on a Milky Way-mass tree; batched and scalar runs agree
   to ~1e-14.
+- Three concentration models: `grow_tree(..., concentration="zhao09" | "correa15" | "ludlow16")`
+  (`arborist.concentration`). For a given seed every model has the same
+  merger history. Production `params.yaml` files have a `concentration`
+  block.
+- Infall orbits are drawn from their own random stream, after the merger
+  history and the concentrations. Trees for a given seed therefore differ
+  from 0.1 (same merger history, different orbits).
+- `Tree.regrow()` now passes the tree's `ParkinsonParams` (it silently
+  used the defaults before) and its concentration model.
 - `PhysicsConfig.satgen()` gives SatGen's physics in one call.
 - `ResolutionConfig`, `PhysicsConfig`, `ParkinsonParams` and `Status` are
   importable from `arborist`.

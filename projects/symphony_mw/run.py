@@ -101,6 +101,7 @@ from arborist import build_cosmology  # noqa: E402
 from arborist.config import ResolutionConfig, get_logger  # noqa: E402
 from arborist.core.subhalo import Status  # noqa: E402
 from arborist.config import PhysicsConfig  # noqa: E402
+from arborist.concentration import ConcentrationConfig  # noqa: E402
 from arborist.grow import ParkinsonParams, grow_tree  # noqa: E402
 from arborist.parallel import TaskError, run_in_parallel  # noqa: E402
 
@@ -185,6 +186,7 @@ class _RealizationTask:
     z0: float
     zmax: float
     parkinson_params: ParkinsonParams
+    concentration: ConcentrationConfig
     physics: PhysicsConfig
     path: str
     host_index: int
@@ -201,6 +203,7 @@ def _run_one_realization(task: "_RealizationTask") -> dict:
         task.cosmology, task.host_mass, resolution=task.resolution,
         seed=task.grow_seed, z0=task.z0, zmax=task.zmax,
         params=task.parkinson_params,
+        concentration=task.concentration,
     )
     grow_time = time.time() - t0
 
@@ -260,6 +263,7 @@ def run_one_host(
         spatial_resolution_kpc_h=params["spatial_resolution_kpc_h"],
     )
     parkinson_params = ParkinsonParams(**params["parkinson_params"])
+    concentration = ConcentrationConfig(**(params.get("concentration") or {}))
     physics = PhysicsConfig(**params["physics"])
 
     log.info(
@@ -289,7 +293,8 @@ def run_one_host(
             cosmology=cosmology, host_mass=host_mass, resolution=resolution,
             grow_seed=grow_seed, evolve_seed=evolve_seed, ad_seed=ad_seed,
             z0=params["z0"], zmax=params["zmax"],
-            parkinson_params=parkinson_params, physics=physics,
+            parkinson_params=parkinson_params,
+            concentration=concentration, physics=physics,
             path=path, host_index=host_index, realization=realization,
         ))
 
