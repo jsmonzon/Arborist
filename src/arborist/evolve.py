@@ -179,7 +179,7 @@ def evolve_tree(
     ad_seed: Optional[int] = None,
     release: bool = True,
     integrator: str = "batched",
-    backend: str = "auto",
+    backend: str = "numba",
 ) -> None:
     """
     Evolve every subhalo of `tree` in place (see module docstring).
@@ -209,14 +209,15 @@ def evolve_tree(
         step), e.g. for a deterministic comparison with SatGen.
     integrator : {"batched", "scalar"}
         "batched" (default) advances all subhalos of a round together
-        (`arborist.core.orbit_batch.integrate_orbits` and, with numba,
+        (`arborist.core.orbit_batch.integrate_orbits` and
         `arborist.tidal.batch.king62_tidal_radii`). "scalar" calls
         `Orbit.integrate` and `GvdBTidalTrack.tidal_radius` once per
         subhalo; it is the reference implementation, and the two agree
         to round-off.
-    backend : {"auto", "numpy", "numba"}
-        Backend of the batched integrator. With "numpy" the tidal radii
-        are found one subhalo at a time.
+    backend : {"numba", "numpy"}
+        Backend of the batched integrator: compiled ("numba", default) or
+        the plain-NumPy reference ("numpy", which also finds the tidal
+        radii one subhalo at a time).
 
     Notes
     -----
@@ -229,7 +230,7 @@ def evolve_tree(
 
     from arborist.core.orbit import Orbit, _cylindrical_to_cartesian, add_cylindrical_vectors
     from arborist.core.orbit_batch import integrate_orbits
-    from arborist.tidal.batch import HAVE_NUMBA, king62_tidal_radii
+    from arborist.tidal.batch import king62_tidal_radii
     from arborist.potentials.green import _FBV_MIN, Green
     from arborist.tidal.artificial_disruption import (
         LOG_M_CALIBRATION_FLOOR, draw_disruption_mass,
@@ -239,8 +240,8 @@ def evolve_tree(
     if integrator not in ("batched", "scalar"):
         raise ValueError(f"integrator must be 'batched' or 'scalar', not {integrator!r}")
     physics = physics or PhysicsConfig()
-    # the compiled tidal-radius kernel needs numba and the King62 track
-    batched_tides = (integrator == "batched" and backend != "numpy" and HAVE_NUMBA)
+    # backend="numpy" is the plain-Python reference: tidal radii one by one
+    batched_tides = integrator == "batched" and backend != "numpy"
     tree.physics_config = physics
     tree.evolve_seed = seed
     tree.ad_seed = ad_seed

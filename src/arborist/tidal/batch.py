@@ -21,8 +21,7 @@ when the bracket holds no root. The result therefore matches
 `GvdBTidalTrack.tidal_radius` subhalo by subhalo (see
 ``tests/test_tidal_batch.py``).
 
-The kernel is compiled with numba; `HAVE_NUMBA` is False without it,
-and `evolve_tree` then calls `GvdBTidalTrack.tidal_radius` per subhalo.
+The kernel is compiled with numba.
 
 References
 ----------
@@ -38,10 +37,9 @@ import math
 import numpy as np
 
 from arborist.constants import G as _G
-from arborist.core.orbit_batch import HAVE_NUMBA
 from arborist.potentials.packed import KIND_NFW, R_GRID, RV_MAX, RV_MIN, PackedPotentials
 
-__all__ = ["king62_tidal_radii", "HAVE_NUMBA"]
+__all__ = ["king62_tidal_radii"]
 
 _N_R = len(R_GRID)
 _BRENTQ_XTOL = 2e-12  # scipy.optimize.brentq default
@@ -82,8 +80,6 @@ def king62_tidal_radii(xv, hosts, subhalos, prev_lt, r_min, h):
     tdyn_host : ndarray, shape (n,)
         Host dynamical time at each subhalo's position [Gyr, physical].
     """
-    if not HAVE_NUMBA:
-        raise ImportError('king62_tidal_radii needs numba: pip install "arborist[fast]"')
     from arborist.core.orbit_batch import _deduplicate
 
     xv = np.ascontiguousarray(xv, dtype=float)
@@ -263,14 +259,13 @@ def _tidal_kernel(xv, hw, sw, prev_lt, r_min, h,
         tdyn_out[i] = tdyn_host
 
 
-if HAVE_NUMBA:
-    import numba as _numba
+import numba as _numba  # noqa: E402
 
-    _jit = _numba.njit(cache=True)
-    _menc_nb = _jit(_menc)
-    _density_nb = _jit(_density)
-    _tdyn_physical_nb = _jit(_tdyn_physical)
-    _findlt_nb = _jit(_findlt)
-    _brentq_nb = _jit(_brentq)
-    _prange = _numba.prange
-    _tidal_kernel = _numba.njit(cache=True, parallel=True)(_tidal_kernel)
+_jit = _numba.njit(cache=True)
+_menc_nb = _jit(_menc)
+_density_nb = _jit(_density)
+_tdyn_physical_nb = _jit(_tdyn_physical)
+_findlt_nb = _jit(_findlt)
+_brentq_nb = _jit(_brentq)
+_prange = _numba.prange
+_tidal_kernel = _numba.njit(cache=True, parallel=True)(_tidal_kernel)

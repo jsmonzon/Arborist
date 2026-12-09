@@ -13,7 +13,6 @@ from arborist.core.orbit import _coulomb_log
 from arborist.core.subhalo import Status
 from arborist.potentials.nfw import NFW
 from arborist import build_cosmology
-from arborist.core.orbit_batch import HAVE_NUMBA
 from arborist.evolve import evolve_tree
 from arborist.grow import grow_tree
 
@@ -146,7 +145,7 @@ def test_relative_disruption_fraction_below_the_dash_floor_is_rejected():
 # Batched vs scalar evolution of a grown tree
 # ----------------------------------------------------------------------
 
-BACKENDS = ["numpy"] + (["numba"] if HAVE_NUMBA else [])
+BACKENDS = ["numpy", "numba"]
 M0 = 2e11  # Msun/h: small enough to evolve in a few seconds
 
 

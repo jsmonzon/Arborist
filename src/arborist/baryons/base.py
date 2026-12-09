@@ -9,6 +9,12 @@ attaching a `BaryonModel` to a `Host`/`Subhalo` never becomes a
 requirement for pure dark-matter-only runs -- these should stay light
 relationships (e.g. SatGen's ``galhalo.lgMs_B18``/``lgMs_RP17``/
 ``SFR_B19``/``contra_*``), not new N-body physics.
+
+Plan: these models, and the inference pipelines that apply them to saved,
+evolved trees (stellar-to-halo mass relation, luminosity functions,
+likelihoods), may be written in JAX, for gradients (HMC sampling) and GPU
+execution. Evolved trees are fixed inputs to them, so this layer is smooth
+array math; growth and evolution stay in NumPy and numba.
 """
 
 from __future__ import annotations

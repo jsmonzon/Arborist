@@ -6,14 +6,15 @@
 
 - Orbits are integrated in batches: `arborist.core.orbit_batch.integrate_orbits`
   runs the Dormand–Prince 5(4) method with scipy's DOPRI5 step control on
-  many orbits at once, with a compiled numba backend and a NumPy fallback.
+  many orbits at once, compiled with numba (a plain-NumPy reference backend
+  is kept for cross-checks).
 - Tidal radii are found in batches: `arborist.tidal.batch.king62_tidal_radii`,
   a compiled port of scipy's `brentq`.
 - `arborist.potentials.packed.PackedPotentials` evaluates many NFW and
   stripped Green profiles at once; the DASH tables are evaluated as one
   tensor-product spline.
 - `evolve_tree` processes each step in dependency rounds. New arguments
-  `integrator="batched"|"scalar"` and `backend="auto"|"numpy"|"numba"`.
+  `integrator="batched"|"scalar"` and `backend="numba"|"numpy"`.
 - Release draws are pre-drawn, one per subhalo per step, so results no
   longer depend on processing order. Runs with releases on give different
   (statistically equivalent) realizations from 0.1 for the same seed.
@@ -36,7 +37,8 @@
 - `PhysicsConfig.satgen()` gives SatGen's physics in one call.
 - `ResolutionConfig`, `PhysicsConfig`, `ParkinsonParams` and `Status` are
   importable from `arborist`.
-- New `fast` and `docs` extras; tests moved to `tests/` and tracked.
+- numba is a required dependency. New `docs` extra; tests moved to `tests/`
+  and tracked.
 - Documentation site (Read the Docs).
 
 ## 0.1.0

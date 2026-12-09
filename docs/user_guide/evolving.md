@@ -73,7 +73,7 @@ those orbiting round-1 subhalos, and so on. Within a round:
 
 The batched and sequential paths agree to about $10^{-14}$ in mass and
 position (see {doc}`../validation`). Choose with `integrator="batched"`
-(default) or `"scalar"`, and `backend="numba"`/`"numpy"`.
+(default) or `"scalar"`, and `backend="numba"` (default) or `"numpy"`.
 
 ### Why the orbit is integrated in its plane
 

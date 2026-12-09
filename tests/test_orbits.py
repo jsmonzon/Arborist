@@ -10,7 +10,7 @@ import pytest
 from arborist import build_cosmology
 from arborist.potentials.nfw import NFW
 from arborist.core.orbit import Orbit
-from arborist.core.orbit_batch import HAVE_NUMBA, integrate_orbits
+from arborist.core.orbit_batch import integrate_orbits
 from arborist.potentials.green import Green
 
 
@@ -139,7 +139,7 @@ def test_repr_reports_mode():
 # ----------------------------------------------------------------------
 
 H = 0.7
-BACKENDS = ["numpy"] + (["numba"] if HAVE_NUMBA else [])
+BACKENDS = ["numpy", "numba"]
 
 
 @pytest.fixture(scope="module")
@@ -214,7 +214,6 @@ def test_matches_scalar_orbit_integrate(batch, backend, lnL_floor):
 
 # -- 2. internal consistency ----------------------------------------
 
-@pytest.mark.skipif(not HAVE_NUMBA, reason="numba not installed")
 def test_numpy_and_numba_backends_agree(batch):
     xv, pots, masses = batch
     a = integrate_orbits(xv, pots, 0.3, masses, h=H, backend="numpy")

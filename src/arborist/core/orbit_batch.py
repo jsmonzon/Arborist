@@ -35,13 +35,13 @@ step-ratio bounds [0.2, 10]), maximum step and step limit. Each orbit
 keeps its own step size and error control, so the result for one orbit
 does not depend on which other orbits share its batch.
 
-Two interchangeable backends run the same algorithm:
+Two backends run the same algorithm:
 
-- ``"numpy"``: every Runge-Kutta stage is one vectorized evaluation over
-  all orbits still being integrated.
-- ``"numba"``: the per-orbit loop is compiled with numba and run in
-  parallel threads. Available when numba is installed
-  (``pip install "arborist[fast]"``); ``"auto"`` picks it when present.
+- ``"numba"`` (default): the per-orbit loop is compiled with numba and
+  run in parallel threads.
+- ``"numpy"``: every Runge-Kutta stage is one vectorized NumPy evaluation
+  over all orbits still being integrated. A slower, plain-Python
+  reference, kept to cross-check the compiled code.
 
 Both agree with each other to round-off and with `Orbit.integrate` to
 within the integration tolerance (see ``tests/test_orbit_batch.py``).
@@ -68,14 +68,9 @@ from arborist.potentials.packed import (
     KIND_NFW, R_GRID, RV_MAX, RV_MIN, PackedPotentials,
 )
 
-try:  # optional compiled backend
-    import numba as _numba
-    HAVE_NUMBA = True
-except ImportError:  # pragma: no cover - exercised only without numba
-    _numba = None
-    HAVE_NUMBA = False
+import numba as _numba
 
-__all__ = ["integrate_orbits", "HAVE_NUMBA", "DOPRI5_SETTINGS"]
+__all__ = ["integrate_orbits", "DOPRI5_SETTINGS"]
 
 #: Integration settings, identical to `arborist.core.orbit._DOPRI5_KWARGS`
 #: plus the DOPRI5 defaults scipy passes to the Fortran code.
@@ -112,7 +107,7 @@ def integrate_orbits(
     h: float,
     beta_DF: float = 0.75,
     lnL_floor: Optional[float] = 0.0,
-    backend: str = "auto",
+    backend: str = "numba",
 ):
     """
     Advance a batch of orbits in spherical host potentials by `dt`.
@@ -142,8 +137,8 @@ def integrate_orbits(
     lnL_floor : float or None
         Lower bound on ln(M_host/m) (`PhysicsConfig.coulomb_log_floor`);
         None leaves it unclamped.
-    backend : {"auto", "numpy", "numba"}
-        See module docstring.
+    backend : {"numba", "numpy"}
+        See module docstring. "auto" is accepted as an alias of "numba".
 
     Returns
     -------
@@ -189,11 +184,9 @@ def integrate_orbits(
 
 def _resolve_backend(backend: str) -> str:
     if backend == "auto":
-        return "numba" if HAVE_NUMBA else "numpy"
-    if backend == "numba" and not HAVE_NUMBA:
-        raise ImportError('backend="numba" needs numba: pip install "arborist[fast]"')
+        return "numba"
     if backend not in ("numpy", "numba"):
-        raise ValueError(f"unknown backend {backend!r}; use 'auto', 'numpy' or 'numba'")
+        raise ValueError(f"unknown backend {backend!r}; use 'numba' or 'numpy'")
     return backend
 
 
@@ -553,11 +546,6 @@ def _dopri5_batch(y, nstep, which, df_fac, df_bl, t_end, kind, rs, rho0, phi0, v
         nstep[i] = ns
 
 
-if HAVE_NUMBA:
-    _rhs_nb = _numba.njit(cache=True, fastmath=False)(_rhs_scalar)
-    _prange = _numba.prange
-    _dopri5_batch_nb = _numba.njit(cache=True, parallel=True, fastmath=False)(_dopri5_batch)
-else:  # pragma: no cover
-    _rhs_nb = _rhs_scalar
-    _prange = range
-    _dopri5_batch_nb = _dopri5_batch
+_rhs_nb = _numba.njit(cache=True, fastmath=False)(_rhs_scalar)
+_prange = _numba.prange
+_dopri5_batch_nb = _numba.njit(cache=True, parallel=True, fastmath=False)(_dopri5_batch)

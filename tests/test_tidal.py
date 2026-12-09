@@ -12,7 +12,7 @@ from arborist.potentials.green import Green
 from arborist.core.orbit import Orbit
 from arborist.core.subhalo import Subhalo
 from arborist.tidal.gvdb import GvdBTidalTrack, alpha_from_concentration
-from arborist.tidal.batch import HAVE_NUMBA, king62_tidal_radii
+from arborist.tidal.batch import king62_tidal_radii
 from arborist.tidal.gvdb import GvdBTidalTrack
 
 
@@ -164,7 +164,6 @@ def population():
     return subs
 
 
-@pytest.mark.skipif(not HAVE_NUMBA, reason="numba not installed")
 def test_matches_scalar_tidal_radius(population):
     track = GvdBTidalTrack(alpha_mode="conc", alpha_fixed=0.55, A_tidal=0.55,
                            min_tidal_radius_kpc_h=R_MIN)

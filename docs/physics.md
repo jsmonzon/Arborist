@@ -27,6 +27,13 @@ is taken from. Full citations are on the {doc}`references` page.
 
 - **Baryons.** There is no galaxy model yet; {class}`~arborist.baryons.base.BaryonModel`
   is the interface a stellar-mass, disc or feedback model will implement.
+  Plan: these models, and the inference pipelines built on evolved trees
+  (stellar-to-halo mass relation, luminosity functions, likelihoods), may be
+  written in JAX. Evolved trees are fixed inputs to them, so the whole chain
+  from model parameters to likelihood is smooth array math, and JAX gives
+  its gradients for HMC sampling and runs on GPUs. Tree growth and evolution
+  stay in NumPy and numba: their discrete events (disruption, mergers,
+  releases) make them a poor fit for automatic differentiation.
 - **Non-spherical hosts.** A host disc would need a non-spherical
   potential; the orbit integrator for that case exists but no such
   potential is implemented.

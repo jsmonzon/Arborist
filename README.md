@@ -21,11 +21,11 @@ same physics.
 ```bash
 git clone https://github.com/jsmonzon/Arborist.git
 cd Arborist
-pip install -e ".[fast]"     # numba-compiled evolution; recommended
+pip install -e .
 pytest tests                 # optional: pip install -e ".[dev]" first
 ```
 
-Extras: `fast` (numba), `viz` (matplotlib), `docs` (Sphinx), `dev` (tests).
+Extras: `viz` (matplotlib), `docs` (Sphinx), `dev` (tests).
 
 ## Quickstart
 
@@ -60,8 +60,11 @@ Implemented, tested and validated against SatGen's own code:
 - HDF5 output, multiprocessing, plotting and movies.
 
 Not yet implemented: baryons (`arborist.baryons.BaryonModel` is an
-interface only), non-spherical host potentials, concentration models
-other than Zhao+09.
+interface only) and non-spherical host potentials. Planned: the
+galaxy-halo models and the inference pipelines built on evolved trees
+(SHMR, luminosity functions, likelihoods) may be written in JAX, for
+gradients and HMC sampling; the tree growth and evolution stay in
+NumPy/numba.
 
 See `docs/validation.md` for the SatGen comparison and
 `docs/changelog.md` for what changed.
@@ -124,8 +127,8 @@ See `docs/validation.md` for the SatGen comparison and
   deliberately kept their standard astrophysics names instead, since
   those are what a reader from the field will already recognize.
 - **Light dependencies, detailed docstrings.** Core dependencies are
-  `numpy`, `scipy`, `h5py`, `networkx`, `colossus`; `numba` (`[fast]`)
-  and `matplotlib` (`[viz]`) are optional. Docstrings are NumPy style
+  `numpy`, `scipy`, `numba`, `h5py`, `networkx`, `colossus`;
+  `matplotlib` (`[viz]`) is optional. Docstrings are NumPy style
   with a `Syntax` usage section; see `docs/contributing.md`.
 
 ## Layout

@@ -246,7 +246,7 @@ class Tree:
         seed: Optional[int] = None,
         ad_seed: Optional[int] = None,
         integrator: str = "batched",
-        backend: str = "auto",
+        backend: str = "numba",
     ) -> None:
         """
         Integrate every subhalo's orbit and apply tidal stripping in
@@ -268,9 +268,9 @@ class Tree:
             "batched" (default) integrates all independent orbits of a
             step together; "scalar" integrates them one at a time with
             scipy. Same results to round-off.
-        backend : {"auto", "numpy", "numba"}
-            Backend of the batched integrator ("auto": numba if
-            installed).
+        backend : {"numba", "numpy"}
+            Backend of the batched integrator: compiled (default) or the
+            plain-NumPy reference.
         """
         from arborist.evolve import evolve_tree
 

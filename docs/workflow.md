@@ -85,7 +85,7 @@ src/arborist/
 │   ├── host.py          Host: the central halo
 │   ├── subhalo.py       Subhalo: one branch and its histories
 │   ├── orbit.py         Orbit: one orbit (scipy DOPRI5, reference)
-│   └── orbit_batch.py   integrate_orbits: many orbits at once (NumPy / numba)
+│   └── orbit_batch.py   integrate_orbits: many orbits at once (numba)
 ├── potentials/
 │   ├── base.py          Potential interface, native ↔ physical units
 │   ├── nfw.py           NFW profile

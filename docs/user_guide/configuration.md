@@ -121,6 +121,6 @@ These change how fast a run is, not its result:
 | Argument of `Tree.evolve` | Default | Meaning |
 |---|---|---|
 | `integrator` | `"batched"` | `"batched"` integrates all independent orbits of a step together; `"scalar"` uses one scipy call per orbit (the reference). |
-| `backend` | `"auto"` | `"numba"` (compiled; used by `"auto"` when installed) or `"numpy"`. |
+| `backend` | `"numba"` | `"numba"` (compiled) or `"numpy"` (plain-NumPy reference, slower; for cross-checks). |
 | `seed` | `None` | Seed for the stochastic release draws. |
 | `ad_seed` | `None` | Seed for the artificial-disruption draws. |
