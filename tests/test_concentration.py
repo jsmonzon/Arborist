@@ -106,6 +106,7 @@ def trees():
             for model in ("zhao09", "correa15", "ludlow16")}
 
 
+@pytest.mark.slow
 def test_every_model_shares_the_merger_history(trees):
     ref = trees["zhao09"]
     for tree in trees.values():
@@ -116,6 +117,7 @@ def test_every_model_shares_the_merger_history(trees):
             assert a.accretion_redshift == b.accretion_redshift
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("model", ["zhao09", "correa15", "ludlow16"])
 def test_concentrations_are_finite_and_plausible(trees, model):
     tree = trees[model]
@@ -127,12 +129,14 @@ def test_concentrations_are_finite_and_plausible(trees, model):
         assert 1.5 < sub.accretion_concentration < 60
 
 
+@pytest.mark.slow
 def test_models_differ(trees):
     c = {m: np.array([s.accretion_concentration for s in t.subhalos]) for m, t in trees.items()}
     assert not np.allclose(c["zhao09"], c["correa15"])
     assert not np.allclose(c["zhao09"], c["ludlow16"])
 
 
+@pytest.mark.slow
 def test_model_survives_save_load_and_regrow(trees, tmp_path):
     tree = trees["ludlow16"]
     path = tmp_path / "tree.h5"

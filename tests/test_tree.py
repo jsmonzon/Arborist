@@ -1,11 +1,9 @@
 """
-Smoke tests for the core Tree/Host/Subhalo scaffold, plus end-to-end
-smoke tests of Tree.evolve() itself (orbit integration + tidal
-stripping) on a small hand-built tree. HDF5 round-trip is still a
-NotImplementedError stub and is asserted as such here so it's obvious
-when it actually gets implemented (the test will start failing with
-"DID NOT RAISE", which is your cue to update this file rather than a
-real regression).
+Tests of the `Tree`/`Host`/`Subhalo` object model on small hand-built
+trees: structure and orders, HDF5 save/load (including files written by
+earlier versions), evolution smoke tests, trajectory stitching into the
+host frame, `Tree.reconstruct_potential`, and the final pericentre and
+apocentre.
 """
 
 import numpy as np

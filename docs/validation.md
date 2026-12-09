@@ -62,24 +62,20 @@ and the pericentre/apocentre calculation at disruption.
 
 ## 3. Unit tests
 
-`pytest tests` runs, among others:
+`pytest` runs the whole suite (about a minute); `pytest -m "not slow"`
+skips the ten tests that grow or evolve whole trees and finishes in about
+ten seconds. One file per part of the package:
 
-- `test_packed.py`: packed potentials and DASH tables equal the scalar
-  `NFW`/`Green` methods to 1e-13.
-- `test_orbit_batch.py`: the batched integrator matches `Orbit.integrate`
-  to 1e-10 for NFW and stripped hosts, with and without friction; the
-  NumPy and numba backends agree; an orbit's result does not depend on its
-  batch; energy and angular momentum are conserved without friction;
-  friction removes angular momentum, faster for heavier satellites;
-  circular orbits stay circular; radial orbits pass through the centre.
-- `test_tidal_batch.py`: the compiled tidal radius equals
-  `GvdBTidalTrack.tidal_radius` through every branch of its logic.
-- `test_evolve_batched.py`: full evolution, batched vs scalar, releases on
-  and off.
-- `test_evolve.py`, `test_gvdb.py`, `test_green.py`, `test_nfw.py`,
-  `test_orbit.py`, `test_grow.py`, `test_core.py`, `test_forest.py`,
-  `test_parallel.py`: the physics rules, profiles, tree growth, the object
-  model and parallel execution.
+| File | Tests |
+|---|---|
+| `test_grow.py` | `grow_tree` terminates, is deterministic, has monotonic histories; `regrow`; `Forest` gives the same trees for any number of processes |
+| `test_concentration.py` | Correa+15 against COMMAH, Ludlow+16 against Colossus, shared merger histories, save/load/regrow |
+| `test_potentials.py` | NFW h-scaling against a first-principles calculation; the Green profile and its DASH tables; packed potentials equal the scalar methods to 1e-13 |
+| `test_orbits.py` | the batched integrator matches `Orbit.integrate` to 1e-10; NumPy and numba agree; conservation laws; friction; circular and radial orbits |
+| `test_tidal.py` | tidal radius and mass loss; the compiled tidal radius equals the scalar one in every branch |
+| `test_evolve.py` | Coulomb-log floor, release on host termination, disruption floors; batched vs scalar evolution of a grown tree |
+| `test_tree.py` | tree structure, HDF5 round trips (including older files), trajectories, `reconstruct_potential`, pericentres |
+| `test_parallel.py` | `run_in_parallel` ordering, callbacks and error handling; every worker argument pickles |
 
 To reproduce the batched-vs-scalar comparison:
 

@@ -63,11 +63,14 @@ def king62_tidal_radii(xv, hosts, subhalos, prev_lt, r_min, h):
 
 ## Tests
 
-Every change comes with a test in `tests/`. Run the suite with
+Every change comes with a test in `tests/`, in the file for that part of
+the package (see the table on the Validation page). Mark a test that grows
+or evolves whole trees with `@pytest.mark.slow`. Run the suite with
 
 ```bash
 pip install -e ".[dev]"
-pytest tests
+pytest -m "not slow"      # ~10 s, while working
+pytest                    # everything, before pushing
 ```
 
 Comparisons with SatGen's own code, which need a SatGen checkout, live in

@@ -35,3 +35,9 @@ where = ["src"]
 # dispersion), copied from SatGen's own src/etc/ -- see
 # arborist/potentials/green.py's module docstring.
 arborist = ["potentials/etc/*.npy", "potentials/etc/*.npz"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: grows or evolves whole trees (tens of seconds); deselect with -m 'not slow'",
+]

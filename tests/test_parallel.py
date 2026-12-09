@@ -15,6 +15,7 @@ import pickle
 import pytest
 
 from arborist import build_cosmology
+from arborist.concentration import ConcentrationConfig
 from arborist.config import PhysicsConfig, ResolutionConfig
 from arborist.grow import ParkinsonParams
 from arborist.parallel import TaskError, run_in_parallel
@@ -31,29 +32,18 @@ def cosmology():
 
 # --- picklability of what Forest.grow / projects/*/run.py hand to workers --
 
-def test_cosmology_is_picklable(cosmology):
-    restored = pickle.loads(pickle.dumps(cosmology))
-    assert restored.h == cosmology.h
-
-
-def test_resolution_config_is_picklable():
-    restored = pickle.loads(pickle.dumps(_FAST_RESOLUTION))
-    assert restored.leaf_mass_resolution == _FAST_RESOLUTION.leaf_mass_resolution
-    assert restored.disruption_mass_resolution == _FAST_RESOLUTION.disruption_mass_resolution
-
-
-def test_parkinson_params_is_picklable():
-    p = ParkinsonParams()
-    restored = pickle.loads(pickle.dumps(p))
-    assert restored.G0 == p.G0
-    assert restored.gamma1 == p.gamma1
-
-
-def test_physics_config_is_picklable():
-    p = PhysicsConfig()
-    restored = pickle.loads(pickle.dumps(p))
-    assert restored.beta_DF == p.beta_DF
-    assert restored.alpha_mode == p.alpha_mode
+@pytest.mark.parametrize("make, attribute", [
+    (lambda: build_cosmology(), "h"),
+    (lambda: _FAST_RESOLUTION, "leaf_mass_resolution"),
+    (lambda: ParkinsonParams(), "G0"),
+    (lambda: PhysicsConfig(), "beta_DF"),
+    (lambda: ConcentrationConfig(model="ludlow16"), "model"),
+])
+def test_worker_arguments_are_picklable(make, attribute):
+    """Everything a worker process receives must survive pickling."""
+    obj = make()
+    restored = pickle.loads(pickle.dumps(obj))
+    assert getattr(restored, attribute) == getattr(obj, attribute)
 
 
 # --- run_in_parallel itself -------------------------------------------
