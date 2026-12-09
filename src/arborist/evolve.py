@@ -91,6 +91,24 @@ frozen profile and can still be released stochastically.
 
 History alignment: row `k` of every `*_history` array is the state at
 `host.redshift[accretion_iz - k]`, with row 0 the accretion state.
+
+Rounds and batching
+-------------------
+Within a step every host potential is frozen, so the only dependency
+between subhalos is parent -> child. Each step is therefore processed in
+rounds: a round is every subhalo whose current host has already finished
+the step (round 1: those orbiting the main host). Within a round, steps
+1-2 run per subhalo in parent-before-child order; the tidal radii (step
+3) and the orbits (step 4) are computed for the whole round at once
+(`arborist.tidal.batch.king62_tidal_radii`,
+`arborist.core.orbit_batch.integrate_orbits`); steps 5-6 again run per
+subhalo in order. With `integrator="scalar"` the same rounds call
+`GvdBTidalTrack.tidal_radius` and `Orbit.integrate` per subhalo instead;
+the two agree to round-off.
+
+The release draw uses one uniform number per subhalo per step, drawn
+up front, so results do not depend on the order in which subhalos are
+processed.
 """
 
 from __future__ import annotations
@@ -166,40 +184,46 @@ def evolve_tree(
     """
     Evolve every subhalo of `tree` in place (see module docstring).
 
-    Syntax:
-
+    Syntax
+    ------
         evolve_tree(tree, physics=PhysicsConfig(), seed=1, ad_seed=2)
 
-    Parameters:
+    Parameters
+    ----------
+    tree : Tree
+        An unevolved tree (an evolved one is reset first). The
+        disruption floor is read from `tree.resolution`: the absolute
+        `disruption_mass_resolution` or, if `relative_disruption_fraction`
+        is set, that fraction of each subhalo's own accretion mass.
+    physics : PhysicsConfig, optional
+        Evolution physics (default `PhysicsConfig()`). Its
+        `min_tidal_radius_kpc_h` is not used: the tidal-radius floor is
+        SatGen's r_res = min(0.1 kpc, 1e-4 r_vir,host(z_max)), stored as
+        `tree.tidal_radius_floor_kpc_h`.
+    seed : int, optional
+        Seed for the release draws.
+    ad_seed : int, optional
+        Seed for the artificial-disruption mass draws.
+    release : bool
+        False switches releases to the grandparent off (the only random
+        step), e.g. for a deterministic comparison with SatGen.
+    integrator : {"batched", "scalar"}
+        "batched" (default) advances all subhalos of a round together
+        (`arborist.core.orbit_batch.integrate_orbits` and, with numba,
+        `arborist.tidal.batch.king62_tidal_radii`). "scalar" calls
+        `Orbit.integrate` and `GvdBTidalTrack.tidal_radius` once per
+        subhalo; it is the reference implementation, and the two agree
+        to round-off.
+    backend : {"auto", "numpy", "numba"}
+        Backend of the batched integrator. With "numpy" the tidal radii
+        are found one subhalo at a time.
 
-        tree: an unevolved (or previously evolved -- it is reset first)
-            `Tree`. The disruption floor is read from `tree.resolution`:
-            the absolute `disruption_mass_resolution`, or, if
-            `relative_disruption_fraction` is set, that fraction of each
-            subhalo's own accretion mass.
-        physics: `PhysicsConfig` -- `beta_DF` (dynamical friction),
-            `alpha_mode`/`alpha_fixed`/`A_tidal` (stripping efficiency),
-            `merger_crit` (merging). Its `min_tidal_radius_kpc_h` is
-            not used; the tidal-radius floor is SatGen's `Rres`, stored
-            as `tree.tidal_radius_floor_kpc_h`.
-        seed: seed for the stochastic release draws.
-        ad_seed: seed for the artificial-disruption mass draws.
-        release: set False to switch order releases off entirely (the
-            only stochastic step), e.g. for a deterministic comparison
-            against SatGen run the same way.
-        integrator: "batched" (default) advances every orbit of a round
-            together with `arborist.core.orbit_batch.integrate_orbits`;
-            "scalar" calls `Orbit.integrate` (scipy's dopri5) once per
-            subhalo. Both run the same algorithm and agree to round-off
-            (see `tests/test_evolve_batched.py`); "scalar" is kept as
-            the reference implementation.
-        backend: "auto", "numpy" or "numba", passed to `integrate_orbits`
-            when `integrator="batched"`.
-
+    Notes
+    -----
     Sets on `tree`: `physics_config`, `evolve_seed`, `ad_seed`,
-    `tidal_radius_floor_kpc_h`. Sets on
-    each subhalo: `status`/`termination_reason`, the `*_history` arrays,
-    `final_r_peri`/`final_r_apo`, and the artificial-disruption fields.
+    `tidal_radius_floor_kpc_h` and `evolve_counts`. Sets on each
+    subhalo: `status`, `termination_reason`, the `*_history` arrays,
+    `final_r_peri`, `final_r_apo` and the artificial-disruption fields.
     """
     from colossus.halo import mass_so
 

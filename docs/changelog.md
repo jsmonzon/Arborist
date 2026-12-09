@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.2.0 (unreleased)
+
+**Faster evolution, same results.**
+
+- Orbits are integrated in batches: `arborist.core.orbit_batch.integrate_orbits`
+  runs the Dormand–Prince 5(4) method with scipy's DOPRI5 step control on
+  many orbits at once, with a compiled numba backend and a NumPy fallback.
+- Tidal radii are found in batches: `arborist.tidal.batch.king62_tidal_radii`,
+  a compiled port of scipy's `brentq`.
+- `arborist.potentials.packed.PackedPotentials` evaluates many NFW and
+  stripped Green profiles at once; the DASH tables are evaluated as one
+  tensor-product spline.
+- `evolve_tree` processes each step in dependency rounds. New arguments
+  `integrator="batched"|"scalar"` and `backend="auto"|"numpy"|"numba"`.
+- Release draws are pre-drawn, one per subhalo per step, so results no
+  longer depend on processing order. Runs with releases on give different
+  (statistically equivalent) realizations from 0.1 for the same seed.
+- Result: 4× faster on a Milky Way-mass tree; batched and scalar runs agree
+  to ~1e-14.
+- `PhysicsConfig.satgen()` gives SatGen's physics in one call.
+- `ResolutionConfig`, `PhysicsConfig`, `ParkinsonParams` and `Status` are
+  importable from `arborist`.
+- New `fast` and `docs` extras; tests moved to `tests/` and tracked.
+- Documentation site (Read the Docs).
+
+## 0.1.0
+
+- First version: tree growth, the evolution loop ported from SatGen's
+  `jsm_SubEvo.py`, HDF5 output, production scripts for the Symphony-MW
+  and cluster-lensing projects.

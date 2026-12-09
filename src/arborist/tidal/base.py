@@ -26,15 +26,13 @@ class TidalTrack(ABC):
     parameters (e.g. Vmax, rmax) respond to that stripping.
 
     Concrete implementations:
-        - `arborist.tidal.gvdb.GvdBTidalTrack` -- IMPLEMENTED (task #13,
-          2026-09-10): King62 tidal radius + SatGen's ``evolve.msub``
-          mass-loss-rate formula, driving an
+        - `arborist.tidal.gvdb.GvdBTidalTrack`: King62 tidal radius +
+          SatGen's ``evolve.msub`` mass-loss-rate formula, driving an
           `arborist.potentials.green.Green` profile.
         - EPW18 / P10 (from SatGen's ``evolve.g_EPW18`` / ``g_P10``) --
           not ported.
         - Dekel-profile tracks (from SatGen's ``evolve.Dekel``/``Dekel2``)
           -- not ported.
-        - additional tracks noted in the Arborist design discussion
 
     Required interface
     -------------------

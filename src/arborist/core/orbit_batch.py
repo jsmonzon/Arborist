@@ -10,14 +10,14 @@ round (see that module) through one time step together.
 Equations of motion
 -------------------
 Identical to `arborist.core.orbit` (gravity plus Chandrasekhar dynamical
-friction in a spherical host, integrated exactly in the orbital plane):
+friction in a spherical host, integrated exactly in the orbital plane)::
 
     dr/dt      = v_r
     dtheta/dt  = v_theta / r
     dv_r/dt    = v_theta^2 / r + g_r(r) + k v_r
     dv_theta/dt = -v_r v_theta / r + k v_theta
 
-with the dynamical-friction coefficient
+with the dynamical-friction coefficient::
 
     k = -4 pi G^2 m rho(r) beta_DF ln(Lambda)
         [erf(X) - 2X/sqrt(pi) exp(-X^2)] / |v|^3,   X = |v| / (sqrt(2) sigma(r)),

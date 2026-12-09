@@ -20,12 +20,8 @@ that decides HOW MUCH mass is stripped each step -- this class only
 knows how to reshape itself given a bound fraction, not how fast one
 should be applied).
 
-Ported from SatGen's `profiles.Green`, grounded directly in that class
-plus `evolve.py`'s `msub`/`ltidal` (read in full before writing this),
-per the "ground it in SatGen's real code first" pattern used throughout
-this project. Two deliberate departures from a literal port, both
-agreed with Sebastian (see `arborist_progress.md`'s TidalTrack scope
-section and the follow-up architecture decision):
+Ported from SatGen's `profiles.Green` and `evolve.py`'s
+`msub`/`ltidal`, with two deliberate departures:
 
     1. r_max/V_max are ALWAYS recomputed after a mass update here
        (SatGen has this as the unused `update_mass_jsm`/`update_rmax`
@@ -46,9 +42,7 @@ section and the follow-up architecture decision):
        `update_mass_jsm` mutates a `Green` instance IN PLACE, a
        higher-order subhalo orbiting `parent.potential` automatically
        feels its parent's current (stripped) structure every step --
-       no separate "rebuild the host potential" machinery needed. This
-       directly answers the "which potential sources a k=3 subhalo's
-       orbit" question raised 2026-09-09.
+       no separate "rebuild the host potential" machinery needed.
 
 Concentration is frozen at `accretion_concentration` for a subhalo's
 entire life (matching SatGen's actual behavior here -- deliberately,
@@ -302,7 +296,7 @@ class Green(Potential):
     as for `NFW` (both are `Minit`/`mass`-like quantities times a
     dimensionless shape factor) -- so the same cancellation against
     the unchanged physical `_G` applies here too, verified numerically
-    against SatGen (see `arborist_progress.md`).
+    against SatGen.
 
     `potential()` is Arborist-original, NOT ported from SatGen --
     SatGen's own `Green` class skips it ("not implemented currently,
@@ -347,9 +341,7 @@ class Green(Potential):
         # unstripped 2.163*rs value, Vmax is then computed from THAT
         # rmax via the (at fb=1) interpolated enclosed mass -- not
         # simply copied from the frozen NFW's own v_max, so this is
-        # numerically comparable to SatGen's Green.__init__ output
-        # directly (see the validation script referenced in
-        # arborist_progress.md).
+        # numerically comparable to SatGen's Green.__init__ output.
         self.rmax = self._nfw_infall.r_max
         self.Vmax = float(np.sqrt(_G * self.enclosed_mass(self.rmax) / self.rmax))
 
@@ -501,7 +493,7 @@ class Green(Potential):
         the interpolation tables aren't calibrated at all, independent
         of whatever `ResolutionConfig.disruption_mass_resolution` a
         run is using (that's a separate, coarser floor applied by
-        `arborist.tidal.gvdb.GvdBTidalTrack`/`Subhalo.evolve_step`,
+        `arborist.evolve.evolve_tree`,
         not by this class).
         """
         if fb == 1.0:
@@ -529,8 +521,7 @@ class Green(Potential):
         Warm-starts brentq's bracket around the PREVIOUS `rmax`
         (mass loss is smooth step-to-step, so rmax moves smoothly
         too, [1e-4*rh, rh] otherwise spans 4 orders of magnitude and
-        costs brentq ~13-15 evaluations every single call, 2026-09-23
-        profiling) -- but only when that narrow bracket still actually
+        costs brentq ~13-15 evaluations every call) -- but only when that narrow bracket still actually
         brackets a sign change; otherwise this falls straight back to
         the original full [1e-4*rh, rh] bracket. So this can only
         change how many evaluations the common case takes, never

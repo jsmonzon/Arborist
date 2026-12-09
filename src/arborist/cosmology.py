@@ -16,18 +16,12 @@ functions: the growing collapse barrier `deltac(z)` and its inverse
 `build_deltac_interpolator`, both specific to the Parkinson+08 time
 variable used in `arborist.grow`.
 
-Things to know when calling Colossus directly (this used to be, and no
-longer is, hidden behind a wrapper method -- see project history):
-- `peaks`/`mass_so` module functions want mass in Msun/h -- which is
-  exactly the convention the rest of Arborist uses for every mass
-  (see `arborist.config`'s module docstring), so call them directly
-  with no conversion: ``peaks.lagrangianR(mass)``, not
-  ``peaks.lagrangianR(mass * cosmology.h)``. (Older versions of this
-  file, from before Arborist moved all masses to Msun/h, said the
-  opposite -- that a `* cosmology.h` conversion was needed because the
-  rest of Arborist used physical Msun. That's no longer true anywhere
-  in this package; see `arborist.grow`'s actual call sites, none of
-  which convert.)
+Things to know when calling Colossus directly:
+
+- `peaks`/`mass_so` module functions want mass in Msun/h, which is
+  the convention the rest of Arborist uses for every mass, so call
+  them with no conversion: ``peaks.lagrangianR(mass)``, not
+  ``peaks.lagrangianR(mass * cosmology.h)``.
 - Constructing a `Cosmology` registers it as Colossus's global
   "current cosmology", which those module-level functions read from
   implicitly. Don't build two `Cosmology` instances concurrently in
@@ -111,7 +105,7 @@ def build_deltac_interpolator(cosmology, z_max=200.0, n_grid=4000):
 
     `W_grid` is built with a Python-level loop of SCALAR `deltac`
     calls, not one vectorized `deltac(cosmology, z_grid)` call --
-    deliberately, to avoid a real Colossus quirk found 2026-09-18:
+    deliberately, to avoid a Colossus quirk:
     a Colossus cosmology built with `interpolation=True` (the
     default -- see `build_cosmology`) answers `growthFactor` slightly
     DIFFERENTLY for a scalar query than for an array query (the array

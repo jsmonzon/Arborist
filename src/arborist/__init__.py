@@ -2,33 +2,45 @@
 Arborist
 ========
 
-A class-based, HDF5-native successor to SatGen for growing and evolving
-dark matter subhalo merger trees.
+Semi-analytic dark matter subhalo merger trees: grow a tree with the
+extended Press-Schechter algorithm of Parkinson, Cole & Helly (2008),
+evolve every subhalo's orbit and tidal stripping in its host, and save
+the result as one self-describing HDF5 file per tree.
 
-This package is a ground-up reorganization of the SatGen codebase
-(Jiang, Green, Monzon et al.) around three object types -- `Host`,
-`Subhalo`, and `Orbit` -- assembled into a `Tree`, with optional,
-pluggable tidal-stripping (`arborist.tidal`) and empirical baryonic-
-physics (`arborist.baryons`) models attached on top. See README.md for
-the design rationale and build roadmap.
+Arborist is a class-based successor to SatGen (Jiang et al. 2021). A
+tree is a graph of a `Host` and its `Subhalo` objects; each subhalo
+carries its own accretion properties, orbit and post-infall histories.
 
-Status: early scaffold. Most physics is not yet ported from SatGen --
-see the module docstrings and `NotImplementedError` markers throughout
-for what's stubbed out vs. implemented.
+Typical use::
+
+    from arborist import (build_cosmology, grow_tree, ResolutionConfig,
+                          PhysicsConfig)
+
+    cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
+    resolution = ResolutionConfig(leaf_mass_resolution=1e8,
+                                  disruption_mass_resolution=1e7)
+    tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
+    tree.evolve(physics=PhysicsConfig(), seed=1)
+    tree.save("tree.h5")
+
+Documentation: https://arborist.readthedocs.io
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-from arborist.core.tree import Tree
-from arborist.core.host import Host
-from arborist.core.subhalo import Subhalo
-from arborist.core.orbit import Orbit
-from arborist.cosmology import build_cosmology, deltac, build_deltac_interpolator
-from arborist.grow import grow_tree
-from arborist.forest import Forest
 from arborist.canopy import Canopy
+from arborist.config import PhysicsConfig, ResolutionConfig
+from arborist.core.host import Host
+from arborist.core.orbit import Orbit
+from arborist.core.subhalo import Status, Subhalo
+from arborist.core.tree import Tree
+from arborist.cosmology import build_cosmology, build_deltac_interpolator, deltac
+from arborist.forest import Forest
+from arborist.grow import ParkinsonParams, grow_tree
 
 __all__ = [
-    "Tree", "Host", "Subhalo", "Orbit", "build_cosmology", "deltac",
-    "build_deltac_interpolator", "grow_tree", "Forest", "Canopy", "__version__",
+    "Tree", "Host", "Subhalo", "Status", "Orbit",
+    "build_cosmology", "deltac", "build_deltac_interpolator",
+    "ResolutionConfig", "PhysicsConfig", "ParkinsonParams",
+    "grow_tree", "Forest", "Canopy", "__version__",
 ]

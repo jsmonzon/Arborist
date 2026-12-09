@@ -158,7 +158,7 @@ class Subhalo(object):
     mass_history, redshift_history : array or None
     n_jump : int
         Number of times `current_host` has actually been reassigned by
-        `Tree._maybe_release` -- i.e. how many times this subhalo's
+        a release in `arborist.evolve` -- i.e. how many times this subhalo's
         `dynamical_order` has changed since accretion. 0 until the
         first release event, regardless of structural `order`.
     z_acc : float (property)
@@ -177,8 +177,7 @@ class Subhalo(object):
         the field, well before the group fell into the host) and its
         order-2 parent's `accretion_redshift` (same idea, one level
         up) are both discarded; only the order-1 ancestor's value
-        survives. (Corrected 2026-09-24 -- an earlier version of this
-        property took `min(accretion_redshift over self and every
+        survives. (Not the minimum over the chain, which would take `min(accretion_redshift over self and every
         ancestor)`, which happens to agree with the order-1-ancestor
         value whenever accretion redshifts strictly decrease with
         order -- the physically expected case -- but is not the same
@@ -269,11 +268,8 @@ class Subhalo(object):
         `plot_subhalo_properties`/`plot3d`) is what stitches these,
         together with `current_host_history`, into an absolute host-
         frame trajectory -- see its docstring. `None` before
-        `Tree.evolve()` has been run. Added 2026-09-14 -- previously
-        this trajectory only existed ephemerally, in memory, opt-in
-        via `evolve(record_trajectory=True)`, and was never saved;
-        it's now standard, HDF5-persisted `Subhalo` state (see
-        `arborist.io.hdf5`'s module docstring).
+        `Tree.evolve()` has been run. Saved to HDF5 (see
+        `arborist.io.hdf5`).
     current_host_history : array or None
         Integer array, index-aligned with `position_history`: which
         node `self` was orbiting (`current_host`) at each recorded
@@ -282,7 +278,7 @@ class Subhalo(object):
         `arborist.io.hdf5`'s `current_host_index` attr, just one
         value per step instead of only the final one). Needed because
         an order>1 subhalo's `current_host` can change mid-life (see
-        `Tree._maybe_release`) -- this is what lets a loaded tree's
+        a release in `arborist.evolve`) -- this is what lets a loaded tree's
         trajectory be stitched into the host's frame correctly at
         every step, not just the final one.
     dynamical_order_history : array or None
@@ -293,10 +289,8 @@ class Subhalo(object):
         needs a fully reconstructed `current_host` chain).
     artificially_disrupted : bool
         Whether `arborist.tidal.artificial_disruption.
-        apply_artificial_disruption` -- run automatically as the last
-        step of every `Tree.evolve()` call (2026-09-18; previously a
-        separate, opt-in post-processing pass a caller had to remember
-        to invoke) -- found `bound_mass_history` crossing below this
+        apply_artificial_disruption` or `Tree.evolve()` (which applies
+        the same model while evolving) found `bound_mass_history` crossing below this
         subhalo's own stochastic artificial-disruption mass (Green, van
         den Bosch & Jiang 2021). Deliberately independent of `status`
         -- this is a prediction of where an N-body simulation would
@@ -365,7 +359,7 @@ class Subhalo(object):
         self.last_tdyn_host: Optional[float] = None  # [Gyr, physical] -- see class
                                   # docstring; read alongside last_tidal_radius.
         self.n_jump: int = 0     # number of times current_host has been reassigned by
-                                  # Tree._maybe_release (i.e. how many times this subhalo's
+                                  # a release in arborist.evolve (i.e. how many times this subhalo's
                                   # dynamical_order has actually changed) -- see class docstring.
                                   # 0 for a subhalo that has never been released, regardless of
                                   # its structural order.
@@ -444,8 +438,7 @@ class Subhalo(object):
         `jsm_stellarhalo.py`'s `proper_acc_redshift`
         (`self.proper_acc_index[ind] = self.proper_acc_index[
         self.acc_ParentID[ind]]`, propagated from order 2 upward) --
-        NOT a min over the chain (see class docstring for the
-        2026-09-24 correction).
+        not a minimum over the chain (see class docstring).
         """
         from arborist.core.host import Host
 
@@ -536,7 +529,7 @@ class Subhalo(object):
         velocity relative to its parent have both collapsed to within
         `10**merger_crit` of the parent's own rmax/Vmax has dynamically
         coalesced with it, not just passed close by. Implemented here
-        as a LIVE, first-crossing transition (2026-09-14 decision) --
+        as a live, first-crossing transition --
         the first step this is true, evolution for this subhalo stops,
         exactly like disruption -- rather than SatGen's own
         post-hoc scan over a stored trajectory (see

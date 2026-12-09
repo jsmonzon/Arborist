@@ -1,0 +1,83 @@
+"""Sphinx configuration for the Arborist documentation."""
+
+import arborist
+
+project = "Arborist"
+author = "Sebastian Monzon"
+copyright = "2026, Sebastian Monzon"
+release = arborist.__version__
+version = ".".join(release.split(".")[:2])
+
+extensions = [
+    "sphinx.ext.autodoc",
+    "sphinx.ext.autosummary",
+    "sphinx.ext.intersphinx",
+    "sphinx.ext.mathjax",
+    "sphinx.ext.viewcode",
+    "sphinx.ext.napoleon",
+    "myst_parser",
+    "sphinx_copybutton",
+]
+
+source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
+exclude_patterns = ["_build"]
+
+# MyST: $...$ math, ::: fences, definition lists
+myst_enable_extensions = ["dollarmath", "colon_fence", "deflist"]
+myst_heading_anchors = 3
+
+# API reference
+autodoc_member_order = "bysource"
+autodoc_typehints = "none"
+autodoc_default_options = {"members": True, "show-inheritance": False}
+autosummary_generate = False
+napoleon_google_docstring = False
+napoleon_numpy_docstring = True
+napoleon_use_rtype = False
+# Arborist's own docstring sections (see the Contributing page)
+napoleon_use_ivar = True  # attributes as fields, so properties are not documented twice
+napoleon_custom_sections = [("Required Interface", "params_style")]
+default_role = "literal"  # `name` in a docstring renders as code
+
+intersphinx_mapping = {
+    "python": ("https://docs.python.org/3", None),
+    "numpy": ("https://numpy.org/doc/stable", None),
+    "scipy": ("https://docs.scipy.org/doc/scipy", None),
+    "networkx": ("https://networkx.org/documentation/stable", None),
+    "h5py": ("https://docs.h5py.org/en/stable", None),
+}
+
+html_theme = "furo"
+html_title = f"Arborist {release}"
+html_static_path = ["_static"]
+html_theme_options = {
+    "source_repository": "https://github.com/jsmonzon/Arborist",
+    "source_branch": "main",
+    "source_directory": "docs/",
+}
+nitpicky = False
+
+
+def _syntax_sections(app, what, name, obj, options, lines):
+    """Render Arborist's ``Syntax`` docstring section (a heading followed
+    by an indented usage example) as a literal block, before napoleon
+    parses the docstring."""
+    out, i = [], 0
+    while i < len(lines):
+        head = lines[i].strip()
+        underlined = i + 1 < len(lines) and set(lines[i + 1].strip()) == {"-"}
+        if head in ("Syntax", "Syntax:") and (underlined or head.endswith(":")):
+            i += 2 if underlined else 1
+            out += [".. rubric:: Syntax", "", "::", ""]
+            while i < len(lines) and (not lines[i].strip() or lines[i].startswith((" ", "\t"))):
+                out.append("    " + lines[i].strip() if lines[i].strip() else "")
+                i += 1
+            out.append("")
+            continue
+        out.append(lines[i])
+        i += 1
+    lines[:] = out
+
+
+def setup(app):
+    app.connect("autodoc-process-docstring", _syntax_sections, priority=400)

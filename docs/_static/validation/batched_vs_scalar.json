@@ -1,0 +1,66 @@
+{
+ "new scalar vs old loop": {
+  "n_subhalos": 1545,
+  "same_fate": 1545,
+  "same_history_length": 1545,
+  "max_dlogm_median": 0.0,
+  "max_dlogm_p99": 0.0,
+  "max_dlogm_max": 0.0,
+  "dx_over_r_median": 0.0,
+  "dx_over_r_max": 0.0,
+  "counts_equal": true
+ },
+ "batched numpy vs scalar": {
+  "n_subhalos": 1545,
+  "same_fate": 1545,
+  "same_history_length": 1545,
+  "max_dlogm_median": 1.2434497875801753e-14,
+  "max_dlogm_p99": 2.318287783964476e-12,
+  "max_dlogm_max": 9.584599780509961e-11,
+  "dx_over_r_median": 2.481408343740363e-15,
+  "dx_over_r_max": 4.883030648993742e-13,
+  "counts_equal": true
+ },
+ "batched numba vs scalar": {
+  "n_subhalos": 1545,
+  "same_fate": 1545,
+  "same_history_length": 1545,
+  "max_dlogm_median": 1.2434497875801753e-14,
+  "max_dlogm_p99": 1.327968845998835e-12,
+  "max_dlogm_max": 1.0601031164014785e-10,
+  "dx_over_r_median": 2.445623299745362e-15,
+  "dx_over_r_max": 4.698014692371543e-13,
+  "counts_equal": true
+ },
+ "batched numba vs scalar (releases on)": {
+  "n_subhalos": 1545,
+  "same_fate": 1545,
+  "same_history_length": 1545,
+  "max_dlogm_median": 1.0658141036401503e-14,
+  "max_dlogm_p99": 1.1768008789658747e-12,
+  "max_dlogm_max": 3.198330489340151e-11,
+  "dx_over_r_median": 2.445623299745362e-15,
+  "dx_over_r_max": 4.785666138772453e-13,
+  "counts_equal": true
+ },
+ "batched numpy vs scalar (releases on)": {
+  "n_subhalos": 1545,
+  "same_fate": 1545,
+  "same_history_length": 1545,
+  "max_dlogm_median": 1.0658141036401503e-14,
+  "max_dlogm_p99": 1.1733902738342257e-12,
+  "max_dlogm_max": 6.611688974089702e-11,
+  "dx_over_r_median": 2.4606827449394134e-15,
+  "dx_over_r_max": 4.752487655977123e-13,
+  "counts_equal": true
+ },
+ "wall_time_s": {
+  "old release=0": 53.24,
+  "scalar release=0": 49.27,
+  "scalar release=1": 51.47,
+  "numpy release=0": 27.74,
+  "numpy release=1": 27.07,
+  "numba release=0": 12.35,
+  "numba release=1": 11.61
+ }
+}

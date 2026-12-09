@@ -26,8 +26,7 @@ positions are NATIVE (kpc/h) while velocities are already PHYSICAL
 module docstring). Computing `Omega = |r x v| / r^2` directly from a
 raw `xv` would therefore mix unit systems and come out with the wrong
 overall units. This module sidesteps that (and the "is this quantity
-even h-independent" question generally, the same trap that bit `Orbit`
-and `NFW`'s own development -- see `arborist_progress.md`) by doing
+even h-independent" question generally) by doing
 ALL of `tidal_radius`'s physics in fully physical units, the same
 units-boundary discipline `Orbit.integrate` already uses:
 
@@ -51,7 +50,7 @@ simplifies from SatGen's `(M/r^3)*(2 + Omega^2*r^3/(G*M) - dlnMdlnr)` to
 the equivalent, slightly more transparent
 `(M/r^3)*(2 - dlnMdlnr) + Omega^2/G` (the `Omega^2*r^3/(G*M)` term times
 `M/r^3` collapses to `Omega^2/G`) -- same physics, verified numerically
-against SatGen's own literal formula (see `arborist_progress.md`).
+against SatGen's own literal formula.
 """
 
 from __future__ import annotations
@@ -76,10 +75,8 @@ def alpha_from_concentration(host_concentration, subhalo_concentration, A_tidal=
     Green & van den Bosch (2019) density model already accounts for
     the stripped profile's evolution starting from that initial NFW.
 
-    `A_tidal` is the normalization (SatGen's own hardcoded 0.55) --
-    renamed from this function's original `alpha0` 2026-09-14 for a
-    consistent name across the codebase/params.yaml, see
-    `arborist.config.PhysicsConfig.A_tidal`.
+    `A_tidal` is the normalization (SatGen's hardcoded 0.55; see
+    `arborist.config.PhysicsConfig.A_tidal`).
     """
     return A_tidal * ((subhalo_concentration / host_concentration) / 2.0) ** (-1.0 / 3.0)
 
@@ -92,10 +89,7 @@ class GvdBTidalTrack(TidalTrack):
 
     Every free parameter below is an explicit constructor argument
     (never a hardcoded module constant) and every value actually used
-    is logged -- per Sebastian's explicit instruction (2026-09-10,
-    picking this task back up): "alpha will be a free parameter as
-    before - remember one of the main things I want is explicit
-    parameter logs." This applies most directly to `alpha_mode`/
+    is logged. This applies most directly to `alpha_mode`/
     `alpha_fixed`/`A_tidal` (SatGen's own production default is
     `alpha_type='conc'`, i.e. `alpha_mode="conc"` here -- but it stays
     switchable and every per-step value is recorded on the subhalo via
@@ -128,20 +122,15 @@ class GvdBTidalTrack(TidalTrack):
     min_tidal_radius_kpc_h : float
         NATIVE kpc/h floor for the tidal-radius root-search bracket and
         its fallback value if no root is found -- analogous to SatGen's
-        `cfg.Rres`. Whatever wires this track up
-        (`Subhalo.evolve_step`, task #14) should typically pass
-        `ResolutionConfig.spatial_resolution_kpc_h` here explicitly --
-        kept as a constructor parameter rather than reached for from
-        global config, for the same explicit-parameter reason as alpha.
+        `cfg.Rres`. `arborist.evolve.evolve_tree` sets it to SatGen's
+        r_res = min(0.1 kpc, 1e-4 r_vir,host(z_max)).
 
     Notes
     -----
     `mass_loss` returns the mass DELTA to strip [Msun/h], floored at 0
     (a drag-like process, never adds mass) -- it does NOT itself floor
-    against any resolution/disruption mass limit; that's
-    `Subhalo.evolve_step`'s job (task #14, not yet implemented), the
-    same way `Subhalo.termination_reason` is documented as being set
-    in exactly one place. `structural_response` applies a bound
+    against any resolution/disruption mass limit; `evolve_tree` applies
+    the disruption floor. `structural_response` applies a bound
     fraction to `subhalo.potential` IN PLACE (via `Green.update_mass_jsm`)
     and returns the resulting {"Vmax", "rmax"} for logging/inspection
     -- the mutation is the primary effect, not the returned dict (see

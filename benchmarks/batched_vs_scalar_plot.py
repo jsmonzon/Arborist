@@ -1,3 +1,4 @@
+"""Plot the batched-vs-scalar comparison written by batched_vs_scalar_run.py."""
 import pickle, json, numpy as np, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -37,6 +38,8 @@ print(json.dumps(summary, indent=1))
 fig, ax = plt.subplots(1, 3, figsize=(13, 3.8))
 bins = np.logspace(-17, -3, 50)
 for (a, b, r, lab), c in zip(pairs[:3], ["0.5", "C0", "C3"]):
+    if (a, r) not in R or (b, r) not in R:
+        continue  # e.g. the "old" loop, which needs the pre-0.2 evolve.py
     dm, dx, *_ = diffs(R[(a, r)], R[(b, r)])
     ax[0].hist(np.clip(dm, 1e-17, None), bins=bins, histtype="step", lw=2, color=c, label=lab)
     ax[1].hist(np.clip(dx, 1e-17, None), bins=bins, histtype="step", lw=2, color=c, label=lab)

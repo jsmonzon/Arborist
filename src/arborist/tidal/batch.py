@@ -7,7 +7,7 @@ once, the batched counterpart of `GvdBTidalTrack.tidal_radius` used by
 `arborist.evolve.evolve_tree` when `integrator="batched"`.
 
 For each subhalo at distance r from its host's centre, moving with
-angular speed Omega, the tidal radius l_t solves
+angular speed Omega, the tidal radius l_t solves::
 
     M_sub(<l_t) / l_t^3 = [2 - dlnM_host/dlnr] M_host(<r) / r^3 + Omega^2 / G,
 

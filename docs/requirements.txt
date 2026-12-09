@@ -1,0 +1,5 @@
+# For building the docs locally: pip install -e ".[docs]"
+sphinx>=7
+furo
+myst-parser
+sphinx-copybutton

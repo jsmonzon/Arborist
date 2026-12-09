@@ -17,4 +17,4 @@ local_data/
 # validation notebooks -- everything used to check the code against SatGen and
 # the literature, not needed by a new user just running the tutorial notebook.
 # Gitignored deliberately (Sebastian's call): not part of the tracked repo.
-validation/
+/validation/

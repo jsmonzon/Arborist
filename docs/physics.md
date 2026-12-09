@@ -1,0 +1,38 @@
+# Physics and where it comes from
+
+Every model in Arborist, the module that implements it, and the paper it
+is taken from. Full citations are on the {doc}`references` page.
+
+| Model | Implemented in | Reference |
+|---|---|---|
+| Cosmology, growth factor, $\sigma(M)$, virial overdensity | Colossus, via {mod}`arborist.cosmology` | Diemer (2018) |
+| Merger trees (extended Press–Schechter) | {mod}`arborist.grow` | Parkinson, Cole & Helly (2008) |
+| Merger-tree calibration $(G_0,\gamma_1,\gamma_2,\gamma_3)$ | {class}`~arborist.grow.ParkinsonParams` | Benson, Ludlow & Cole (2021) |
+| Concentration from mass history | {mod}`arborist.grow` | Zhao et al. (2009) |
+| Infall velocity and angle | {mod}`arborist.grow` | Li et al. (2020) |
+| Host and pre-infall density profile | {class}`~arborist.potentials.nfw.NFW` | Navarro, Frenk & White (1997) |
+| NFW velocity dispersion | {class}`~arborist.potentials.nfw.NFW` | Zentner & Bullock (2003) |
+| Tidally stripped profile and its DASH tables | {class}`~arborist.potentials.green.Green` | Green & van den Bosch (2019); Ogiya et al. (2019) for DASH |
+| Tidal radius | {mod}`arborist.tidal.gvdb`, {mod}`arborist.tidal.batch` | King (1962) |
+| Mass-loss rate and $\alpha(c_{\rm host}, c_{\rm sub})$ | {mod}`arborist.tidal.gvdb` | Jiang et al. (2021) (SatGen's `evolve.msub`, `alpha_from_c2`) |
+| Dynamical friction | {mod}`arborist.core.orbit`, {mod}`arborist.core.orbit_batch` | Chandrasekhar (1943) |
+| Release to the grandparent, the evolution loop | {mod}`arborist.evolve` | Jiang et al. (2021) (SatGen) |
+| Artificial disruption | {mod}`arborist.tidal.artificial_disruption` | Green, van den Bosch & Jiang (2021) |
+| Merging criterion | {class}`~arborist.config.PhysicsConfig` (`merger_crit`) | Arborist (criterion from the accreted-stellar-halo pipeline) |
+| Orbit integrator (Dormand–Prince 5(4)) | {mod}`arborist.core.orbit_batch` | Dormand & Prince (1980); Hairer, Nørsett & Wanner (1993) |
+| Root finding (Brent's method) | {mod}`arborist.tidal.batch` | Brent (1973) |
+
+## What is not modeled
+
+- **Baryons.** There is no galaxy model yet; {class}`~arborist.baryons.base.BaryonModel`
+  is the interface a stellar-mass, disc or feedback model will implement.
+- **Non-spherical hosts.** A host disc would need a non-spherical
+  potential; the orbit integrator for that case exists but no such
+  potential is implemented.
+- **Ram pressure.** SatGen's ram-pressure option is not ported.
+
+## Using Arborist in a paper
+
+Please cite the papers for the models your work depends on (at least
+Parkinson et al. 2008, Green & van den Bosch 2019 and Jiang et al. 2021 for
+any evolved tree), and the Arborist paper (see `CITATION.cff`).

@@ -36,8 +36,7 @@ def physical(power_of_h: float, convert_input: bool = True):
     power_of_h` -- and the only thing that ever differs between
     quantities is which power of h step (3) needs (verified
     numerically against SatGen for each quantity, not derived by
-    inspection alone -- see `arborist_progress.md`'s "Units boundary"
-    section). Hand-writing that recipe once per quantity per class is
+    inspection alone). Hand-writing that recipe once per quantity per class is
     exactly the kind of duplication that let one of those instances
     silently use the wrong power of h; a single decorated definition
     can't drift out of sync with its own generated sibling.

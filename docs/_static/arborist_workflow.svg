@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 700" font-family="Helvetica, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a4a4a"/>
+    </marker>
+    <style>
+      .box  { stroke-width: 1.6; rx: 10; }
+      .in   { fill: #eef3fb; stroke: #3b6db3; }
+      .act  { fill: #fdf1e4; stroke: #c26a12; }
+      .obj  { fill: #eaf6ee; stroke: #2e8a4f; }
+      .out  { fill: #f3eef9; stroke: #7451a6; }
+      .lane { fill: #fafafa; stroke: #d0d0d0; stroke-dasharray: 5 4; rx: 14; }
+      .h    { font-size: 15px; font-weight: 700; fill: #1d1d1d; }
+      .c    { font-size: 12.5px; fill: #333; font-family: Menlo, Consolas, monospace; }
+      .t    { font-size: 12.5px; fill: #333; }
+      .s    { font-size: 11.5px; fill: #666; font-style: italic; }
+      .lab  { font-size: 13px; font-weight: 700; fill: #8a8a8a; letter-spacing: 1.5px; }
+      .ln   { stroke: #4a4a4a; stroke-width: 1.6; fill: none; marker-end: url(#arr); }
+      .dl   { stroke: #9a9a9a; stroke-width: 1.3; fill: none; stroke-dasharray: 4 3; marker-end: url(#arr); }
+    </style>
+  </defs>
+
+  <rect width="1100" height="700" fill="#ffffff"/>
+  <text x="550" y="34" text-anchor="middle" font-size="21" font-weight="700" fill="#1d1d1d">How an Arborist run fits together</text>
+  <text x="550" y="56" text-anchor="middle" class="s">configure → grow → evolve → save → analyze; one tree per call, many trees with Forest / run_in_parallel</text>
+
+  <!-- lanes -->
+  <rect class="lane" x="20" y="78" width="250" height="600"/>
+  <text x="145" y="100" text-anchor="middle" class="lab">1 · CONFIGURE</text>
+  <rect class="lane" x="290" y="78" width="250" height="600"/>
+  <text x="415" y="100" text-anchor="middle" class="lab">2 · GROW</text>
+  <rect class="lane" x="560" y="78" width="250" height="600"/>
+  <text x="685" y="100" text-anchor="middle" class="lab">3 · EVOLVE</text>
+  <rect class="lane" x="830" y="78" width="250" height="600"/>
+  <text x="955" y="100" text-anchor="middle" class="lab">4 · SAVE &amp; ANALYZE</text>
+
+  <!-- configure -->
+  <rect class="box in" x="38" y="118" width="214" height="80"/>
+  <text x="50" y="142" class="h">Cosmology</text>
+  <text x="50" y="164" class="c">build_cosmology(h, Om0, …)</text>
+  <text x="50" y="184" class="s">a Colossus Cosmology</text>
+
+  <rect class="box in" x="38" y="214" width="214" height="104"/>
+  <text x="50" y="238" class="h">ResolutionConfig</text>
+  <text x="50" y="259" class="t">leaf mass · disruption mass</text>
+  <text x="50" y="277" class="t">spatial resolution</text>
+  <text x="50" y="299" class="s">absolute units: Msun/h, kpc/h</text>
+
+  <rect class="box in" x="38" y="334" width="214" height="80"/>
+  <text x="50" y="358" class="h">ParkinsonParams</text>
+  <text x="50" y="380" class="t">G0, γ1, γ2, γ3</text>
+  <text x="50" y="400" class="s">Benson+21 calibration</text>
+
+  <rect class="box in" x="38" y="430" width="214" height="128"/>
+  <text x="50" y="454" class="h">PhysicsConfig</text>
+  <text x="50" y="475" class="t">β_DF (friction) · A_tidal / α</text>
+  <text x="50" y="493" class="t">merger_crit · Coulomb-log floor</text>
+  <text x="50" y="511" class="t">release on host termination</text>
+  <text x="50" y="537" class="s">every field saved with</text>
+  <text x="50" y="551" class="s">the tree</text>
+
+  <rect class="box in" x="38" y="574" width="214" height="88"/>
+  <text x="50" y="598" class="h">params.yaml</text>
+  <text x="50" y="618" class="t">all of the above, for a</text>
+  <text x="50" y="636" class="t">production run</text>
+  <text x="50" y="654" class="c">projects/*/run.py</text>
+
+  <!-- grow -->
+  <rect class="box act" x="308" y="150" width="214" height="104"/>
+  <text x="320" y="174" class="c" font-weight="700">grow_tree(…)</text>
+  <text x="320" y="196" class="t">Parkinson+08 merger tree</text>
+  <text x="320" y="214" class="t">Zhao+09 concentrations</text>
+  <text x="320" y="232" class="t">Li+20 infall orbits</text>
+  <text x="320" y="248" class="s">arborist.grow</text>
+
+  <rect class="box obj" x="308" y="300" width="214" height="150"/>
+  <text x="320" y="324" class="h">Tree  (unevolved)</text>
+  <text x="320" y="346" class="t">networkx graph of</text>
+  <text x="320" y="366" class="t">· Host: mass history, NFW</text>
+  <text x="320" y="384" class="t">· Subhalo: accretion mass,</text>
+  <text x="320" y="400" class="t">  concentration, z, orbit</text>
+  <text x="320" y="422" class="s">seed stored → Tree.regrow()</text>
+  <text x="320" y="440" class="s">rebuilds it exactly</text>
+
+  <rect class="box act" x="308" y="490" width="214" height="80"/>
+  <text x="320" y="514" class="c" font-weight="700">Forest.grow(n, ncpus)</text>
+  <text x="320" y="536" class="t">many independent trees</text>
+  <text x="320" y="556" class="s">arborist.forest / parallel</text>
+
+  <!-- evolve -->
+  <rect class="box act" x="578" y="150" width="214" height="56"/>
+  <text x="590" y="174" class="c" font-weight="700">tree.evolve(physics)</text>
+  <text x="590" y="194" class="s">arborist.evolve.evolve_tree</text>
+
+  <rect class="box act" x="578" y="222" width="214" height="320" fill="#fffaf3"/>
+  <text x="590" y="246" class="h">for each time step:</text>
+  <text x="590" y="268" class="t">split subhalos into rounds</text>
+  <text x="590" y="285" class="s">(host already advanced)</text>
+  <text x="590" y="310" class="h" font-size="13.5">for each round:</text>
+  <text x="604" y="334" class="t">① apply last step's mass</text>
+  <text x="604" y="356" class="t">② King62 tidal radius</text>
+  <text x="622" y="372" class="s">compiled, batched</text>
+  <text x="604" y="396" class="t">③ strip mass (GvdB19)</text>
+  <text x="604" y="420" class="t">④ integrate orbits</text>
+  <text x="622" y="436" class="s">batched DOPRI5 + friction</text>
+  <text x="604" y="460" class="t">⑤ release to grandparent</text>
+  <text x="604" y="484" class="t">⑥ record · disrupt · merge</text>
+  <text x="590" y="512" class="s">potentials frozen within a</text>
+  <text x="590" y="528" class="s">step → see "Evolution step"</text>
+
+  <rect class="box obj" x="578" y="560" width="214" height="102"/>
+  <text x="590" y="584" class="h">Tree  (evolved)</text>
+  <text x="590" y="604" class="t">per-subhalo histories:</text>
+  <text x="590" y="622" class="t">mass, position, velocity,</text>
+  <text x="590" y="640" class="t">r_max, V_max, tidal radius</text>
+  <text x="590" y="656" class="s">status: surviving/disrupted/merged</text>
+
+  <!-- save & analyze -->
+  <rect class="box out" x="848" y="150" width="214" height="104"/>
+  <text x="860" y="174" class="c" font-weight="700">tree.save("t.h5")</text>
+  <text x="860" y="194" class="c" font-weight="700">Tree.load("t.h5")</text>
+  <text x="860" y="216" class="t">one HDF5 file per tree,</text>
+  <text x="860" y="234" class="t">with every config stored</text>
+  <text x="860" y="250" class="s">arborist.io.hdf5</text>
+
+  <rect class="box out" x="848" y="280" width="214" height="82"/>
+  <text x="860" y="304" class="h">Canopy</text>
+  <text x="860" y="326" class="t">one snapshot: mass function,</text>
+  <text x="860" y="344" class="t">table of subhalos</text>
+
+  <rect class="box out" x="848" y="378" width="214" height="82"/>
+  <text x="860" y="402" class="h">rings</text>
+  <text x="860" y="424" class="t">growth histories,</text>
+  <text x="860" y="442" class="t">formation redshift</text>
+
+  <rect class="box out" x="848" y="476" width="214" height="104"/>
+  <text x="860" y="500" class="h">Plots &amp; movies</text>
+  <text x="860" y="522" class="c">tree.draw()  plot3d()</text>
+  <text x="860" y="540" class="c">animate_accretion()</text>
+  <text x="860" y="558" class="c">plot_subhalo_properties()</text>
+
+  <rect class="box out" x="848" y="596" width="214" height="66"/>
+  <text x="860" y="620" class="h">Your analysis</text>
+  <text x="860" y="642" class="t">histories are NumPy arrays</text>
+
+  <!-- arrows -->
+  <path class="ln" d="M252 158 C 285 158, 285 190, 306 190"/>
+  <path class="ln" d="M252 266 C 285 266, 285 205, 306 205"/>
+  <path class="ln" d="M252 374 C 285 374, 285 222, 306 222"/>
+  <path class="ln" d="M415 254 L 415 298"/>
+  <path class="dl" d="M415 488 L 415 452"/>
+  <path class="ln" d="M522 340 L 540 340 C 548 340, 548 172, 576 172"/>
+  <path class="ln" d="M252 470 L 551 470 L 551 196 L 576 196"/>
+  <path class="ln" d="M685 206 L 685 220"/>
+  <path class="ln" d="M685 542 L 685 558"/>
+  <path class="ln" d="M792 610 C 822 610, 820 200, 846 200"/>
+  <path class="ln" d="M955 254 L 955 278"/>
+  <path class="dl" d="M955 362 L 955 376"/>
+  <path class="dl" d="M955 460 L 955 474"/>
+  <path class="dl" d="M955 580 L 955 594"/>
+  <path class="dl" d="M252 618 C 300 640, 300 540, 306 530"/>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTphZTJlZjU5OC0yNDZmLTRmZjEtYmFkNC0yZTk4OGE3N2ZkY2YAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaPSRe8lV47R5WA/Ozi7vC48AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDphZTg2MWQ5MS1mOWI2LTQ0MTAtOGI5Mi0zYjc2YzNhMWM3NjNscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNopwjMGSgBsalSlwY4yQpSPwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFgg/cKQmHM2cbR/+ELa2+8Cv5XtdSRiV3H9JX6r9MkVtA2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaC2WhAs3Zki6arAmLaGMZzEAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIOyy4HFG9msalSrTRzX4kG/AcAbbbFiuEkKy3E3UbqNXZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GSKtZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOmFlMmVmNTk4LTI0NmYtNGZmMS1iYWQ0LTJlOTg4YTc3ZmRjZi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjBjMTgwZDA5LTk4YmQtNDA5MC05OGYyLTUxYWUwYTk1MmUzMXJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCD9wpCYczZxtH/4Qtrb7wK/le11JGJXcf0lfqv0yRW0DaJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggLdrZr09VDqEjhGbVHkT6x3qOz/zYvlKTLn+vDN2sZS2iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggKQoW3S67/6WjgBcX+flXnT8U8FFzFFzWQMSPJIaErT90Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQKoPKj2b9uNkmDj56qaa86zZF9BxpOk1fQaciC6RQV4daALEHAuLA8xCpDr8m6bVD4cN0Pn+oEk4hJGbcoO84ds=</c2pa:manifest></metadata></svg>

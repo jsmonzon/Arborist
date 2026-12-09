@@ -1,10 +1,21 @@
-"""usage: bench.py grow M0 leaf_frac seed | bench.py run M0 seed label release"""
-import sys, time, importlib.util, pickle, logging
+"""
+Batched-vs-scalar evolution benchmark (see docs/validation.md).
+
+usage:
+    python benchmarks/batched_vs_scalar_run.py grow M0 LEAF_FRAC SEED
+    python benchmarks/batched_vs_scalar_run.py run M0 SEED LABEL RELEASE
+
+LABEL is scalar, numpy or numba (or old, for a copy of a previous
+evolve.py saved as old_evolve.py); RELEASE is 0 or 1. Results go to
+local_data/benchmarks/.
+"""
+import os, sys, time, importlib.util, pickle, logging
 import numpy as np
 logging.disable(logging.INFO)
 from arborist import build_cosmology
 from arborist.config import PhysicsConfig, ResolutionConfig
 from arborist.grow import grow_tree
+os.makedirs("local_data/benchmarks", exist_ok=True)
 mode, M0 = sys.argv[1], float(sys.argv[2])
 if mode == "grow":
     frac, seed = float(sys.argv[3]), int(sys.argv[4])

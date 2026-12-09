@@ -1,0 +1,95 @@
+# Quickstart
+
+This page grows one Milky Way-mass tree, evolves it, saves it, and reads
+it back. Every step is one call.
+
+## 1. Choose a cosmology and resolution
+
+```python
+from arborist import build_cosmology, ResolutionConfig
+
+cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
+
+resolution = ResolutionConfig(
+    leaf_mass_resolution=1e8,        # smallest progenitor grown [Msun/h]
+    disruption_mass_resolution=1e7,  # subhalos stripped below this are disrupted [Msun/h]
+)
+```
+
+All masses in Arborist are in $M_\odot/h$ and all lengths in kpc/$h$;
+velocities are physical, in kpc/Gyr. See {doc}`user_guide/configuration`.
+
+## 2. Grow a tree
+
+```python
+from arborist import grow_tree
+
+tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
+print(len(tree), "subhalos")          # ~1500
+```
+
+The tree is a graph: `tree.host` is the central halo and `tree.subhalos`
+lists every branch with its accretion mass, concentration, redshift and
+initial orbit. The seed is stored, so `tree.regrow()` rebuilds exactly the
+same tree.
+
+## 3. Evolve it
+
+```python
+from arborist import PhysicsConfig, Status
+
+tree.evolve(physics=PhysicsConfig(), seed=1)
+
+survivors = [s for s in tree.subhalos if s.status is Status.SURVIVING]
+print(len(survivors), "survive to z = 0")
+```
+
+Each subhalo now has its post-infall histories as NumPy arrays:
+
+| attribute | meaning |
+|---|---|
+| `bound_mass_history` | bound mass [Msun/h] at each step |
+| `bound_redshift_history` | redshift of each step |
+| `position_history`, `velocity_history` | Cartesian position [kpc/h] and velocity [kpc/Gyr] relative to the current host |
+| `rmax_history`, `vmax_history` | radius and value of peak circular velocity |
+| `tidal_radius_history` | King (1962) tidal radius [kpc/h] |
+| `status` | `SURVIVING`, `DISRUPTED` or `MERGED` |
+
+Row 0 of every history is the moment of accretion and the last row is
+the subhalo's final state.
+
+## 4. Save and load
+
+```python
+from arborist import Tree
+
+tree.save("my_tree.h5")
+tree = Tree.load("my_tree.h5")
+```
+
+The file holds the tree, every history and every configuration value used
+to make it (see {doc}`user_guide/output`).
+
+## 5. Look at it
+
+```python
+from arborist import Canopy
+
+import numpy as np
+
+snapshot = Canopy(tree, status=Status.SURVIVING)
+bins = np.logspace(8, 12, 30)
+n_above = snapshot.mass_function(bins)    # cumulative N(>m_acc) of the survivors
+
+tree.draw()                               # merger-tree diagram (needs matplotlib)
+tree.plot_subhalo_properties(survivors[0])
+```
+
+## Next
+
+- Run many trees in parallel: {doc}`user_guide/many_trees`.
+- Change the physics, or reproduce SatGen exactly: {doc}`user_guide/configuration`.
+- What happens inside `evolve`: {doc}`user_guide/evolving`.
+
+The repository's `tutorials/single_tree.py` is this page as a script, and
+`tutorials/notebooks/start_up.ipynb` walks through it with plots.

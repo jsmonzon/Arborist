@@ -6,15 +6,11 @@ Inspecting a `Tree` at a single snapshot -- by default z=0, the top of
 the tree's growth. The counterpart to `arborist.rings` (the full
 growth history).
 
-Note on what "z=0" means right now: `arborist.grow` only draws each
-subhalo's *pre-infall* merger-tree mass history and its orbit at
-accretion -- it doesn't yet integrate that orbit forward or apply
-tidal stripping (`Tree.evolve()`, not yet implemented). So today,
-every subhalo `grow_tree` produces is still `Status.SURVIVING` with
-its accretion-time properties, regardless of when it was accreted --
-`canopy` currently reports that raw accreted population, not a true
-tidally-evolved z=0 mass function. It becomes meaningfully different
-from that raw population once `Tree.evolve()` exists.
+`Canopy` reports each subhalo's *accretion* properties (mass,
+concentration, redshift, order). Pass `status=Status.SURVIVING` to keep
+only the subhalos that survive an evolved tree's `Tree.evolve()`; for
+their bound masses and positions at z=0, read the last row of each
+subhalo's `bound_mass_history` and `position_history`.
 """
 
 from __future__ import annotations

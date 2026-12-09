@@ -3,7 +3,7 @@ arborist.grow
 ==============
 
 Grows a `Tree`: draws a stochastic dark-matter merger history using
-the extended Press-Schechter algorithm of Parkinson, Cole & Hatton
+the extended Press-Schechter algorithm of Parkinson, Cole & Helly
 (2008), with the Benson et al. (2021) recalibration, and initializes
 each subhalo's orbit at accretion using the Li et al. (2020) infall
 velocity/angle model. This is a from-scratch reimplementation of
@@ -22,7 +22,7 @@ representable.
 
 References
 ----------
-- Parkinson, Cole & Hatton (2008), MNRAS 383, 557 -- the core algorithm.
+- Parkinson, Cole & Helly (2008), MNRAS 383, 557 -- the core algorithm.
 - Benson, Ludlow & Cole (2021), MNRAS -- the (G0, gamma1, gamma2, gamma3)
   recalibration used here.
 - Li, Zhao, Jing, Han & Dong (2020), ApJ 905, 177 -- the infall
@@ -400,10 +400,9 @@ def _finalize_branch(M_fine, z_fine, zleaf, z_grid, t_grid, cosmology):
     to leave `concentration_sample` empty, `accretion_concentration`
     NaN (see `grow_tree`'s `else: float(...) if len(c_sample) > 0 else
     float("nan")` fallback), and every later DASH-table lookup on that
-    subhalo's `Green` potential silently NaN from birth (root cause of
-    the 2026-09-24 zmax-edge-case failures -- both the `concentration_
-    history` IndexError and the `Green.update_rmax` non-convergence
-    traced back to this). Guard against it directly here: if the masked
+    subhalo's `Green` potential silently NaN from birth (which caused both
+    a `concentration_history` IndexError and `Green.update_rmax`
+    failing to converge for branches near `zmax`). Guard against it directly here: if the masked
     loop produces nothing, fall back to `_concentration_from_history`
     on the branch's own FULL (unmasked) history -- well-defined even
     for a single point (Zhao+09 evaluated with no measurable growth

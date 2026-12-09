@@ -2,7 +2,7 @@
 arborist.forest
 ================
 
-`Forest` grows and holds a batch of `Tree`s -- e.g. an ensemble of
+`Forest` grows and holds a batch of `Tree` objects -- e.g. an ensemble of
 merger histories for hosts of the same mass, used to characterize the
 scatter in subhalo populations rather than a single realization.
 """
@@ -45,7 +45,7 @@ def _grow_one(task: "_GrowTask") -> Tree:
 
 class Forest:
     """
-    A batch of independently-grown `Tree`s sharing a cosmology, host
+    A batch of independently grown `Tree` objects sharing a cosmology, host
     mass, and resolution -- differing only in random seed.
 
     Syntax

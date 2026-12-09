@@ -6,8 +6,7 @@ arborist.core.orbit
 potential. This is a cleaned-up, class-based continuation of SatGen's
 ``orbit.py``, ported directly from its ``scipy.integrate.ode``/dopri5
 setup and its gravity + dynamical-friction right-hand side (ram-
-pressure drag is NOT ported -- SatGen's own production runs don't use
-it either; see `arborist_progress.md`).
+pressure drag is not ported; SatGen's production runs do not use it).
 
 Units boundary
 ---------------
@@ -20,9 +19,7 @@ physical just because a potential is (see
 paths below work ENTIRELY in physical units internally, converting
 native kpc/h <-> physical kpc only at entry/exit, and calling the host
 potential's ``*_physical`` methods (never its native
-``fgrav``/``density``/``sigma``/``tdyn``) throughout. This was a real,
-numerically-verified bug found while building this class -- see
-`arborist_progress.md`'s "Units boundary" section.
+``fgrav``/``density``/``sigma``/``tdyn``) throughout.
 
 Two integration paths
 -----------------------
@@ -37,14 +34,14 @@ component out of the satellite's instantaneous orbital plane. So that
 plane never precesses, even though dynamical friction continuously
 reshapes the orbit *within* it (bleeding off both energy and angular
 momentum) -- which is exactly why the old idea of an energy/angular-
-momentum-*conserving* radial quadrature (this class's design before
-this file was written) doesn't work once dynamical friction is on: L
+momentum-*conserving* radial quadrature doesn't work once dynamical friction is on: L
 isn't conserved, only the plane's *orientation* is. Reducing the 6D
 cylindrical state (R,phi,z,VR,Vphi,Vz) to a 4D in-plane polar one
 (r,theta,vr,vtheta) is therefore exact, not an approximation, and
-about 2x cheaper to integrate than the full 6D system -- see the
-AskUserQuestion decision recorded in `arborist_progress.md`
-(2026-09-09).
+about 2x cheaper to integrate than the full 6D system. It also has no
+coordinate singularity, so exactly radial orbits pass cleanly through
+the centre. `arborist.core.orbit_batch` integrates the same equations
+for many orbits at once.
 
 `_integrate_axisymmetric_3d` is the general fallback for a
 non-spherical (e.g. host + disk) potential, once one exists -- a
@@ -69,20 +66,11 @@ from arborist.constants import G as _G
 
 log = get_logger(__name__)
 
-# Coulomb-log prefactor for dynamical friction: Green+20's calibrated
-# fiducial value. SatGen's own production runs (jsm_SubEvo.py) set
-# cfg.lnL_pref = 0.75 explicitly, overriding that module's raw default
-# of 1.0 -- see arborist_progress.md. The Coulomb log itself is fixed
-# to SatGen's lnL_type=0 choice, ln(M_host/m_satellite) -- the only
-# one of SatGen's several lnL_type options actually used in
-# production; see `_coulomb_log` below.
-#
-# This is ONLY the default value now (2026-09-14) -- the real,
-# runtime-configurable parameter is `beta_DF` on `Orbit`/
-# `arborist.config.PhysicsConfig`, threaded through `Orbit.integrate`'s
-# RHS functions down to `_df_coefficient`. Kept as a module constant
-# purely so `Orbit`/`PhysicsConfig`'s own default values have exactly
-# one place to point at.
+# Default Coulomb-log prefactor for dynamical friction, the value
+# SatGen's production runs (jsm_SubEvo.py) use (cfg.lnL_pref = 0.75).
+# The runtime parameter is `beta_DF` on `Orbit` and
+# `arborist.config.PhysicsConfig`. The Coulomb log itself is SatGen's
+# lnL_type=0, ln(M_host/m_satellite); see `_coulomb_log`.
 _DEFAULT_BETA_DF = 0.75
 
 # scipy.integrate.ode/dopri5 settings, unchanged from SatGen's own
@@ -139,8 +127,7 @@ class Orbit(object):
         self.is_spherical = bool(getattr(potential, "is_spherical", False))
         # Dynamical-friction Coulomb-log prefactor for every `integrate`
         # call on this Orbit -- see `arborist.config.PhysicsConfig.beta_DF`
-        # and this module's docstring. Real constructor argument now
-        # (2026-09-14), not a hardcoded module constant.
+        # and this module's docstring.
         self.beta_DF = float(beta_DF)
         # Lower bound on the Coulomb log ln(M_host/m) -- see `_coulomb_log`
         # and `arborist.config.PhysicsConfig.coulomb_log_floor`. None
@@ -384,8 +371,7 @@ def _df_coefficient(rho_phys, sigma_phys, lnL, m_phys, Vrel_mag, beta_DF):
                * Vrel / |Vrel|^3,   X = |Vrel| / (sqrt(2) sigma(R,z))
 
     `beta_DF` is the Coulomb-log prefactor (see `Orbit.beta_DF` /
-    `arborist.config.PhysicsConfig.beta_DF`) -- a real caller-supplied
-    parameter, not a hardcoded constant (2026-09-14). All of
+    `arborist.config.PhysicsConfig.beta_DF`). All of
     rho_phys/sigma_phys/m_phys/Vrel_mag must already be in genuinely
     physical units -- this function does no h-conversion of its own,
     unlike the callers that assemble its inputs.

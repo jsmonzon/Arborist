@@ -150,22 +150,13 @@ class PhysicsConfig:
     -- one explicit object, logged and saved on every tree, no hidden
     module-constant or class-default fallback.
 
-    Consolidates two previously-scattered knobs (2026-09-14 instruction:
-    "I don't want to search around for all the free parameters in the
-    code -- I would like one place... to consolidate this information
-    for me"):
-
     Attributes
     ----------
     beta_DF : float
         Dynamical-friction Coulomb-log prefactor -- multiplies
         ln(M_host/m_satellite) in the Chandrasekhar drag formula
-        (`arborist.core.orbit._df_coefficient`). Green+20's calibrated
-        fiducial is 0.75; SatGen's own production runs (`jsm_SubEvo.py`)
-        hardcode exactly that. Until 2026-09-14 this was a hardcoded
-        module constant in `arborist.core.orbit` with NO way to change
-        it from outside that file -- now a real parameter, threaded
-        through `Orbit` -> its RHS functions -> the DF coefficient.
+        (`arborist.core.orbit._df_coefficient`). 0.75 is the value
+        SatGen's production runs (`jsm_SubEvo.py`) use.
     A_tidal : float
         Tidal-stripping normalization -- `GvdBTidalTrack`'s own
         constructor argument (used when `alpha_mode == "conc"` to set
@@ -180,12 +171,9 @@ class PhysicsConfig:
         See `GvdBTidalTrack`. Only used when `alpha_mode == "fixed"`.
     min_tidal_radius_kpc_h : float
         NATIVE kpc/h floor for the King62 tidal-radius search -- see
-        `GvdBTidalTrack`. Should normally match
-        `ResolutionConfig.spatial_resolution_kpc_h` (that class's own
-        docstring says so) -- NOT silently left at `GvdBTidalTrack`'s
-        own constructor default (0.1 kpc/h, two orders of magnitude
-        looser than both current projects' spatial resolution) the way
-        both projects' `run.py` scripts were doing until 2026-09-14.
+        `GvdBTidalTrack`. Recorded with the tree, but
+        `arborist.evolve.evolve_tree` uses SatGen's r_res instead (see
+        that function).
     tidal_radius_choice : {"King62"}
         See `GvdBTidalTrack`. Only "King62" is implemented.
     merger_crit : float
@@ -196,13 +184,11 @@ class PhysicsConfig:
         live `Green` potential) fall below `10**merger_crit` of the
         parent's own characteristic scale (rmax, Vmax) -- i.e. it has
         dynamically coalesced with its parent, not just passed close
-        by. See `Subhalo.merge_if_close`. Ported from this project's
-        SatGen-lineage codebase's `jsm_ASH.py` (`mergers()`) --
-        `-2.0` is that code's own calibrated default (within 1% of the
-        parent's rmax AND Vmax); reimplemented here as a LIVE
-        first-crossing transition (2026-09-14 decision) rather than
-        SatGen's post-hoc scan over a stored trajectory + merge-vs-
-        disruption priority contest.
+        by. See `Subhalo.merge_if_close`. The criterion and its default
+        of -2 (within 1% of the parent's rmax AND Vmax) come from the
+        accreted-stellar-halo pipeline (`jsm_ASH.py`, `mergers()`);
+        here it is checked live, at the first step it is met, rather
+        than in a post-processing scan.
 
     coulomb_log_floor : float or None
         Lower bound on the dynamical-friction Coulomb log
@@ -221,10 +207,7 @@ class PhysicsConfig:
         draw frees them.
 
     `Tree.evolve(physics=...)` builds a `GvdBTidalTrack` from the
-    tidal-track fields above (unless a `tidal_track=` object is passed
-    explicitly, e.g. to swap in a different algorithm entirely -- see
-    that method's docstring) and threads `beta_DF` into every `Orbit`
-    it constructs, regardless of which tidal track is in use. The
+    tidal-track fields above and threads `beta_DF` into every orbit. The
     resolved `PhysicsConfig` is stored as `tree.physics_config` and
     saved on every tree (`arborist.io.hdf5`), the same way
     `tree.parkinson_params` records the growth-time calibration.
@@ -239,6 +222,25 @@ class PhysicsConfig:
     merger_crit: float = -2.0
     coulomb_log_floor: Optional[float] = 0.0
     release_on_host_termination: bool = True
+
+    @classmethod
+    def satgen(cls) -> "PhysicsConfig":
+        """
+        The physics of SatGen's production loop (``jsm_SubEvo.py``):
+        no merging, an unclamped Coulomb logarithm, and no release when
+        a host is disrupted. Combine with
+        ``ResolutionConfig(..., relative_disruption_fraction=1e-4)`` to
+        also use SatGen's relative disruption criterion. This is the
+        configuration under which Arborist reproduces SatGen (see the
+        Validation page of the documentation).
+
+        Syntax
+        ------
+            tree.evolve(physics=PhysicsConfig.satgen())
+        """
+        return cls(beta_DF=0.75, A_tidal=0.55, alpha_mode="conc",
+                   merger_crit=float("-inf"), coulomb_log_floor=None,
+                   release_on_host_termination=False)
 
     def describe(self) -> str:
         """Return a one-line, log-friendly summary of every physics

@@ -1,0 +1,83 @@
+# Contributing and code conventions
+
+Arborist aims to read the same everywhere. New code should follow these
+conventions; the test suite and this documentation assume them.
+
+## Layout
+
+- One concept per module; module names are nouns (`orbit`, `green`) or,
+  for the top-level steps, verbs (`grow`, `evolve`).
+- Physics lives in the package (`src/arborist`); scripts that *use* it
+  live in `tutorials/`, `projects/` and `benchmarks/`.
+- A model that has a scalar and a batched form keeps both: the scalar form
+  is the readable reference (`Orbit.integrate`, `GvdBTidalTrack.tidal_radius`),
+  the batched form is the fast path (`integrate_orbits`, `king62_tidal_radii`),
+  and a test checks that they agree.
+- Free parameters belong in a config dataclass (`ResolutionConfig`,
+  `PhysicsConfig`), never in module constants a user cannot see. Every
+  config is saved with the tree.
+
+## Units
+
+Masses in $M_\odot/h$, lengths in kpc/$h$, velocities in physical kpc/Gyr,
+times in Gyr. A potential's native methods use these units; its
+`*_physical` methods take and return physical kpc and $M_\odot$. Name a
+variable after its units when it is ambiguous (`r_phys`, `r_nat`,
+`spatial_resolution_kpc_h`).
+
+## Docstrings
+
+NumPy style, so they render on this site:
+
+```python
+def king62_tidal_radii(xv, hosts, subhalos, prev_lt, r_min, h):
+    """
+    One-line summary in the imperative or as a noun phrase.
+
+    Longer description: what it computes and any assumption a caller
+    must know.
+
+    Syntax
+    ------
+        lt, tdyn = king62_tidal_radii(xv, hosts, subs, prev_lt, r_min, h)
+
+    Parameters
+    ----------
+    xv : ndarray, shape (n, 6)
+        Meaning [units].
+
+    Returns
+    -------
+    lt : ndarray, shape (n,)
+        Meaning [units].
+    """
+```
+
+- Every module starts with a docstring that says what it is for and ends
+  with a **References** section listing the papers its models come from.
+- Give units in square brackets for every physical quantity.
+- Docstrings describe the code as it is. Development history (dates,
+  decisions, earlier bugs) belongs in commit messages and `CHANGELOG.md`.
+- Compare with SatGen only where it helps a user, e.g. "matches SatGen's
+  `evolve.msub`" in a function that ports it.
+
+## Tests
+
+Every change comes with a test in `tests/`. Run the suite with
+
+```bash
+pip install -e ".[dev]"
+pytest tests
+```
+
+Comparisons with SatGen's own code, which need a SatGen checkout, live in
+`validation/` and are not part of the test suite.
+
+## Building the documentation
+
+```bash
+pip install -e ".[docs]"
+sphinx-build -b html docs docs/_build/html
+```
+
+Read the Docs builds the site from `.readthedocs.yaml` on every push.

@@ -14,11 +14,12 @@ spuriously lost it to finite force/mass resolution -- useful for
 comparing an Arborist prediction against simulated populations (e.g.
 for a lensing forecast) on equal footing.
 
-`apply_artificial_disruption` runs AUTOMATICALLY as the last step of
-every `Tree.evolve()` call (2026-09-18) -- there is no longer a
-separate post-processing call a project script needs to remember to
-make. Calling it directly (e.g. to re-flag an already-evolved tree
-with a different seed) is still supported for standalone/advanced use.
+`arborist.evolve.evolve_tree` draws each subhalo's disruption mass
+(`draw_disruption_mass`) when it is accreted and sets the flag the
+first step its bound mass falls below it; the flag never changes the
+evolution. `apply_artificial_disruption` applies the same model to an
+already-evolved tree as a separate pass, e.g. to re-flag it with a
+different seed.
 
 Reference
 ---------
@@ -35,32 +36,19 @@ tree's `Subhalo.bound_mass_history` -- it does NOT require re-growing
 or re-evolving anything, and never mutates `status`/`termination_reason`.
 
 Ported from this project's SatGen-lineage codebase's
-`jsm_ancillary.artificial_disruption()`. Verified against the
-published paper on 2026-09-14 (Eq. 13's functional form and its
+`jsm_ancillary.artificial_disruption()`, and checked against the
+published paper (Eq. 13's functional form and its
 maximum-likelihood constants (A,B,C,D,E,F) = (3.08, -3.26, -8.89, 0.38,
 -0.51, 0.40) both match exactly).
 
-Calibration floor (2026-09-18 design decision -- SKIP, don't apply)
---------------------------------------------------------------------
+Calibration floor: the model is not applied below it
+------------------------------------------------------
 The fit is against Bolshoi subhalos and doesn't probe much below
 log10(m_acc [Msun/h]) ~ 10; below that, Eq. 13's raw formula is also
 symmetric about log10(m)=8.89 and rises again -- an extrapolation
 artifact, not a calibrated prediction.
 
-An earlier version of this module (2026-09-14) drew a disruption mass
-and set the flag anyway for a subhalo below this floor, just logging
-an aggregate warning that the draw was an extrapolation -- the SatGen
-port this was ported from instead hard-clips both mu and sigma at
-their value AT the boundary (`sigma[mask] = 0.21760472...`, with a
-matching `mu[mask] = ...` line present but commented out, so SatGen's
-own actual behavior ends up inconsistent -- sigma clipped, mu not).
-
-Sebastian, 2026-09-18, revising that 2026-09-14 choice now that this
-pass runs automatically inside every `Tree.evolve()` call rather than
-being an opt-in step a project script chooses to invoke: "if a
-subhalo falls below the 1e10 floor we should not apply the model.
-simple as that." `apply_artificial_disruption` below now does exactly
-that: a subhalo with `log10(accretion_mass) < LOG_M_CALIBRATION_FLOOR`
+So the model is not applied below the floor: a subhalo with `log10(accretion_mass) < LOG_M_CALIBRATION_FLOOR`
 is skipped entirely -- no draw is made, and it's left in exactly the
 same state as a subhalo `evolve()` never reached
 (`artificially_disrupted = False`, `artificial_disruption_mass =
@@ -147,11 +135,9 @@ def draw_disruption_mass(m_acc, c_acc, rng: np.random.Generator):
 
 def apply_artificial_disruption(tree, seed: Optional[int] = None) -> int:
     """
-    Post-process an EVOLVED `tree` (`Tree.evolve()` must already have
-    been called -- and, as of 2026-09-18, already calls this
-    automatically as its own last step; this function stays available
-    separately for standalone/advanced use, e.g. re-flagging an
-    already-evolved tree with a different seed). Flags every subhalo
+    Post-process an evolved `tree`. `Tree.evolve()` already sets these
+    flags while evolving; use this to re-flag an evolved tree, e.g.
+    with a different seed. Flags every subhalo
     whose `bound_mass_history` ever fell below its own drawn
     artificial-disruption mass. Sets, on each `Subhalo`:
 

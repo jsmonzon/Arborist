@@ -95,8 +95,7 @@ class NFW(Potential):
     docstring): each converts a PHYSICAL radius to this class's native
     kpc/h convention, calls the native method, and applies whatever
     h-correction that native method's return value needs (verified
-    numerically against SatGen's own `profiles.NFW`, not just derived
-    by hand -- see `arborist_progress.md`). Everything else on this
+    numerically against SatGen's own `profiles.NFW`). Everything else on this
     class takes/returns kpc/h, full stop, no exceptions -- these four
     are the only physical-unit entry points, and their names say so.
     """

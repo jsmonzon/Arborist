@@ -21,14 +21,12 @@ planning discussion:
       group, holding only its own lifetime-length time series (no
       ``-99``-padded ``(Nmax, Nz)`` arrays, no dead rows).
 
-Scope of this first version ("simple per-tree HDF5", per the
-2026-09-10 AskUserQuestion decision -- the flat-columnar `Forest`
-schema for saving thousands of trees at once is deferred, see
-`arborist.forest`): this round-trips every bookkeeping field on `Tree`/
+Scope (one file per tree; a columnar format for saving thousands of
+trees in one file is not implemented): this round-trips every bookkeeping field on `Tree`/
 `Host`/`Subhalo` -- structure, status, mass histories (both pre-infall
 `mass_history` and post-infall `bound_mass_history`), the full post-
 infall PHASE-SPACE trajectory (`position_history`/`velocity_history`/
-`current_host_history`/`dynamical_order_history`, added 2026-09-14 --
+`current_host_history`/`dynamical_order_history` --
 see `Subhalo`'s class docstring), and the final bound-fraction/rmax/
 Vmax of each subhalo's tidal track -- but does NOT reconstruct LIVE
 `Orbit`/`Green` objects on `load_tree`. A loaded `Subhalo.orbit`/
@@ -42,6 +40,8 @@ live tree back.)
 
 Schema
 ------
+::
+
     /                       (attrs: seed, evolve_seed, ad_seed, arborist_version,
                              target_mass, z0, zmax,
                              cosmology_h, cosmology_Om0, cosmology_Ob0,
@@ -72,8 +72,7 @@ Schema
                              became a subhalo of its own immediate
                              parent -- equal to accretion_redshift
                              itself for an order-1 subhalo; see
-                             Subhalo.z_acc_proper's docstring -- added
-                             2026-09-24), n_jump,
+                             Subhalo.z_acc_proper's docstring), n_jump,
                              final_bound_mass, final_bound_fraction,
                              final_rmax_kpc_h, final_vmax_kpc_per_gyr,
                              final_r_peri_kpc_h, final_r_apo_kpc_h --
@@ -98,7 +97,7 @@ Schema
                              infall PHASE-SPACE trajectory, index-
                              aligned 1:1 with bound_mass_history/
                              bound_redshift_history, from Tree.evolve()
-                             -- added 2026-09-14, omitted under the
+                             -- omitted under the
                              same condition as bound_mass_history.
                              current_host_history uses the SAME
                              topological indexing as current_host_index

@@ -3,7 +3,7 @@ arborist.core.tree
 ===================
 
 `Tree` is the single container object for one merger tree: a `Host`
-plus all of its `Subhalo`s, related by parentage in a directed graph.
+plus all of its `Subhalo` objects, related by parentage in a directed graph.
 
 This replaces SatGen's convention of a dense ``(Nmax, Nz)`` numpy array
 per quantity (``mass``, ``order``, ``ParentID``, ...), padded with -99
@@ -288,11 +288,8 @@ class Tree:
 
         Reads directly from each `Subhalo`'s own persisted
         `position_history`/`velocity_history`/`current_host_history`/
-        `dynamical_order_history` (2026-09-14 -- previously this
-        needed `evolve(record_trajectory=True)` and an ephemeral,
-        NOT-persisted `Tree._trajectory`; that mechanism is gone now
-        that every `evolve()` call records this data as standard,
-        HDF5-persisted `Subhalo` state). Works identically whether
+        `dynamical_order_history`, which every `evolve()` call records
+        and every save keeps. Works identically whether
         `self` was just evolved in this process or freshly loaded via
         `Tree.load` -- the only requirement is that `evolve()` has run
         at some point (raises `RuntimeError` otherwise, e.g. for a
@@ -416,8 +413,7 @@ class Tree:
         fraction at `step` is just
         ``bound_mass_history[step] / accretion_mass`` -- so nothing
         beyond what `Tree.evolve()` already records is needed; there's
-        no separate rmax/Vmax/density history to persist (see the
-        2026-09-14 "density profile reconstruction" discussion).
+        no separate density history to persist.
 
         Parameters
         ----------
@@ -702,23 +698,20 @@ class Tree:
         and-reloaded tree can be re-rendered just as well as one still
         live in memory (different `start_z`, colors, etc. -- no
         re-integration needed either way). Position/velocity history
-        is now standard, HDF5-persisted `Subhalo` state (2026-09-14) --
-        see that class's docstring.
+        is saved with every evolved tree (see `Subhalo`).
 
         Coordinate frame -- stitched, not raw
         --------------------------------------
-        `self._trajectory` stores each subhalo's position RELATIVE TO
+        Each subhalo's `position_history` stores its position RELATIVE TO
         `current_host` at that step (exactly what `sub.orbit.xv`
         itself is, since that's the frame the orbit is literally
         integrated in). For an order-1 subhalo `current_host` IS the
         host, so that's already a host-frame position. But for an
         order>=2 subhalo that hasn't (yet, or ever) been released to
-        the host directly (`Tree._maybe_release`), `current_host` is
+        the host directly (a release in `arborist.evolve`), `current_host` is
         another, still-alive, `Subhalo` -- so its raw recorded position
         is relative to THAT subhalo, not the host. Plotting those raw
-        coordinates directly (as the pre-2026-09-11 version of
-        `scripts/movie_single_host.py` did) silently mis-places every
-        such subhalo.
+        coordinates directly would mis-place every such subhalo.
 
         This method fixes that by STITCHING every position into the
         host's own frame before plotting, mirroring SatGen's own
@@ -732,7 +725,7 @@ class Tree:
         ITSELF since disrupted (Arborist lets a child go on orbiting a
         disrupted parent's frozen, no-longer-updated `Green` potential
         -- see `Tree._potential_of` -- rather than reassigning it, and
-        a disrupted node stops being recorded in `self._trajectory`
+        a disrupted node stops being recorded in its histories
         the instant it disrupts). When that ancestor is missing from
         the current frame, its LAST recorded stitched position is
         reused as a frozen anchor -- consistent with the potential it's
@@ -767,7 +760,7 @@ class Tree:
             Playback frames per second.
         start_z : float, optional
             Don't render frames earlier (higher-z) than this. Defaults
-            to the highest z at which `self._trajectory` actually has
+            to the highest z at which the histories actually have
             at least one recorded subhalo -- i.e. skips the leading
             stretch of frames that are empty simply because nothing
             has been accreted yet.
@@ -817,15 +810,15 @@ class Tree:
             stitched_frames = self._stitched_trajectory()
         except RuntimeError:
             raise RuntimeError(
-                "Tree.animate_accretion() needs a recorded trajectory -- call "
-                "tree.evolve(..., record_trajectory=True) first (re-running "
-                "evolve() with the same seed reproduces the same evolution)."
+                "Tree.animate_accretion() needs an evolved tree: call "
+                "tree.evolve() first (or load a tree that was saved after "
+                "evolving)."
             )
 
         if max_order_colored is None:
             # Default: the actual highest dynamical_order ever recorded
             # (always seen at a subhalo's own accretion step, since order
-            # only ever decreases via Tree._maybe_release afterward) -- not
+            # only ever decreases via a release in arborist.evolve afterward) -- not
             # a fixed constant, so the colorbar never shows an order this
             # particular tree/run never reaches.
             all_orders_seen = [
@@ -1090,7 +1083,7 @@ class Tree:
         Plot one subhalo's own history across four panels sharing a
         log10(1+z) x-axis (this project's redshift-axis convention --
         see `Tree.draw`): mass (the combined `full_mass_history`, host
-        mass shown for scale), bound fraction, |r| from the host
+        mass shown for scale), bound fraction, ``|r|`` from the host
         center (STITCHED into the host's own frame -- see
         `Tree.animate_accretion`'s docstring for why; needs
         `evolve()` to have been run, silently skipped otherwise),
