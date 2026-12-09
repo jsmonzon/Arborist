@@ -7,16 +7,13 @@ nothing else. This is the smallest possible end-to-end Arborist run:
 `grow_tree()` + `Tree.evolve()` + `Tree.save()`, the same three calls
 every `projects/*/run.py` script wraps in multiprocessing and a
 params.yaml -- with none of that scaffolding, so it's a plain read
-top-to-bottom for anyone new to the package. See `projects/symphony_mw`
-and `projects/cluster_lensing` for the production versions of this
+top-to-bottom for anyone new to the package. See `projects/symphony_calibration`
+for a production version of this
 same pattern (many trees, parallelized, driven by a config file).
 
 Every value below is a plain module-level constant rather than a CLI
 flag or a params.yaml -- edit this file directly to change what it
-grows. The cosmology/resolution-fraction convention here matches
-`projects/symphony_mw/params.yaml` (a Symphony-MW-like host); swap in
-`projects/cluster_lensing/params.yaml`'s values instead for a
-cluster-mass example.
+grows. The cosmology is the Symphony Milky-Way suite's.
 
 Usage
 -----
@@ -62,14 +59,11 @@ TARGET_MASS = 8.0e11  # Msun/h, host mass at Z0 -- a Symphony-MW-like host
 Z0 = 0.0               # redshift TARGET_MASS is defined at
 ZMAX = 20.0            # grow branches back to this redshift
 
-# Symphony-MW suite cosmology (projects/symphony_mw/params.yaml) --
-# swap for projects/cluster_lensing/params.yaml's Planck 2018 values
-# for a cluster-mass example instead.
+# Symphony-MW suite cosmology.
 COSMOLOGY_KWARGS = dict(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
 
-# Same fraction-of-target-mass convention as both projects/*/params.yaml
-# -- see projects/symphony_mw/README.md, "A note on resolution units",
-# for why this is NOT a literal port of SatGen's phi_res.
+# Both resolution masses as fractions of the host mass. These are absolute
+# floors, not SatGen's phi_res (a fraction of each subhalo's own mass).
 LEAF_MASS_RESOLUTION_FRACTION = 1.0e-3
 DISRUPTION_MASS_RESOLUTION_FRACTION = 1.0e-3
 SPATIAL_RESOLUTION_KPC_H = 1.0e-3
@@ -80,9 +74,7 @@ RESOLUTION = ResolutionConfig(
     spatial_resolution_kpc_h=SPATIAL_RESOLUTION_KPC_H,
 )
 
-# ParkinsonParams left at grow_tree()'s own default (Benson+21
-# recalibration) -- neither projects/symphony_mw nor cluster_lensing
-# overrides it either.
+# ParkinsonParams left at grow_tree()'s own default.
 
 # PhysicsConfig at Arborist's production defaults (matching SatGen's
 # own jsm_SubEvo.py choices), EXCEPT min_tidal_radius_kpc_h, which is

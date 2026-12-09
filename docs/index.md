@@ -34,6 +34,7 @@ tree.save("tree.h5")
 - **How the pieces fit together:** {doc}`workflow`.
 - **What the code computes, and from which papers:** {doc}`physics`.
 - **How we know it is right:** {doc}`validation`.
+- **Every setting and its default:** {doc}`parameters`.
 - **Every class and function:** {doc}`api/index`.
 
 ```{toctree}
@@ -79,6 +80,7 @@ references
 :hidden:
 :caption: Reference
 
+parameters
 api/index
 contributing
 changelog

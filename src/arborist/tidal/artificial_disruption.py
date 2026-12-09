@@ -60,10 +60,10 @@ call, so it's visible without being persisted per-subhalo.
 `LOG_M_CALIBRATION_FLOOR` is public so standalone callers can make the
 same check themselves.
 
-In practice, this means cluster-mass hosts (`projects/cluster_lensing`)
+In practice, this means cluster-mass hosts
 get real, meaningful flags -- essentially all their subhalos clear the
 floor -- while a typical Milky-Way-mass host's subhalo population
-(`projects/symphony_mw`) mostly doesn't, since most MW subhalos accrete
+mostly doesn't, since most MW subhalos accrete
 below 1e10 Msun/h. That's an emergent consequence of where the
 calibration floor happens to sit relative to each regime's typical
 subhalo masses, not a per-project special case in the code -- the rare

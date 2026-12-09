@@ -1,7 +1,8 @@
 # Configuration
 
 Every number that controls a run lives in one of four objects. All of
-them are saved with the tree.
+them are saved with the tree. {doc}`../parameters` lists every setting and
+its default in one table.
 
 ## Cosmology
 

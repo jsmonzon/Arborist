@@ -1,81 +1,49 @@
 # Core concepts
 
-Arborist models a merger tree with four kinds of object.
+The words the rest of these docs use, in one place.
 
-```{list-table}
-:header-rows: 1
-:widths: 18 82
+## Objects
 
-* - Object
-  - What it is
-* - {class}`~arborist.core.tree.Tree`
-  - One merger tree: a [networkx](https://networkx.org) directed graph
-    whose root is the host and whose other nodes are subhalos. Edges
-    point from a host to the subhalos that fell directly into it. It
-    also stores the configuration it was grown and evolved with, and
-    has the save, load and plotting methods.
-* - {class}`~arborist.core.host.Host`
-  - The central halo: its mass-accretion history and concentration on
-    the tree's redshift grid, and its {class}`~arborist.potentials.nfw.NFW`
-    potential at any of those redshifts (`Host.potential_at`). The
-    host's redshift grid is the time grid of the whole tree.
-* - {class}`~arborist.core.subhalo.Subhalo`
-  - One branch: its parent, its mass history before infall, its
-    accretion mass, concentration and redshift, its orbit at infall,
-    and, after evolution, its histories and final `status`.
-* - {class}`~arborist.core.orbit.Orbit`
-  - One subhalo's phase-space position relative to its current host,
-    and the integrator that moves it.
-```
-
-## Order and hosts
-
-A subhalo's **order** is its depth in the tree at accretion: order 1 fell
-directly into the host, order 2 into an order-1 subhalo, and so on. During
-evolution a subhalo can be *released* from its parent to its grandparent,
-so its **current host** and **dynamical order** can change;
-`Subhalo.current_host` and `Subhalo.dynamical_order` track that, and
-`current_host_history` records it at every step.
-
-## Status
-
-{class}`~arborist.core.subhalo.Status` is an explicit attribute rather
-than something inferred from sentinel values:
-
-| Status | Meaning |
+| Term | Meaning |
 |---|---|
-| `UNBORN` | not yet accreted (before evolution, or before its accretion step) |
-| `SURVIVING` | bound mass above the disruption floor |
-| `DISRUPTED` | stripped to the disruption floor; evolution stopped |
-| `MERGED` | coalesced with its host (`PhysicsConfig.merger_crit`); evolution stopped |
+| {class}`~arborist.core.tree.Tree` | One merger tree: the host and every subhalo that fell into it. Grown, evolved, saved and loaded as one unit. |
+| {class}`~arborist.core.host.Host` | The central halo at the root of the tree. Its redshift grid is the tree's time grid. |
+| {class}`~arborist.core.subhalo.Subhalo` | One branch of the tree: a halo that fell into the host or into another subhalo. |
+| {class}`~arborist.core.orbit.Orbit` | A subhalo's position and velocity relative to the halo it orbits. |
+| {class}`~arborist.forest.Forest` | Many independent trees of the same host mass, run one tree per core. |
 
-`Subhalo.termination_reason` says which rule ended a subhalo's evolution.
+## Words used for subhalos
+
+order
+: How deep in the tree a subhalo sits. Order 1 fell straight into the host,
+  order 2 into an order-1 subhalo, and so on.
+
+accretion (infall)
+: The moment a subhalo falls into its parent. Its *accretion mass* and
+  *accretion redshift* are recorded then.
+
+current host
+: The halo a subhalo is orbiting right now. It starts as the parent, but a
+  subhalo can be *released* to its grandparent during evolution.
+
+bound mass
+: The mass a subhalo keeps after tidal stripping.
+
+status
+: What happened to a subhalo by the end of the run:
+  `SURVIVING`, `DISRUPTED` (stripped below the disruption mass), `MERGED`
+  (sank into the centre of its host) or `UNBORN` (not yet accreted).
+
+## Two steps
+
+1. **Grow** ({func}`~arborist.grow.grow_tree`): build the merger history
+   (who fell into whom, when, with what mass and concentration) and give each
+   subhalo an orbit at infall.
+2. **Evolve** ({meth}`Tree.evolve <arborist.core.tree.Tree.evolve>`): follow
+   every orbit under gravity and dynamical friction, strip mass with tides,
+   and decide each subhalo's fate.
 
 ## Units
 
-| Quantity | Unit |
-|---|---|
-| mass | $M_\odot/h$ |
-| length, position | kpc/$h$ |
-| velocity | kpc/Gyr, physical (not $h$-scaled) |
-| time | Gyr |
-
-Potentials have *native* methods (`density`, `enclosed_mass`, `fgrav`, …)
-that work in these units, and generated `*_physical` twins
-(`density_physical`, …) that take and return physical kpc and $M_\odot$.
-The orbit integrator works in physical units internally.
-
-## Potentials
-
-Every density profile implements {class}`~arborist.potentials.base.Potential`.
-Two exist:
-
-- {class}`~arborist.potentials.nfw.NFW` (Navarro, Frenk & White 1997):
-  the host, and subhalos before infall.
-- {class}`~arborist.potentials.green.Green` (Green & van den Bosch 2019):
-  an NFW halo after tidal stripping, as a function of its bound fraction.
-  Every subhalo carries one from accretion on, and it is the potential its
-  own subhalos orbit in.
-
-Both are spherical, which lets the orbit be integrated in its orbital
-plane (see {doc}`evolving`).
+Masses are in $M_\odot/h$, lengths in kpc/$h$, velocities in kpc/Gyr
+(physical) and times in Gyr. See {doc}`output` for every stored quantity.
