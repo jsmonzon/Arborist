@@ -15,12 +15,14 @@ extensions = [
     "sphinx.ext.mathjax",
     "sphinx.ext.viewcode",
     "sphinx.ext.napoleon",
-    "myst_parser",
+    "myst_nb",
     "sphinx_copybutton",
 ]
 
-source_suffix = {".rst": "restructuredtext", ".md": "markdown"}
-exclude_patterns = ["_build"]
+exclude_patterns = ["_build", "**.ipynb_checkpoints"]
+
+# Notebooks are shown with their saved outputs; nothing is executed on Read the Docs.
+nb_execution_mode = "off"
 
 # MyST: $...$ math, ::: fences, definition lists
 myst_enable_extensions = ["dollarmath", "colon_fence", "deflist"]

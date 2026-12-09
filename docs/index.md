@@ -61,6 +61,13 @@ user_guide/constrained
 
 ```{toctree}
 :hidden:
+:caption: Tutorials
+
+tutorials/start_up
+```
+
+```{toctree}
+:hidden:
 :caption: Background
 
 physics

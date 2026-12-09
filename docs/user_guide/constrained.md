@@ -55,34 +55,18 @@ acted in 8% of trees and a final merger was needed in 6%.
 
 ## Validation
 
-The test is brute force: grow many unconstrained trees, keep those in which
-a satellite of 0.8–1.25 × $10^{11}\,M_\odot/h$ fell in at $0.4<z<0.6$, and
-compare with trees constrained to a $10^{11}$ satellite at $z=0.5$
-($M_0=10^{12}\,M_\odot/h$). Reproduce with
-`benchmarks/constrained_vs_bruteforce.py`.
+Brute force: grow thousands of unconstrained $10^{12}\,M_\odot/h$ host main
+branches, keep those in which a satellite of 0.8–1.25 × $10^{11}\,M_\odot/h$
+merged at $0.4<z<0.6$, and compare their host mass-accretion histories with
+trees constrained to a $10^{11}$ satellite at $z=0.5$. The constrained trees
+reproduce the brute-force selection, and both differ from the unconstrained
+population: the constraint carries real information about the host's history.
+Reproduce with `benchmarks/constrained_vs_bruteforce.py mah` and `plot_mah`.
 
-```{image} ../_static/validation/constrained_vs_bruteforce.png
-:alt: Constrained trees against brute-force selection.
-:width: 100%
+```{image} ../_static/validation/constrained_mah.png
+:alt: Host mass-accretion histories of constrained and brute-force-selected trees.
+:width: 80%
 ```
-
-| Quantity | Brute force (151 of 2140 trees) | Constrained (220) | KS p |
-|---|---|---|---|
-| host $z_{50}$ | 1.00 | 1.02 | 0.45 |
-| $M_{\rm host}(z=1)/M_0$ | 0.499 | 0.502 | 0.99 |
-| $M_{\rm host}(z=2)/M_0$ | 0.232 | 0.226 | 0.90 |
-| other order-1 accretions above $10^{10}$ | 11 | 10 | 0.75 |
-| … of which after the satellite | 2 | 2 | 0.75 |
-| largest other accretion | 1.79e11 | 1.77e11 | 0.94 |
-| satellite's own subhalos | 7 | 6 | 0.78 |
-| satellite concentration | 8.98 | 9.15 | 0.53 |
-| host mass before the infall, main branch only (435 events in 6000 branches) | 8.23e11 | 8.34e11 | 0.76 |
-
-The host mass just after infall measured on the whole-tree grid (first panel,
-black) has a tail to low masses that the event cannot produce: a satellite is
-at most half its host. That tail is a measurement artifact of the output grid
-when another merger falls between grid points, so step 1 is tested on the
-main branch alone, at full time resolution (dashed), where it agrees.
 
 ## Limits
 

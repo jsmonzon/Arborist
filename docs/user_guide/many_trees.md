@@ -2,13 +2,19 @@
 
 ## How Arborist uses your cores
 
-- **One tree** always runs in one process. Growing it is fast, and its
-  evolution already uses all cores through numba's threaded kernels.
-- **Many trees** go through `Forest`. With `ncpus > 1` each tree runs in its
-  own worker process, and each worker uses one numba thread, so `ncpus`
-  workers use `ncpus` cores.
+Arborist natively runs **one tree per core**:
 
-Trees are independent, so the results never depend on `ncpus`.
+- **One tree** always runs in a single process. Growing and evolving one
+  tree is cheap, and its time steps must be done in order, so a tree is never
+  split across processes. (Its orbit and tidal kernels do use numba threads.)
+- **Multiprocessing only helps with several trees.** `Forest` (and
+  `run_in_parallel`) with `ncpus > 1` hands each tree to its own worker
+  process, one tree per core, and pins each worker to one numba thread so the
+  cores are not oversubscribed.
+
+Trees are independent, so the results never depend on `ncpus`. If you have
+one tree, `ncpus` does nothing for you; if you have many trees and spare
+cores, set `ncpus` to the number of cores.
 
 ## In a script: `Forest`
 
@@ -57,14 +63,7 @@ so no extra setup is needed.
 
 ## Production runs: `projects/`
 
-`projects/symphony_mw/` and `projects/cluster_lensing/` are complete
-production scripts: a `params.yaml` holding every setting, and a `run.py`
-that grows, evolves and saves each tree in parallel:
-
-```bash
-python projects/symphony_mw/run.py --params projects/symphony_mw/params.yaml --ncpus 8
-```
-
-Copy one of them as the starting point for a new project. The
-`params.yaml` is copied next to the output, so the output directory records
-how it was made.
+`projects/symphony_calibration/` is a complete production pipeline: a
+`params.yaml` holding every setting, scripts that run one
+(parameter point, host) task each through `Forest`, and SLURM array scripts.
+Copy it as the starting point for a new project.

@@ -277,7 +277,7 @@ class Forest:
             an explicit list of file paths (kept in the given order).
         ncpus : int, default 1
             Worker processes reading files at the same time.
-        pattern : str, default "*.h5"
+        pattern : str, default ``"*.h5"``
             Glob pattern used when `source` is a directory.
 
         Returns
