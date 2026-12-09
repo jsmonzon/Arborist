@@ -124,28 +124,34 @@ class _State:
             setattr(self, name, [])
 
 
-def _msub(sub, host_potential, track, alpha: float, dt: float, m_floor: float):
+def _strip(sub, lt: float, tdyn: float, alpha: float, dt: float, m_floor: float) -> float:
     """
-    One step of tidal stripping -- SatGen's `evolve.msub(s, p, xv, dt,
-    choice='King62', alpha=alpha)`: King62 tidal radius `l_t` at the
-    subhalo's current position, then
+    One step of tidal stripping given the tidal radius `lt` [kpc/h] and
+    the host's dynamical time `tdyn` [Gyr] at the subhalo's position
+    (SatGen's `evolve.msub(s, p, xv, dt, choice='King62', alpha=alpha)`):
 
         m_new = max(m - alpha (m - m(l_t)) dt / t_dyn,host,  m_floor)
 
     with no stripping at all if `l_t >= r_h`. Does not modify
     `sub.potential` (the new mass is applied at the start of the next
-    step -- see module docstring).
-
-    Returns `(m_new, l_t, t_dyn_host)` in [Msun/h, kpc/h, Gyr].
+    step -- see module docstring). Returns `m_new` [Msun/h].
     """
     s = sub.potential
-    lt = track.tidal_radius(sub, host_potential)  # also sets sub.last_tdyn_host
-    tdyn = sub.last_tdyn_host
     m = s.Mh
     if lt < s.rh:
         dm = alpha * (s.Mh - s.enclosed_mass(lt)) * dt / tdyn
         m = max(s.Mh - max(dm, 0.0), m_floor)
-    return m, lt, tdyn
+    return m
+
+
+def _msub(sub, host_potential, track, alpha: float, dt: float, m_floor: float):
+    """
+    `_strip` with the tidal radius from `track.tidal_radius` (the scalar
+    path). Returns `(m_new, l_t, t_dyn_host)` in [Msun/h, kpc/h, Gyr].
+    """
+    lt = track.tidal_radius(sub, host_potential)  # also sets sub.last_tdyn_host
+    tdyn = sub.last_tdyn_host
+    return _strip(sub, lt, tdyn, alpha, dt, m_floor), lt, tdyn
 
 
 def evolve_tree(
@@ -154,6 +160,8 @@ def evolve_tree(
     seed: Optional[int] = None,
     ad_seed: Optional[int] = None,
     release: bool = True,
+    integrator: str = "batched",
+    backend: str = "auto",
 ) -> None:
     """
     Evolve every subhalo of `tree` in place (see module docstring).
@@ -179,6 +187,14 @@ def evolve_tree(
         release: set False to switch order releases off entirely (the
             only stochastic step), e.g. for a deterministic comparison
             against SatGen run the same way.
+        integrator: "batched" (default) advances every orbit of a round
+            together with `arborist.core.orbit_batch.integrate_orbits`;
+            "scalar" calls `Orbit.integrate` (scipy's dopri5) once per
+            subhalo. Both run the same algorithm and agree to round-off
+            (see `tests/test_evolve_batched.py`); "scalar" is kept as
+            the reference implementation.
+        backend: "auto", "numpy" or "numba", passed to `integrate_orbits`
+            when `integrator="batched"`.
 
     Sets on `tree`: `physics_config`, `evolve_seed`, `ad_seed`,
     `tidal_radius_floor_kpc_h`. Sets on
@@ -188,13 +204,19 @@ def evolve_tree(
     from colossus.halo import mass_so
 
     from arborist.core.orbit import Orbit, _cylindrical_to_cartesian, add_cylindrical_vectors
+    from arborist.core.orbit_batch import integrate_orbits
+    from arborist.tidal.batch import HAVE_NUMBA, king62_tidal_radii
     from arborist.potentials.green import _FBV_MIN, Green
     from arborist.tidal.artificial_disruption import (
         LOG_M_CALIBRATION_FLOOR, draw_disruption_mass,
     )
     from arborist.tidal.gvdb import GvdBTidalTrack, alpha_from_concentration
 
+    if integrator not in ("batched", "scalar"):
+        raise ValueError(f"integrator must be 'batched' or 'scalar', not {integrator!r}")
     physics = physics or PhysicsConfig()
+    # the compiled tidal-radius kernel needs numba and the King62 track
+    batched_tides = (integrator == "batched" and backend != "numpy" and HAVE_NUMBA)
     tree.physics_config = physics
     tree.evolve_seed = seed
     tree.ad_seed = ad_seed
@@ -335,6 +357,9 @@ def evolve_tree(
         dt = float(t_grid[iz - 1] - t_grid[iz])
         host_potential = host.potential_at(z_now)
         pre_infall = {}  # NFWs of not-yet-accreted parents, this step
+        # one uniform per subhalo per step for the release draw, so the
+        # outcome does not depend on the order subhalos are processed in
+        release_draws = rng.random(len(order)) if release else None
 
         def potential_of(node):
             if node is host:
@@ -345,18 +370,18 @@ def evolve_tree(
                 pre_infall[node] = tree._potential_of(node, z_now)
             return pre_infall[node]
 
-        for sub in order:
+        def prepare(sub):
+            """Steps 1-2 for one subhalo. Returns True if it still has to
+            be stripped and moved this step."""
             st = state.get(sub)
 
             # -- 1. accretion ------------------------------------------
             if st is None:
-                if accretion_iz[sub] != iz:
-                    continue
                 if not np.all(np.isfinite(sub.phase_space_coords)):
                     # SatGen drops these branches too (jsm_SubEvo.py).
                     counts["nan_coords"] += 1
                     log.warning("%r: NaN infall coordinates, not evolved", sub)
-                    continue
+                    return False
                 sub.potential = Green(
                     accretion_mass=sub.accretion_mass,
                     accretion_concentration=sub.accretion_concentration,
@@ -403,23 +428,39 @@ def evolve_tree(
                 # Still a host for its own children: SatGen keeps
                 # computing alpha and tdyn (at Rres) for their release.
                 st.tdyn = p.tdyn_physical(r_res / h)
-                continue
+                return False
+            return True
+
+        def strip_or_queue(sub, jobs):
+            """Steps 3-4 for one subhalo, once its tidal radius is known
+            (`sub.last_tidal_radius`/`last_tdyn_host`), except the orbit
+            integration itself, which is queued in `jobs`. Returns the
+            values steps 5-6 need."""
+            st = state[sub]
+            s = sub.potential
+            p = potential_of(sub.current_host)
 
             # -- 3. tidal stripping (SatGen evolve.msub) -------------------
             m_old = s.Mh
-            m, lt, st.tdyn = _msub(sub, p, track, st.alpha, dt, st.m_floor)
+            lt, st.tdyn = sub.last_tidal_radius, sub.last_tdyn_host
+            m = _strip(sub, lt, st.tdyn, st.alpha, dt, st.m_floor)
             st.last_lt = lt
             sub.last_alpha = st.alpha
             st.pending_mass = m
 
-            # -- 4. orbit, or disruption ------------------------------------
+            # -- 4. queue the orbit, or disrupt -----------------------------
             disrupted = m <= st.m_floor
             sub.orbit.potential = p
             if disrupted:
                 sub.final_r_peri, sub.final_r_apo = sub.apo_peri()  # last real position
                 sub.orbit.xv = np.array([r_res, 0.0, 0.0, 0.0, 0.0, 0.0])
             else:
-                sub.orbit.integrate(dt, mass=m_old)
+                jobs.append((sub, m_old))
+            return m, lt, disrupted
+
+        def release_and_record(sub, m, lt, disrupted):
+            """Steps 5-6 for one subhalo, after its orbit is integrated."""
+            st = state[sub]
 
             # -- 5. release to the grandparent -------------------------------
             parent = sub.current_host
@@ -427,7 +468,8 @@ def evolve_tree(
             if release and pst is not None:
                 xv = sub.orbit.xv
                 r = np.hypot(xv[0], xv[2])
-                if r > pst.release_radius and rng.random() < pst.alpha * dt / pst.tdyn:
+                u = release_draws[index_of[sub]]
+                if r > pst.release_radius and u < pst.alpha * dt / pst.tdyn:
                     if parent.current_host is pst.host_start:
                         new_xv = add_cylindrical_vectors(xv, parent.orbit.xv)
                     else:  # parent itself was released this step
@@ -435,9 +477,9 @@ def evolve_tree(
                     rehost(sub, pst.host_start, new_xv)
                     counts["released"] += 1
                     # SatGen's ejected_mass bucket: remove the released
-                    # mass from the ex-parent (its most recent row too).
-                    # (clipped at the floor, but never raised above its
-                    # current value -- a host accreted below the floor)
+                    # mass from the ex-parent (its most recent row too),
+                    # clipped at the floor but never raised above its
+                    # current value (a host accreted below the floor).
                     pst.pending_mass = max(pst.pending_mass - m,
                                            min(pst.m_floor, pst.pending_mass))
                     if not pst.terminated:
@@ -458,6 +500,56 @@ def evolve_tree(
                 sub.artificially_disrupted = True
                 sub.artificial_disruption_redshift = z_next
                 counts["ad"] += 1
+
+        # Subhalos taking part in this step, in parent-before-child order.
+        pending = [sub for sub in order if sub in state or accretion_iz[sub] == iz]
+        while pending:
+            # A round is every pending subhalo whose current host has
+            # already finished this step (or is not part of it). Within
+            # a round the orbits are independent, so they are integrated
+            # together; rounds follow the dependency order.
+            waiting = set(pending)
+            ready = [sub for sub in pending if sub.current_host not in waiting]
+            if not ready:  # cannot happen: hosts always precede their subhalos
+                raise RuntimeError("evolve_tree: circular host assignment")
+            pending = [sub for sub in pending if sub.current_host in waiting]
+
+            moving = [sub for sub in ready if prepare(sub)]
+            if moving and batched_tides:
+                lts, tdyns = king62_tidal_radii(
+                    np.array([sub.orbit.xv for sub in moving]),
+                    [potential_of(sub.current_host) for sub in moving],
+                    [sub.potential for sub in moving],
+                    np.array([np.nan if sub.last_tidal_radius is None else sub.last_tidal_radius
+                              for sub in moving]),
+                    r_res, h,
+                )
+                for sub, lt, tdyn in zip(moving, lts, tdyns):
+                    sub.last_tidal_radius, sub.last_tdyn_host = float(lt), float(tdyn)
+            else:
+                for sub in moving:
+                    track.tidal_radius(sub, potential_of(sub.current_host))
+            jobs = []
+            stepped = [(sub, strip_or_queue(sub, jobs)) for sub in moving]
+            if jobs:
+                subs = [job[0] for job in jobs]
+                if integrator == "batched":
+                    xv_new = integrate_orbits(
+                        np.array([sub.orbit.xv for sub in subs]),
+                        [sub.orbit.potential for sub in subs], dt,
+                        np.array([job[1] for job in jobs]), h=h,
+                        beta_DF=physics.beta_DF, lnL_floor=physics.coulomb_log_floor,
+                        backend=backend,
+                    )
+                    for sub, xv in zip(subs, xv_new):
+                        sub.orbit.xv = xv
+                        sub.orbit.t += dt
+                else:
+                    for sub, m_old in jobs:
+                        sub.orbit.integrate(dt, mass=m_old)
+            for sub, out in stepped:
+                release_and_record(sub, *out)
+
 
     # ---- finalize ----------------------------------------------------
     for sub, st in state.items():

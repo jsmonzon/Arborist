@@ -242,6 +242,8 @@ class Tree:
         physics=None,
         seed: Optional[int] = None,
         ad_seed: Optional[int] = None,
+        integrator: str = "batched",
+        backend: str = "auto",
     ) -> None:
         """
         Integrate every subhalo's orbit and apply tidal stripping in
@@ -259,10 +261,18 @@ class Tree:
             Seed for the stochastic release draws.
         ad_seed : int, optional
             Seed for the artificial-disruption mass draws.
+        integrator : {"batched", "scalar"}
+            "batched" (default) integrates all independent orbits of a
+            step together; "scalar" integrates them one at a time with
+            scipy. Same results to round-off.
+        backend : {"auto", "numpy", "numba"}
+            Backend of the batched integrator ("auto": numba if
+            installed).
         """
         from arborist.evolve import evolve_tree
 
-        evolve_tree(self, physics=physics, seed=seed, ad_seed=ad_seed)
+        evolve_tree(self, physics=physics, seed=seed, ad_seed=ad_seed,
+                    integrator=integrator, backend=backend)
 
     def _stitched_trajectory(self) -> dict:
         """
