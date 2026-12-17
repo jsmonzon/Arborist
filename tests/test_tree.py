@@ -692,3 +692,76 @@ def test_final_r_peri_apo_immune_to_parents_continued_stripping_after_child_disr
         or not (np.isfinite(naive_r_apo) and np.isclose(naive_r_apo, frozen_r_apo))
     )
     assert disagrees
+
+
+def _tree_with_a_preprocessed_subhalo():
+    """A child accreted by its parent at z ~ 2, while the parent is still
+    in the field; the pair falls into the host at z ~ 1 and is outside the
+    virial radius at z = 0. Histories are written by hand."""
+    from arborist import build_cosmology
+
+    host = _make_host()
+    host.cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
+    host.concentration = np.full(host.mass.shape, 10.0)
+    tree = Tree(host, resolution=_TEST_RESOLUTION)
+    z = host.redshift
+    i_parent, i_child = 12, 25
+    r_vir = host.potential_at(0.0).halo_radius
+    parent, child = Subhalo(z[i_parent], 1e11, 8.0), Subhalo(z[i_child], 1e9, 12.0)
+    tree.add_subhalo(parent)
+    tree.add_subhalo(child, parent=parent)
+    # parent: along x, from the centre region out to 1.2 r_vir at z = 0
+    x_parent = np.linspace(0.1, 1.2, i_parent + 1) * r_vir
+    for sub, first, position in (
+        (parent, i_parent, np.column_stack([x_parent, 0 * x_parent, 0 * x_parent])),
+        (child, i_child, np.tile([-0.25 * r_vir, 0.0, 0.0], (i_child + 1, 1))),
+    ):
+        n = first + 1
+        sub.status = Status.SURVIVING
+        sub.redshift_history = z[first:].copy()
+        sub.mass_history = np.geomspace(sub.accretion_mass, 1e8, len(z) - first)
+        sub.bound_redshift_history = z[:n][::-1].copy()
+        sub.bound_mass_history = np.full(n, sub.accretion_mass)
+        sub.position_history, sub.velocity_history = position, np.zeros((n, 3))
+        sub.current_host_history = np.full(n, -1 if sub is parent else list(tree).index(parent))
+        sub.dynamical_order_history = np.full(n, sub.order)
+    return tree, parent, child, i_parent, i_child, r_vir
+
+
+def test_preprocessed_subhalo_has_no_host_frame_position_before_its_group_falls_in():
+    """It used to be drawn at the host's centre until its parent fell in."""
+    tree, parent, child, i_parent, _i_child, r_vir = _tree_with_a_preprocessed_subhalo()
+    stitched = tree._stitched_trajectory()
+    assert max(stitched) == i_parent
+    for frame in stitched.values():
+        x = {entry[5]: entry[0] for entry in frame}
+        assert x[id(child)] == pytest.approx(x[id(parent)] - 0.25 * r_vir)
+
+
+def test_splashback_subhalos_are_judged_by_their_own_position():
+    """At z = 0 the parent is at 1.2 r_vir and its child at 0.95 r_vir."""
+    tree, parent, child, i_parent, _i_child, _r_vir = _tree_with_a_preprocessed_subhalo()
+    stitched = tree._stitched_trajectory()
+    assert tree._outside_rvir(0, stitched[0]) == {id(parent)}
+    assert tree._outside_rvir(i_parent, stitched[i_parent]) == set()
+
+
+def test_trajectory_plots_take_a_splashback_option(tmp_path):
+    pytest.importorskip("matplotlib").use("Agg")
+    pytest.importorskip("imageio")
+    import matplotlib.pyplot as plt
+
+    tree, _parent, child, i_parent, i_child, _r_vir = _tree_with_a_preprocessed_subhalo()
+    for splashback in (True, False):
+        ax = tree.plot3d(splashback=splashback)
+        x = [np.asarray(line.get_data_3d()[0], dtype=float) for line in ax.lines]
+        assert len(x) == 2 and all(len(xi) == i_parent + 1 for xi in x)
+        assert all(np.isfinite(xi[0]) for xi in x)
+        # parent first; only it ends outside the virial radius
+        assert [bool(np.isfinite(xi[-1])) for xi in x] == [splashback, True]
+        path = str(tmp_path / f"{splashback}.gif")
+        assert tree.animate_accretion(path, start_z=0.1, dpi=40, splashback=splashback) == path
+    axes = tree.plot_subhalo_properties(child)
+    assert len(axes[2].lines[0].get_xdata()) == i_parent + 1  # position: since group infall
+    assert len(axes[3].lines[0].get_xdata()) == i_child + 1  # order: its whole life
+    plt.close("all")

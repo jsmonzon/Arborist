@@ -32,6 +32,17 @@
   validated against brute-force selection of unconstrained trees.
 - Tests consolidated into one file per part of the package, with a `slow`
   marker (`pytest -m "not slow"` takes about ten seconds).
+- Surface density maps and movies: `Tree.surface_density()`,
+  `Tree.plot_surface_density()` and `Tree.animate_surface_density()`
+  (`arborist.projection`), and `Green.truncation_radius`.
+- Host mass histories with or without splashback subhalos:
+  `rings.host_growth_track(tree, splashback=False)`,
+  `rings.splashback_mass` and `rings.plot_host_growth`.
+- `Tree.animate_accretion()` and `Tree.plot3d()` take `splashback=False` to
+  hide subhalos while they are outside the host's virial radius.
+- Fixed: `animate_accretion`, `plot3d` and the position panel of
+  `plot_subhalo_properties` placed a higher-order subhalo at the host's
+  centre until its parent fell in. It now appears when its group does.
 - `Tree.regrow()` now passes the tree's `ParkinsonParams` (it silently
   used the defaults before) and its concentration model.
 - `PhysicsConfig.satgen()` gives SatGen's physics in one call.

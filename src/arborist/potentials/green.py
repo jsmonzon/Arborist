@@ -402,6 +402,15 @@ class Green(Potential):
         fte, a, delta = self._transfer_coeffs
         return fte / (1.0 + (x * a) ** delta)
 
+    @property
+    def truncation_radius(self):
+        """The transfer function's r_te [kpc/h], eq (7) of Green & van den
+        Bosch (2019): where the stripped profile starts to steepen, not
+        where it ends. Equals `rh` before any stripping. SatGen's
+        `profiles.Green.rte`."""
+        self._caches()
+        return self.rs / (self._transfer_coeffs[1] + 1.0 / self.ch)
+
     @physical(power_of_h=2)
     def density(self, R, z=0.0):
         """Local density [Msun/h per (kpc/h)^3] -- h-scaled, like

@@ -28,6 +28,10 @@ from arborist import rings
 rings.plot_growth(tree)         # the host's and every subhalo's mass before infall
 z, m = rings.host_growth_track(tree)
 z_half = rings.formation_redshift(tree, fraction=0.5)
+
+# everything accreted vs. only what is inside the virial radius (evolved trees)
+rings.plot_host_growth(tree)
+z, m_inside = rings.host_growth_track(tree, splashback=False)
 ```
 
 ```{image} ../_static/analysis/host_properties.png
@@ -36,6 +40,11 @@ z_half = rings.formation_redshift(tree, fraction=0.5)
 ```
 ```{image} ../_static/analysis/growth.png
 :alt: Mass histories of the host and its subhalos before infall.
+:width: 49%
+```
+
+```{image} ../_static/analysis/host_growth.png
+:alt: Host mass history with and without subhalos outside the virial radius.
 :width: 49%
 ```
 
@@ -74,11 +83,43 @@ m_z0 = np.array([s.bound_mass_history[-1] for s in survivors])
 ```
 
 Positions in `position_history` are relative to each subhalo's current
-host; `tree.plot3d()` puts every trajectory in the host's frame:
+host; `tree.plot3d()` puts every trajectory in the host's frame, from the
+moment its group falls in. `splashback=False` leaves out the parts outside
+the virial radius (also in `tree.animate_accretion`):
 
 ```{image} ../_static/analysis/plot3d.png
 :alt: Every subhalo trajectory in the host frame.
 :width: 60%
+```
+
+## Surface density maps
+
+```python
+tree.plot_surface_density()                 # host and subhalos at z = 0
+smap = tree.surface_density(z=0.5, line_of_sight="x", npix=800)
+smap.total, smap.host, smap.subhalos        # maps [h Msun / kpc^2]
+smap.physical                               # total [Msun / kpc^2]
+smap.plot(component="subhalos")
+```
+
+```{image} ../_static/analysis/surface_density.png
+:alt: Surface density of the host and its subhalos.
+:width: 60%
+```
+
+Halo masses include their subhalos, so the host is drawn with its smooth
+mass, $M_{\rm smooth} = M_{\rm host} - \sum M_{\rm sub}$, and likewise every
+subhalo that hosts others. Each subhalo is a stripped Green & van den Bosch
+(2019) profile out to its virial radius at accretion.
+
+The host's mass also includes splashback subhalos, which are outside its
+virial radius at that moment. They are never part of the smooth host;
+`splashback=False` leaves them off the map, which then adds up to the mass
+inside the virial radius. See {func}`~arborist.projection.surface_density`
+for the other options.
+
+```python
+tree.animate_surface_density("halo.mp4")    # one frame per snapshot
 ```
 
 ## Other plots

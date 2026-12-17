@@ -311,12 +311,17 @@ class Tree:
         actual node via `list(self)`, which reproduces the same order
         a loaded tree's indices were assigned in.
 
+        Rows from before a subhalo's group fell into the host are left
+        out: until its order-1 ancestor is accreted, that ancestor is a
+        field halo with no recorded position, so neither has one in the
+        host's frame.
+
         Returns
         -------
         dict
             `{iz: [(x, y, z, dynamical_order, mass, subhalo_id), ...]}`,
-            one entry per subhalo alive at that `iz`, positions in the
-            host's own frame.
+            one entry per subhalo in the host at that `iz`, positions in
+            the host's own frame.
         """
         z_grid = np.asarray(self.host.redshift, dtype=float)
         nodes_topo = list(self)  # Tree.__iter__: topological order, matches arborist.io.hdf5
@@ -331,6 +336,7 @@ class Tree:
             )
 
         raw_by_iz: dict = {}
+        infall_iz: dict = {}  # when each subhalo's group fell into the host
         for sub in nodes_topo:
             if sub.position_history is None:
                 continue
@@ -343,8 +349,13 @@ class Tree:
             row_iz = np.argmin(
                 np.abs(z_grid[None, :] - np.asarray(sub.bound_redshift_history)[:, None]), axis=1
             )
+            infall_iz[sub] = int(row_iz[0])
+            if sub.parent is not self.host:  # parents come first in nodes_topo
+                infall_iz[sub] = min(infall_iz[sub], infall_iz.get(sub.parent, -1))
             for k in range(len(sub.position_history)):
                 iz = int(row_iz[k])
+                if iz > infall_iz[sub]:
+                    continue
                 host_idx = int(sub.current_host_history[k])
                 parent_node = self.host if host_idx == -1 else index_to_node[host_idx]
                 x, y, z = sub.position_history[k]
@@ -394,6 +405,18 @@ class Tree:
             stitched_frames[iz] = frame
 
         return stitched_frames
+
+    def _outside_rvir(self, iz: int, frame: list) -> set:
+        """
+        Ids of the subhalos in `frame` (``_stitched_trajectory()[iz]``)
+        that are outside the host's virial radius at snapshot `iz`, i.e.
+        splashback subhalos. Each one is judged by its own position,
+        whatever it is bound to.
+        """
+        # 1e-6: subhalos are accreted at exactly the virial radius
+        r_vir = float(self.host.potential_at(float(self.host.redshift[iz])).halo_radius)
+        limit = (1.0 + 1e-6) * r_vir
+        return {sid for x, y, z, _, _, sid in frame if np.sqrt(x * x + y * y + z * z) > limit}
 
     def reconstruct_potential(self, subhalo: Subhalo, step: int):
         """
@@ -689,6 +712,7 @@ class Tree:
         marker_size_range: tuple = (20.0, 220.0),
         marker_alpha: float = 0.7,
         dpi: int = 110,
+        splashback: bool = True,
     ) -> str:
         """
         Render a movie of this tree's subhalos orbiting the host, one
@@ -785,6 +809,9 @@ class Tree:
             Per-marker transparency (0-1).
         dpi : int
             Resolution of each rendered frame.
+        splashback : bool
+            Also show subhalos that are outside the host's virial radius
+            at each frame (default).
 
         Returns
         -------
@@ -817,6 +844,11 @@ class Tree:
                 "tree.evolve() first (or load a tree that was saved after "
                 "evolving)."
             )
+
+        if not splashback:
+            for iz, frame in stitched_frames.items():
+                outside = self._outside_rvir(iz, frame)
+                stitched_frames[iz] = [entry for entry in frame if entry[5] not in outside]
 
         if max_order_colored is None:
             # Default: the actual highest dynamical_order ever recorded
@@ -1087,7 +1119,7 @@ class Tree:
         log10(1+z) x-axis (this project's redshift-axis convention --
         see `Tree.draw`): mass (the combined `full_mass_history`, host
         mass shown for scale), bound fraction, ``|r|`` from the host
-        center (STITCHED into the host's own frame -- see
+        center from its group's infall on (STITCHED into the host's own frame -- see
         `Tree.animate_accretion`'s docstring for why; needs
         `evolve()` to have been run, silently skipped otherwise),
         and structural order over time (stepping down at every
@@ -1158,12 +1190,11 @@ class Tree:
         if has_traj:
             stitched = self._stitched_trajectory()
             sid = id(subhalo)
-            r_list, order_list, z_list = [], [], []
+            r_list, z_list = [], []
             for iz in sorted(stitched.keys()):
-                for (x, y, zc, order, mass, this_sid) in stitched[iz]:
+                for (x, y, zc, _order, _mass, this_sid) in stitched[iz]:
                     if this_sid == sid:
                         r_list.append(float(np.sqrt(x * x + y * y + zc * zc)))
-                        order_list.append(order)
                         z_list.append(float(self.host.redshift[iz]))
                         break
             if r_list:
@@ -1175,13 +1206,12 @@ class Tree:
                 if np.isfinite(r_apo):
                     axes[2].axhline(r_apo, color="C1", ls="--", lw=0.8, label=r"$r_{\rm apo}$")
                 axes[2].legend(fontsize=7, loc="best")
-
-                axes[3].step(log1pz_traj, order_list, where="post", color="k")
-                axes[3].set_ylabel("dynamical order")
             else:
-                for a in (axes[2], axes[3]):
-                    a.text(0.5, 0.5, "not in recorded trajectory", ha="center", va="center",
-                           transform=a.transAxes, fontsize=8, color="0.5")
+                axes[2].text(0.5, 0.5, "never fell into the host", ha="center", va="center",
+                             transform=axes[2].transAxes, fontsize=8, color="0.5")
+            axes[3].step(np.log10(1.0 + np.asarray(subhalo.bound_redshift_history)),
+                         subhalo.dynamical_order_history, where="post", color="k")
+            axes[3].set_ylabel("dynamical order")
         else:
             for a in (axes[2], axes[3]):
                 a.text(0.5, 0.5, "requires evolve() to have been run",
@@ -1202,7 +1232,7 @@ class Tree:
         fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.93))
         return axes
 
-    def plot3d(self, ax=None, max_order_colored: Optional[int] = None):
+    def plot3d(self, ax=None, max_order_colored: Optional[int] = None, splashback: bool = True):
         """
         Static 3D plot of every subhalo's full host-frame trajectory,
         one line each -- mimics galpy's `Orbit.plot3d()`. Arborist's
@@ -1238,6 +1268,10 @@ class Tree:
             colorbar's top band absorbs any order above this value.
             Defaults to the highest `.order` actually present among
             subhalos with a recorded trajectory.
+        splashback : bool
+            Also draw the parts of each trajectory that are outside the
+            host's virial radius at the time (default). False leaves gaps
+            there.
 
         Returns
         -------
@@ -1256,8 +1290,11 @@ class Tree:
         # (high iz -> low iz, i.e. early accretion -> z=0/present).
         lines: dict = {}
         for iz in sorted(stitched.keys(), reverse=True):
+            outside = set() if splashback else self._outside_rvir(iz, stitched[iz])
             for (x, y, z, _dyn_order, _mass, sid) in stitched[iz]:
-                lines.setdefault(sid, []).append((x, y, z))
+                point = (np.nan,) * 3 if sid in outside else (x, y, z)
+                lines.setdefault(sid, []).append(point)
+        lines = {sid: pts for sid, pts in lines.items() if np.any(np.isfinite(pts))}
 
         order_by_id = {id(s): int(s.order) for s in self.subhalos}
         raw_orders = [order_by_id.get(sid, 0) for sid in lines]
@@ -1299,6 +1336,44 @@ class Tree:
         ax.set_zlabel(r"$z$ [kpc/h]")
         ax.set_title(f"{len(lines)} subhalo trajectories (host frame)")
         return ax
+
+    def surface_density(self, z: float = 0.0, **kwargs):
+        """
+        Surface density map of the smooth host plus every subhalo's
+        stripped profile at redshift `z`. Needs `evolve()`. See
+        `arborist.projection.surface_density` for the options.
+
+        Returns
+        -------
+        arborist.projection.SurfaceDensity
+        """
+        from arborist.projection import surface_density
+
+        return surface_density(self, z=z, **kwargs)
+
+    def plot_surface_density(self, z: float = 0.0, ax=None, vmin=None, vmax=None, **kwargs):
+        """
+        Draw `surface_density(z, **kwargs)`; `vmin`/`vmax` are colour
+        limits in log10 Sigma. To restyle a map without recomputing it,
+        keep the `SurfaceDensity` and call its own `plot`.
+
+        Returns
+        -------
+        matplotlib.axes.Axes
+
+        Requires matplotlib (the ``viz`` extra).
+        """
+        return self.surface_density(z=z, **kwargs).plot(ax=ax, vmin=vmin, vmax=vmax)
+
+    def animate_surface_density(self, out_path: str = "surface_density.mp4", **kwargs) -> str:
+        """
+        Movie of the surface density map, one frame per snapshot. Needs
+        `evolve()`. See `arborist.projection.animate_surface_density` for
+        the options. Returns the path written.
+        """
+        from arborist.projection import animate_surface_density
+
+        return animate_surface_density(self, out_path, **kwargs)
 
     def __repr__(self) -> str:
         return f"Tree(host={self.host!r}, n_subhalos={len(self)}, seed={self.seed})"

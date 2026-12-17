@@ -9,3 +9,8 @@
 .. automodule:: arborist.rings
    :members:
 ```
+
+```{eval-rst}
+.. automodule:: arborist.projection
+   :members:
+```

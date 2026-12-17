@@ -56,4 +56,10 @@ save(fig, "mass_functions.png")
 
 ax = tree.plot3d()
 save(ax.figure, "plot3d.png")
+ax = rings.plot_host_growth(tree)
+ax[0].figure.savefig(os.path.join(OUT, "host_growth.png"), dpi=130)
+plt.close(ax[0].figure)
+
+ax = tree.plot_surface_density()
+save(ax.figure, "surface_density.png")
 print("done", os.listdir(OUT))
