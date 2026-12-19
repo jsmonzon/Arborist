@@ -51,7 +51,7 @@ from arborist.config import ResolutionConfig, get_logger
 from arborist.core.host import Host
 from arborist.core.subhalo import Status, Subhalo
 from arborist.core.tree import Tree
-from arborist.cosmology import build_deltac_interpolator, deltac
+from arborist.cosmology import SigmaTable, build_deltac_interpolator, deltac, deltac_from_table
 from arborist.potentials.nfw import NFW
 
 log = get_logger(__name__)
@@ -103,30 +103,18 @@ class _BranchState:
 def _update_branch_state(cosmology, params: ParkinsonParams, M0, z0, Mres, Mmin) -> _BranchState:
     """Port of SatGen's ``cosmo.UpdateGlobalVariables``."""
     eps = 1e-3
-    W0 = deltac(cosmology, z0)
+    # W from the same scalar-built grid as z(W) (see
+    # `arborist.cosmology.deltac_from_table`), and sigma from the
+    # per-cosmology `SigmaTable`: both replace per-step scalar Colossus
+    # calls, which dominated `grow_tree`'s runtime (2026-12-19 benchmark).
+    W0 = deltac_from_table(cosmology, z0)
     qres = min(Mres / M0, 0.499) if M0 > Mres else min(Mmin / M0, 0.499)
-    # Batched into ONE vectorized colossus call instead of 3 separate
-    # scalar ones (verified bit-for-bit identical across 5000 random
-    # masses spanning 1e5-1e13 Msun/h, 2026-09-23 -- unlike `deltac`'s
-    # `growthFactor` below, colossus's `sigma()` has no scalar-vs-array
-    # interpolation mismatch, so this is safe). `deltac`/`growthFactor`
-    # is deliberately left as a scalar call -- see this module's `deltac`
-    # docstring in arborist.cosmology for the documented bug that fix
-    # avoids; batching it here would reintroduce exactly that.
-    sigmares, sigma0, sigmah = cosmology.sigma(
-        np.array([
-            peaks.lagrangianR(qres * M0),
-            peaks.lagrangianR(M0),
-            peaks.lagrangianR(0.5 * M0),
-        ]),
-        z=0.0,
-    )
+    table = SigmaTable.get(cosmology)
+    sigmares, sigma0, sigmah = table.sigma(qres * M0), table.sigma(M0), table.sigma(0.5 * M0)
     S0 = sigma0**2
     Sh = sigmah**2
     Sres = sigmares**2
-    alphah = -cosmology.sigma(
-        peaks.lagrangianR(0.5 * M0), z=0.0, derivative=True
-    ) / 3.0
+    alphah = -float(table.dlnsigma_dlnR(0.5 * M0)) / 3.0
     ures = sigma0 / np.sqrt(Sres - S0)
     Vres = Sres / (Sres - S0) ** 1.5
     Vh = Sh / (Sh - S0) ** 1.5
@@ -166,14 +154,15 @@ def _update_branch_state(cosmology, params: ParkinsonParams, M0, z0, Mres, Mmin)
 def _R_factor(state: _BranchState, params: ParkinsonParams, cosmology, q):
     """Port of SatGen's ``cosmo.R`` -- Parkinson+08 Eq. (A3)."""
     M1 = q * state.M0
-    R1 = peaks.lagrangianR(M1)
-    S1 = cosmology.sigma(R1, z=0.0) ** 2
+    table = SigmaTable.get(cosmology)
+    sigma1 = float(table.sigma(M1))
+    S1 = sigma1**2
     V = S1 / (S1 - state.S0) ** 1.5
     V = V * (1.0 - state.S0 / S1) ** params.gamma3  # Benson+21 modification
-    dlnsigma_dlnM = cosmology.sigma(R1, z=0.0, derivative=True) / 3.0
+    dlnsigma_dlnM = float(table.dlnsigma_dlnR(M1)) / 3.0
     fac1 = -dlnsigma_dlnM / state.alphah
     fac2 = V / (state.B * q**state.beta)
-    fac3 = ((2.0 * q) ** state.mu * cosmology.sigma(R1, z=0.0) / state.sigmah) ** params.gamma1
+    fac3 = ((2.0 * q) ** state.mu * sigma1 / state.sigmah) ** params.gamma1
     return fac1 * fac2 * fac3
 
 
@@ -194,10 +183,16 @@ class _JuresTable:
 
         ures_grid = np.logspace(-6.0, 6.0, 1000)
         J_grid = np.array([J(u) for u in ures_grid])
-        return cls(interp=interp1d(ures_grid, J_grid, kind="linear"))
+        return cls(interp=(ures_grid, J_grid))
 
     def __call__(self, ures):
-        return float(self.interp(ures))
+        # np.interp instead of scipy interp1d (same linear values; ~10x
+        # less per-call overhead, and this runs once per P08 step).
+        # Out-of-range still raises, as interp1d's bounds_error did.
+        x, y = self.interp
+        if not (x[0] <= ures <= x[-1]):
+            raise ValueError(f"u_res={ures!r} outside the tabulated J(u_res) range")
+        return float(np.interp(ures, x, y))
 
 
 def _smooth_accretion_fraction(state: _BranchState, params: ParkinsonParams, jures: _JuresTable):

@@ -2,6 +2,28 @@
 
 ## 0.2.0 (unreleased)
 
+**Speed-up at fine resolution (2026-12-19).** About 4x faster per tree than
+before at a leaf mass of 1e-4 of the host (8 s vs 30 s for a 1e12 Msun host),
+and the cost now scales more gently with resolution (~psi^-0.9 vs ~psi^-1.1).
+
+- Tree growth: sigma(M) and its log-slope are tabulated once per cosmology
+  (`arborist.cosmology.SigmaTable`), and W(z) is read from the same grid as
+  z(W) (`deltac_from_table`). This replaces the scalar Colossus calls in every
+  Parkinson+08 step, which took ~2/3 of `grow_tree`. `z(W)` and J(u_res) use
+  `np.interp`. About 5.8x faster. The tables agree with Colossus to ~1e-7, but
+  trees for a given seed are not bit-identical to before: the same topology
+  and statuses, with masses and redshifts differing by up to ~1e-2 where a
+  branch lands on the other side of an output-grid point.
+- Evolution: each step now only visits live subhalos, those accreting that
+  step, and terminated subhalos that still host someone. Previously every
+  subhalo ever accreted was stepped until z=0. Single-point DASH spline
+  lookups call FITPACK's `bispev` directly, after an import-time check that
+  it matches the public call exactly (falling back to the public call
+  otherwise). About 3x faster, and bit-identical to before for the same
+  tree and seeds.
+- `ResolutionConfig.max_branches` default raised from 100,000 to 2,000,000
+  (a 1e12 host at 1e-6 of the host has ~1.1e5 branches).
+
 **Faster evolution, same results.**
 
 - Orbits are integrated in batches: `arborist.core.orbit_batch.integrate_orbits`

@@ -137,3 +137,44 @@ def test_forest_grow_unseeded_still_returns_n_trees(cosmology):
         base_seed=None, ncpus=2,
     )
     assert len(forest.trees) == 3
+
+
+# ---- per-cosmology tables (2026-12-19 speed-up) ---------------------------
+
+def test_sigma_table_matches_colossus():
+    """`SigmaTable` replaces scalar Colossus sigma calls in every P08
+    step; it must agree with them to well below the P08 fit's accuracy."""
+    from colossus.lss import peaks
+
+    from arborist import build_cosmology
+    from arborist.cosmology import SigmaTable
+
+    cosmology = build_cosmology()
+    table = SigmaTable.get(cosmology)
+    assert SigmaTable.get(cosmology) is table  # cached per cosmology
+    rng = np.random.default_rng(0)
+    for M in 10 ** rng.uniform(3.0, 15.5, 300):
+        R = peaks.lagrangianR(M)
+        assert table.sigma(M) == pytest.approx(cosmology.sigma(R, z=0.0), rel=1e-6)
+        assert table.dlnsigma_dlnR(M) == pytest.approx(
+            cosmology.sigma(R, z=0.0, derivative=True), abs=1e-6)
+    # array path agrees with the scalar path
+    Ms = 10 ** rng.uniform(3.0, 15.5, 50)
+    np.testing.assert_allclose(table.sigma(Ms), [table.sigma(float(m)) for m in Ms], rtol=1e-14)
+
+
+def test_deltac_table_round_trips_z_of_W():
+    """W(z) from the table inverts z(W) to float rounding, so each P08
+    step starts exactly where the previous one ended."""
+    from arborist import build_cosmology
+    from arborist.cosmology import build_deltac_interpolator, deltac, deltac_from_table
+
+    cosmology = build_cosmology()
+    z_of_W = build_deltac_interpolator(cosmology)
+    for W in np.linspace(deltac(cosmology, 0.0), deltac(cosmology, 20.0), 200):
+        assert deltac_from_table(cosmology, float(z_of_W(W))) == pytest.approx(W, rel=1e-12)
+    for z in np.linspace(0.0, 20.0, 200):
+        assert deltac_from_table(cosmology, z) == pytest.approx(deltac(cosmology, z), rel=1e-6)
+    # clamped like the interp1d it replaced
+    assert float(z_of_W(0.0)) == pytest.approx(0.0)
+    assert np.shape(z_of_W(np.array([2.0, 3.0]))) == (2,)

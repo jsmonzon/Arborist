@@ -36,7 +36,7 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 | `disruption_mass_resolution` | required | $M_\odot/h$ | a subhalo stripped to this bound mass is disrupted |
 | `spatial_resolution_kpc_h` | 1e-3 | kpc/$h$ | smallest radius resolved |
 | `relative_disruption_fraction` | `None` | — | if set, disrupt at this fraction of each subhalo's own accretion mass instead (SatGen) |
-| `max_branches` | 100000 | — | safety cap on the size of one tree |
+| `max_branches` | 2000000 | — | safety cap on the size of one tree |
 
 ## Merger-tree calibration: `ParkinsonParams(...)`
 

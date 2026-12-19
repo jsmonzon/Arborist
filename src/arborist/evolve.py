@@ -132,11 +132,15 @@ class _State:
         "pending_mass", "release_radius", "last_lt", "alpha", "tdyn",
         "xv_start", "host_start", "terminated", "ad_mass", "m_floor",
         "masses", "redshifts", "positions", "velocities", "hosts", "orders",
-        "rmax", "vmax", "tidal_radius",
+        "rmax", "vmax", "tidal_radius", "idle",
     )
 
     def __init__(self):
         self.terminated = False
+        # True once a terminated subhalo has had its post-termination
+        # step (which fills its last row's rmax/Vmax); from then on it is
+        # only stepped while it hosts subhalos that still need it.
+        self.idle = False
         for name in ("masses", "redshifts", "positions", "velocities", "hosts",
                      "orders", "rmax", "vmax", "tidal_radius"):
             setattr(self, name, [])
@@ -321,6 +325,29 @@ def evolve_tree(
         sub.artificial_disruption_redshift = None
     state: dict = {}
     hosted: dict = {host: set()}  # node -> subhalos currently orbiting it
+    # Which subhalos take part in each step. Only live subhalos, those
+    # accreting this step, and terminated subhalos that still host
+    # someone who needs them (their alpha/tdyn/release radius feed their
+    # children's release draws) are stepped. Terminated subhalos with
+    # nothing left orbiting them are skipped: stepping them changes
+    # nothing, and they used to make up most of the per-step work at
+    # fine resolution (2026-12-19 benchmark).
+    accreting_at: dict = {}
+    for sub in order:
+        accretion_iz_sub = accretion_iz[sub]
+        accreting_at.setdefault(accretion_iz_sub, []).append(sub)
+    live: list = []  # accreted, not terminated (pruned lazily each step)
+    tracked_terminated: list = []  # terminated, appended by `terminate`
+
+    def needed_terminated(sub, st, accreting_hosts):
+        if not st.idle:
+            return True  # its first step after termination always runs
+        if sub in accreting_hosts:
+            return True
+        for child in hosted.get(sub, ()):
+            if not state[child].terminated or needed_terminated(child, state[child], accreting_hosts):
+                return True
+        return False
 
     def new_orbit(xv, host_node):
         return Orbit(xv, potential=potential_of(host_node), beta_DF=physics.beta_DF,
@@ -370,6 +397,7 @@ def evolve_tree(
         sub.termination_reason = reason
         st = state[sub]
         st.terminated = True
+        tracked_terminated.append(sub)
         if not physics.release_on_host_termination:
             return
         for child in list(hosted.get(sub, ())):
@@ -428,6 +456,7 @@ def evolve_tree(
                         counts["passed_up_at_accretion"] += 1
                 sub.status = Status.SURVIVING
                 st = state[sub] = _State()
+                live.append(sub)
                 st.host_start = sub.current_host
                 st.xv_start = sub.orbit.xv.copy()
                 st.pending_mass = sub.accretion_mass
@@ -457,6 +486,7 @@ def evolve_tree(
                 # Still a host for its own children: SatGen keeps
                 # computing alpha and tdyn (at Rres) for their release.
                 st.tdyn = p.tdyn_physical(r_res / h)
+                st.idle = True
                 return False
             return True
 
@@ -530,8 +560,15 @@ def evolve_tree(
                 sub.artificial_disruption_redshift = z_next
                 counts["ad"] += 1
 
-        # Subhalos taking part in this step, in parent-before-child order.
-        pending = [sub for sub in order if sub in state or accretion_iz[sub] == iz]
+        # Subhalos taking part in this step, in parent-before-child order
+        # (see `accreting_at` above for which ones).
+        accreting = accreting_at.get(iz, [])
+        accreting_hosts = {sub.current_host for sub in accreting}
+        live[:] = [sub for sub in live if not state[sub].terminated]
+        pending = list(live) + accreting
+        pending += [sub for sub in tracked_terminated
+                    if needed_terminated(sub, state[sub], accreting_hosts)]
+        pending.sort(key=index_of.__getitem__)
         while pending:
             # A round is every pending subhalo whose current host has
             # already finished this step (or is not part of it). Within

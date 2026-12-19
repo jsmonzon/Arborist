@@ -121,6 +121,59 @@ _SIGMA_SPLINES = [
     for i in range(_N_R)
 ]
 
+def _make_point_evaluator():
+    """
+    Return ``f(spline, x, y) -> float``, the value of a
+    `RectBivariateSpline` at one point: ``float(spline(x, y)[0][0])``.
+
+    `RectBivariateSpline.__call__` spends most of its time on input
+    checks before it reaches FITPACK's ``bispev``. The DASH lookups below
+    run a few hundred thousand times per tree, so when this SciPy has the
+    private ``scipy.interpolate._fitpack.bispev`` with the signature we
+    expect, we call it directly. We check at import that it gives exactly
+    the same values as the public call on a handful of points; on any
+    mismatch or error (e.g. another SciPy's private API) we fall back to
+    the public call. Either way the numbers are identical.
+    """
+    def public(spline, x, y):
+        return float(spline(x, y)[0][0])
+
+    try:
+        from scipy.interpolate import _fitpack as _fp
+
+        bispev = _fp.bispev
+    except Exception:
+        return public
+
+    def direct(spline, x, y):
+        tx, ty, c, kx, ky = spline._arborist_tck
+        z, ier = bispev(tx, ty, c, kx, ky, np.array([x], dtype=float), np.array([y], dtype=float))
+        if ier != 0:
+            raise ValueError(f"bispev error code {ier}")
+        return float(np.asarray(z).reshape(-1)[0])
+
+    try:
+        for sp in (_MASS_SPLINES[0], _MASS_SPLINES[65], _SIGMA_SPLINES[-1]):
+            tx, ty = sp.tck[:2]
+            for x, y in ((-4.3, 0.7), (-0.2, 1.4), (-1.1, 0.05)):
+                sp._arborist_tck = tuple(sp.tck[:3]) + tuple(sp.degrees)
+                if direct(sp, x, y) != public(sp, x, y):
+                    return public
+    except Exception:
+        return public
+    return direct
+
+
+def _attach_tck(splines):
+    for sp in splines:
+        sp._arborist_tck = tuple(sp.tck[:3]) + tuple(sp.degrees)
+
+
+_attach_tck(_MASS_SPLINES)
+_attach_tck(_SIGMA_SPLINES)
+_spline_at = _make_point_evaluator()
+
+
 # r_max / r_h as a function of (f_b, c_s). A stripped Green profile's
 # shape depends only on (f_b, c_s) in units of r_h, so r_max/r_h does too;
 # it is tabulated once by the exact root-find (`_build_rmax_table`, written
@@ -141,6 +194,7 @@ if os.path.exists(_RMAX_TABLE_PATH):
         RectBivariateSpline(_rmax_tab["log10fb"], _rmax_tab["log10cs"], _rmax_tab["low"]),
         RectBivariateSpline(_rmax_tab["log10_1mfb"], _rmax_tab["log10cs"], _rmax_tab["high"]),
     )
+    _attach_tck(_RMAX_SPLINES)
     _RMAX_LOG_CS_RANGE = (float(_rmax_tab["log10cs"][0]), float(_rmax_tab["log10cs"][-1]))
 
 
@@ -149,9 +203,9 @@ def _tabulated_log10_rmax_over_rh(fb, log10fb, log10ch):
     if _RMAX_SPLINES is None or not (_RMAX_LOG_CS_RANGE[0] <= log10ch <= _RMAX_LOG_CS_RANGE[1]):
         return None
     if fb <= _RMAX_FB_SPLIT:
-        return float(_RMAX_SPLINES[0](log10fb, log10ch)[0][0])
+        return _spline_at(_RMAX_SPLINES[0], log10fb, log10ch)
     x = max(np.log10(max(1.0 - fb, 1e-300)), _RMAX_LOG_1MFB_MIN)
-    return float(_RMAX_SPLINES[1](x, log10ch)[0][0])
+    return _spline_at(_RMAX_SPLINES[1], x, log10ch)
 
 
 def _exact_log10_rmax_over_rh(g):
@@ -209,17 +263,17 @@ def _interp_from_grid(splines, r_by_rvir, log10fb, log10ch, cache=None):
     ind_high = min(max(ind_high, 1), _N_R - 1)
     ind_low = ind_high - 1
     if cache is None:
-        val1 = float(splines[ind_low](log10fb, log10ch)[0][0])
-        val2 = float(splines[ind_high](log10fb, log10ch)[0][0])
+        val1 = _spline_at(splines[ind_low], log10fb, log10ch)
+        val2 = _spline_at(splines[ind_high], log10fb, log10ch)
     else:
         # `cache` maps r-slice index -> that slice's spline value at this
         # (log10fb, log10ch); valid for one mass state (see Green._caches)
         val1 = cache.get(ind_low)
         if val1 is None:
-            val1 = cache[ind_low] = float(splines[ind_low](log10fb, log10ch)[0][0])
+            val1 = cache[ind_low] = _spline_at(splines[ind_low], log10fb, log10ch)
         val2 = cache.get(ind_high)
         if val2 is None:
-            val2 = cache[ind_high] = float(splines[ind_high](log10fb, log10ch)[0][0])
+            val2 = cache[ind_high] = _spline_at(splines[ind_high], log10fb, log10ch)
     frac = (r_by_rvir - _R_VALS[ind_low]) / (_R_VALS[ind_high] - _R_VALS[ind_low])
     return val1 + (val2 - val1) * frac
 

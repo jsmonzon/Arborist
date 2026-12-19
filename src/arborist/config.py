@@ -107,14 +107,17 @@ class ResolutionConfig:
         Hard cap on the number of branches a single tree is allowed to
         grow to, purely as a safety valve against runaway trees --
         NOT a physical resolution choice. Arborist trees are graphs,
-        not pre-allocated dense arrays, so this no longer needs to be
-        anywhere near SatGen's ``Nmax = 500000``.
+        not pre-allocated dense arrays, so the cap costs nothing until
+        it is hit. The default (2,000,000) sits well above the ~1.1e5
+        branches of a 1e12 Msun/h host at a leaf mass of 1e-6 of the host
+        (the old 100,000 default would have stopped that run; see the
+        2026-12-19 resolution benchmark).
     """
 
     leaf_mass_resolution: float
     disruption_mass_resolution: float
     spatial_resolution_kpc_h: float = 1e-3
-    max_branches: int = 100_000
+    max_branches: int = 2_000_000
     relative_disruption_fraction: Optional[float] = None
 
     def __post_init__(self):

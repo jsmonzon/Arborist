@@ -36,6 +36,8 @@ Things to know when calling Colossus directly:
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 from colossus.cosmology import cosmology as _cosmology
 from colossus.lss import peaks
@@ -141,9 +143,129 @@ def build_deltac_interpolator(cosmology, z_max=200.0, n_grid=4000):
         guidance) and interpolation ACCURACY near z=0 (not crashing --
         this function's fix already rules that out) needs tightening.
     """
-    z_grid = np.logspace(0.0, np.log10(1.0 + z_max), n_grid) - 1.0
-    W_grid = np.array([deltac(cosmology, float(z)) for z in z_grid])
-    return interp1d(
-        W_grid, z_grid, kind="linear",
-        bounds_error=False, fill_value=(z_grid[0], z_grid[-1]),
-    )
+    z_grid, W_grid = _deltac_grid(cosmology, z_max, n_grid)
+    return _LinearInterp(W_grid, z_grid)
+
+
+class _LinearInterp:
+    """
+    Linear interpolation clamped to the edge values outside the grid:
+    the same values as ``interp1d(x, y, kind="linear", bounds_error=False,
+    fill_value=(y[0], y[-1]))``, but through `np.interp`, which costs about
+    1 µs per scalar query instead of ~10 µs. This matters because
+    `arborist.grow` queries ``z(W)`` once per Parkinson+08 step.
+    Accepts scalars or arrays; ``.x``/``.y`` hold the grid, like `interp1d`.
+    """
+
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        x = np.asarray(x, dtype=float)
+        y = np.asarray(y, dtype=float)
+        if np.any(np.diff(x) <= 0):
+            order = np.argsort(x)
+            x, y = x[order], y[order]
+        self.x, self.y = x, y
+
+    def __call__(self, q):
+        out = np.interp(q, self.x, self.y)
+        return out if np.ndim(q) else np.float64(out)
+
+
+# Per-cosmology caches. Keyed on the Cosmology object's identity plus its
+# defining parameters, so a cosmology mutated in place (or a new one that
+# reuses a freed id) never gets a stale table.
+_DELTAC_GRIDS = {}
+_SIGMA_TABLES = {}
+
+
+def _cosmo_key(cosmology):
+    return (id(cosmology), cosmology.Om0, cosmology.Ob0, cosmology.H0,
+            cosmology.sigma8, cosmology.ns, getattr(cosmology, "Tcmb0", None))
+
+
+def _deltac_grid(cosmology, z_max=200.0, n_grid=4000):
+    """The scalar-built ``(z_grid, W_grid)`` behind `build_deltac_interpolator`,
+    computed once per cosmology and grid (see that function for why the
+    grid uses scalar `deltac` calls)."""
+    key = _cosmo_key(cosmology) + (float(z_max), int(n_grid))
+    grid = _DELTAC_GRIDS.get(key)
+    if grid is None:
+        z_grid = np.logspace(0.0, np.log10(1.0 + z_max), n_grid) - 1.0
+        W_grid = np.array([deltac(cosmology, float(z)) for z in z_grid])
+        grid = (z_grid, W_grid)
+        _DELTAC_GRIDS[key] = grid
+    return grid
+
+
+def deltac_from_table(cosmology, z):
+    """
+    `deltac` interpolated on the same scalar-built grid as
+    `build_deltac_interpolator`, so ``deltac_from_table(z_of_W(W))``
+    gives back ``W`` to float rounding. `arborist.grow` uses it for the
+    W of each step, so each step starts where the previous one ended
+    without a scalar Colossus `growthFactor` call. It agrees with
+    `deltac` to <1e-6 relative on the default grid.
+    """
+    z_grid, W_grid = _deltac_grid(cosmology)
+    return float(np.interp(z, z_grid, W_grid))
+
+
+class SigmaTable:
+    """
+    sigma(M) at z=0 and dln(sigma)/dln(R), tabulated once per cosmology
+    on a fine log-mass grid from Colossus's own vectorized `sigma` (which
+    matches its scalar call bit for bit, see `arborist.grow`), and
+    linearly interpolated in (ln M, ln sigma).
+
+    It replaces the 3-5 scalar Colossus calls in every Parkinson+08 step.
+    Each of those calls pays Colossus's per-call overhead (hashing the
+    cosmology, `splev`), which was ~2/3 of `grow_tree`'s runtime. With
+    the default 6000 points over 1e2-1e17 Msun/h the interpolation error
+    is ~1e-8 in sigma and ~1e-6 in the log-slope, small next to
+    Colossus's own spline. Masses outside the grid fall back to the
+    exact Colossus call.
+
+        table = SigmaTable.get(cosmology)
+        s = table.sigma(M); dlns_dlnR = table.dlnsigma_dlnR(M)
+    """
+
+    def __init__(self, cosmology, Mmin=1e2, Mmax=1e17, n_grid=6000):
+        self.cosmology = cosmology
+        lnM = np.linspace(np.log(Mmin), np.log(Mmax), n_grid)
+        R = peaks.lagrangianR(np.exp(lnM))
+        self.lnM = lnM
+        self.lnsig = np.log(cosmology.sigma(R, z=0.0))
+        self.dlns = np.asarray(cosmology.sigma(R, z=0.0, derivative=True), dtype=float)
+        self._lo, self._hi = lnM[0], lnM[-1]
+
+    @classmethod
+    def get(cls, cosmology):
+        key = _cosmo_key(cosmology)
+        t = _SIGMA_TABLES.get(key)
+        if t is None:
+            t = cls(cosmology)
+            _SIGMA_TABLES[key] = t
+        return t
+
+    def sigma(self, M):
+        if np.ndim(M) == 0:  # scalar fast path (the per-step case)
+            lnM = math.log(M)
+            if not (self._lo <= lnM <= self._hi):
+                return float(self.cosmology.sigma(peaks.lagrangianR(M), z=0.0))
+            return math.exp(np.interp(lnM, self.lnM, self.lnsig))
+        lnM = np.log(M)
+        if np.any(lnM < self._lo) or np.any(lnM > self._hi):
+            return self.cosmology.sigma(peaks.lagrangianR(M), z=0.0)
+        return np.exp(np.interp(lnM, self.lnM, self.lnsig))
+
+    def dlnsigma_dlnR(self, M):
+        if np.ndim(M) == 0:
+            lnM = math.log(M)
+            if not (self._lo <= lnM <= self._hi):
+                return float(self.cosmology.sigma(peaks.lagrangianR(M), z=0.0, derivative=True))
+            return float(np.interp(lnM, self.lnM, self.dlns))
+        lnM = np.log(M)
+        if np.any(lnM < self._lo) or np.any(lnM > self._hi):
+            return self.cosmology.sigma(peaks.lagrangianR(M), z=0.0, derivative=True)
+        return np.interp(lnM, self.lnM, self.dlns)
