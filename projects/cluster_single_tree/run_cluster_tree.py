@@ -18,8 +18,9 @@ already exists, the run stops (pass --overwrite to redo it).
 
 Examples
 --------
-    # the production run (what the SLURM script calls)
-    python run_cluster_tree.py --outdir $OUT
+    # the production run (what run_cluster_tree.sh calls); writes to
+    # /netb/vdbosch/jsm99/data/cluster_lens/cluster_3 unless --outdir is given
+    python run_cluster_tree.py
 
     # a quick smoke test of the same pipeline (~seconds)
     python run_cluster_tree.py --outdir /tmp/test --psi 1e-3
@@ -33,6 +34,8 @@ import resource
 import sys
 import time
 
+
+DEFAULT_OUTDIR = "/netb/vdbosch/jsm99/data/cluster_lens/cluster_3"
 
 # Flat LCDM parameter sets.
 #   bolshoip: Bolshoi-Planck (Klypin et al. 2016, Planck 2013-like)
@@ -56,7 +59,8 @@ def main():
     ap.add_argument("--psi", type=float, default=1e-6,
                     help="leaf mass AND disruption floor, as a fraction of mvir (default 1e-6)")
     ap.add_argument("--seed", type=int, default=20261220, help="tree seed; evolution uses seed+1, AD flags seed+2")
-    ap.add_argument("--outdir", required=True, help="where the .h5 and .json files go")
+    ap.add_argument("--outdir", default=DEFAULT_OUTDIR,
+                    help=f"where the .h5 and .json files go (default {DEFAULT_OUTDIR})")
     ap.add_argument("--physics", choices=["default", "satgen"], default="default",
                     help="PhysicsConfig() or PhysicsConfig.satgen() (default: default)")
     ap.add_argument("--concentration", default="zhao09", choices=["zhao09", "correa15", "ludlow16"])
