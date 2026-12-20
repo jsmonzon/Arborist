@@ -26,7 +26,7 @@ plus a `run_<timestamp>.log` there:
 - `*_accretion.mp4`, `*_surface_density.mp4`: with `--movies` (on by
   default in `run_cluster_tree.sh`; set `SAVE_MOVIES=false` there to skip).
   Made last, after the data are saved, so a movie problem never costs the
-  run. Need `pip install matplotlib imageio imageio-ffmpeg`.
+  run.
 - `*_grown.h5`: only with `--checkpoint`.
 
     import h5py

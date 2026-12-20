@@ -1,8 +1,8 @@
 # Analysis and plotting
 
 The figures on this page are made from one $10^{12}\,M_\odot/h$ tree
-(leaf mass $10^9$) by `docs/_scripts/analysis_figures.py`. The plots need
-matplotlib (`pip install "arborist[viz]"`).
+(leaf mass $10^9$) by `docs/_scripts/analysis_figures.py`. The plotting
+packages are installed with Arborist.
 
 ## The merger tree
 

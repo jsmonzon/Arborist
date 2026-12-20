@@ -532,7 +532,7 @@ class Tree:
         subhalos are drawn at reduced alpha, so a `z=0` call also
         reads as a quick survived-vs-disrupted structural summary.
 
-        Requires matplotlib and networkx (the ``viz`` extra).
+        Uses matplotlib and networkx (installed with Arborist).
 
         Parameters
         ----------
@@ -699,7 +699,7 @@ class Tree:
             many log-spaced mass edges instead, or an array of your
             own mass edges directly -- see `Canopy.mass_function`.
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         import matplotlib.pyplot as plt
 
@@ -832,7 +832,7 @@ class Tree:
         str
             The path actually written.
 
-        Requires matplotlib and imageio (``pip install imageio``).
+        Uses matplotlib and imageio (installed with Arborist).
         """
         import os
         import shutil
@@ -1063,7 +1063,7 @@ class Tree:
         -------
         (matplotlib.axes.Axes, matplotlib.axes.Axes)
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         import matplotlib.pyplot as plt
 
@@ -1158,7 +1158,7 @@ class Tree:
         -------
         ndarray of matplotlib.axes.Axes (length 4, flat)
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         import matplotlib.pyplot as plt
 
@@ -1293,7 +1293,7 @@ class Tree:
         -------
         mpl_toolkits.mplot3d.axes3d.Axes3D
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         import matplotlib.cm as cm
         import matplotlib.colors as mcolors
@@ -1379,7 +1379,7 @@ class Tree:
         -------
         matplotlib.axes.Axes
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         return self.surface_density(z=z, **kwargs).plot(ax=ax, vmin=vmin, vmax=vmax)
 

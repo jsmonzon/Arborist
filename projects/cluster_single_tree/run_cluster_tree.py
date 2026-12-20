@@ -20,8 +20,7 @@ Writes:
     <outdir>/<tag>_accretion.mp4         only with --movies: subhalo positions
     <outdir>/<tag>_surface_density.mp4   and projected DM surface density, one
                                 frame per evolution step from --movie-start-z
-                                (needs matplotlib, imageio, imageio-ffmpeg;
-                                falls back to .gif without ffmpeg)
+                                (plotting packages come with Arborist)
 
 If the evolved tree already exists, the run only writes a missing
 snapshot and stops (pass --overwrite to redo everything).

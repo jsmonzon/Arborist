@@ -19,12 +19,17 @@ dependencies = [
     "colossus>=1.3",
     "pyyaml>=6.0",
     "numba>=0.59",
+    # plotting and movies (Tree.draw/plot3d/animate_*, arborist.projection)
+    # are part of the standard install, not an extra
+    "matplotlib>=3.7",
+    "imageio>=2.30",
+    "imageio-ffmpeg>=0.4.9",
 ]
 
 [project.optional-dependencies]
-viz = ["matplotlib>=3.7"]
+viz = []  # kept so `pip install ".[viz]"` still works; plotting is now always installed
 docs = ["sphinx>=7", "furo", "myst-nb>=1.0", "sphinx-copybutton"]
-dev = ["pytest>=7.0", "matplotlib>=3.7"]
+dev = ["pytest>=7.0"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

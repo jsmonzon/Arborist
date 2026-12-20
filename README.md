@@ -25,7 +25,8 @@ pip install -e .
 pytest tests                 # optional: pip install -e ".[dev]" first
 ```
 
-Extras: `viz` (matplotlib), `docs` (Sphinx), `dev` (tests).
+Plotting and movies (matplotlib, imageio, ffmpeg) come with the standard
+install. Extras: `docs` (Sphinx), `dev` (tests).
 
 ## Quickstart
 
@@ -127,8 +128,8 @@ See `docs/validation.md` for the SatGen comparison and
   deliberately kept their standard astrophysics names instead, since
   those are what a reader from the field will already recognize.
 - **Light dependencies, detailed docstrings.** Core dependencies are
-  `numpy`, `scipy`, `numba`, `h5py`, `networkx`, `colossus`;
-  `matplotlib` (`[viz]`) is optional. Docstrings are NumPy style
+  `numpy`, `scipy`, `numba`, `h5py`, `networkx`, `colossus`, plus
+  `matplotlib` and `imageio` (with ffmpeg) for plots and movies. Docstrings are NumPy style
   with a `Syntax` usage section; see `docs/contributing.md`.
 
 ## Layout

@@ -274,7 +274,7 @@ class Potential(ABC):
         -------
         matplotlib.axes.Axes
 
-        Requires matplotlib (the ``viz`` extra).
+        Uses matplotlib (installed with Arborist).
         """
         import matplotlib.pyplot as plt
 

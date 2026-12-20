@@ -25,11 +25,7 @@ echo "free memory: $(free -g | awk '/^Mem:/{print $7}') GB available (need ~12-1
 echo "free disk in $OUTDIR: $(df -h "$OUTDIR" | awk 'NR==2{print $4}') (need ~3-4 GB)"
 
 MOVIE_FLAG=""
-if [ "$SAVE_MOVIES" = true ]; then
-    MOVIE_FLAG="--movies"
-    python -c "import matplotlib, imageio, imageio_ffmpeg" 2>/dev/null \
-        || echo "WARNING: movies need: pip install matplotlib imageio imageio-ffmpeg (else .gif or skipped)"
-fi
+[ "$SAVE_MOVIES" = true ] && MOVIE_FLAG="--movies"
 
 LOG="$OUTDIR/run_$(date +%Y%m%d_%H%M%S).log"
 nohup python run_cluster_tree.py --outdir "$OUTDIR" \

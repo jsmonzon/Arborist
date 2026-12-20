@@ -14,11 +14,15 @@ pip install -e .
 
 | Extra | Installs | Use it for |
 |---|---|---|
-| `viz` | matplotlib | `Tree.draw`, `Tree.plot3d`, `Tree.animate_accretion` and the other plotting methods. |
 | `docs` | Sphinx and theme | Building this documentation. |
-| `dev` | pytest, matplotlib | Running the test suite. |
+| `dev` | pytest | Running the test suite. |
 
-Combine them as usual, e.g. `pip install -e ".[viz,dev]"`.
+Combine them as usual, e.g. `pip install -e ".[docs,dev]"`.
+
+Plotting and movies (`Tree.draw`, `Tree.plot3d`, `Tree.animate_accretion`,
+`Tree.animate_surface_density`, `arborist.projection`) need matplotlib,
+imageio and imageio-ffmpeg, which are installed with Arborist itself. The
+old `viz` extra still exists but installs nothing extra.
 
 ## Dependencies
 

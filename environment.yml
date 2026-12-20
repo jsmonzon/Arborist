@@ -1,10 +1,18 @@
 # Provisions a Python interpreter (+ pip) only -- it deliberately does
 # NOT duplicate arborist's dependency list. pyproject.toml is the
-# single source of truth for those; see the README's "Installing"
-# section for the pip install step that reads it.
+# single source of truth for those (including matplotlib/imageio for
+# plots and movies); see the README's "Installing" section for the
+# pip install step that reads it:
+#
+#   conda env create -f environment.yml && conda activate arborist && pip install -e .
+#
+# Python is pinned to a version every dependency ships prebuilt wheels
+# for: with python>=3.10 alone, conda picked a brand-new Python for which
+# h5py had no wheel yet, and pip then failed trying to compile it against
+# a system HDF5 library (2026-12-20).
 name: arborist
 channels:
   - conda-forge
 dependencies:
-  - python>=3.10
+  - python=3.12
   - pip
