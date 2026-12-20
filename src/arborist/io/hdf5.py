@@ -143,8 +143,8 @@ def _write_run_attrs(f, tree: "Tree") -> None:
     Write everything needed to reproduce `tree` (seeds, version, target
     mass, z0/zmax, cosmology, resolution, Parkinson+08 and concentration
     settings, constraint, physics) as file-level attrs of the open h5py
-    file `f`. Shared by `save_tree` and `save_snapshot`, so both files
-    carry the same provenance.
+    file `f`. Shared by `save_tree` and `save_canopy` (via `run_attrs`), so
+    both files carry the same provenance.
     """
     f.attrs["seed"] = -1 if tree.seed is None else int(tree.seed)
     f.attrs["evolve_seed"] = -1 if tree.evolve_seed is None else int(tree.evolve_seed)
@@ -222,6 +222,18 @@ def _write_run_attrs(f, tree: "Tree") -> None:
     r_floor = getattr(tree, "tidal_radius_floor_kpc_h", None)
     if r_floor is not None:
         f.attrs["evolve.tidal_radius_floor_kpc_h"] = float(r_floor)
+
+
+def run_attrs(tree: "Tree") -> dict:
+    """The provenance attrs `save_tree` writes for `tree`, as a dict."""
+
+    class _Sink:
+        attrs: dict = {}
+
+    sink = _Sink()
+    sink.attrs = {}
+    _write_run_attrs(sink, tree)
+    return dict(sink.attrs)
 
 
 def save_tree(tree: "Tree", path: str) -> None:
@@ -326,150 +338,92 @@ def save_tree(tree: "Tree", path: str) -> None:
     log.info("saved tree to %s (%d subhalos)", path, len(subhalos))
 
 
-def save_snapshot(tree: "Tree", path: str, z: Optional[float] = None) -> int:
+def save_canopy(canopy, path: str) -> None:
     """
-    Write one flat, columnar HDF5 file holding every subhalo that is in
-    the host at a single snapshot (default: the tree's final one, z0).
-    Meant for analysis: one array per quantity, so a tree with ~1e5
-    subhalos loads in well under a second, unlike the full tree file
-    (one HDF5 group per subhalo).
-
-    A subhalo is in the snapshot if its group has fallen into the host
-    by then (`arborist.rings.host_entry_indices`) and it has not
-    disrupted or merged by then -- the same rule as
-    `arborist.projection.surface_density`. Positions are stitched into
-    the host's frame with `Tree._stitched_trajectory` (the same
-    positions the plotting functions use). Subhalos that are bound to
-    the host but currently outside its virial radius (splashback) are
-    kept and flagged.
+    Write a `arborist.canopy.Canopy` as one flat, columnar HDF5 file:
+    one dataset per column, all index-aligned over subhalos. A tree with
+    ~1e5 subhalos loads in well under a second, where the full tree file
+    (one group per subhalo) is slow to read. Use `Canopy.save` /
+    `Canopy.load` rather than calling this directly.
 
     Syntax
     ------
-        tree.evolve(...)
-        n = save_snapshot(tree, "tree_z0.h5")          # final snapshot
-        n = save_snapshot(tree, "tree_z1.h5", z=1.0)   # nearest snapshot to z=1
+        tree.canopy().save("tree_canopy.h5")
+        canopy = Canopy.load("tree_canopy.h5")
 
     Schema
     ------
     ::
 
-        /   attrs: everything `save_tree` writes (seeds, cosmology,
-                   resolution, physics, ...), plus
-                   snapshot_redshift, snapshot_index (into host.redshift),
-                   host_mass, host_rvir_kpc_h, host_concentration,
+        /   attrs: the provenance `save_tree` writes (seeds, cosmology,
+                   resolution, physics, ...), plus canopy_format (1),
+                   redshift, snapshot_index (into host.redshift),
+                   host_mass, host_rvir, host_concentration, evolved,
                    n_subhalos
-        /subhalos   one entry per subhalo, all index-aligned:
-            index                   int   subhalo's <index> in the full tree file
-            parent_index            int   tree parent (-1 = host)
-            current_host_index      int   what it orbits at this snapshot (-1 = host)
-            order                   int   tree order (1 = fell straight into the host)
-            dynamical_order         int   order of what it is bound to now
-            position                (N,3) host-frame position [kpc/h]
-            r                       float distance from the host centre [kpc/h]
-            outside_rvir            bool  r > host virial radius (splashback)
-            position_rel            (N,3) position relative to current host [kpc/h]
-            velocity_rel            (N,3) velocity relative to current host [kpc/Gyr, physical]
-            bound_mass              float bound mass at this snapshot [Msun/h]
-            rmax, vmax, tidal_radius      stripped-profile state [kpc/h, kpc/Gyr, kpc/h]
-            peak_mass               float max mass before or after infall [Msun/h]
-            accretion_mass, accretion_redshift, accretion_concentration,
-            accretion_redshift_proper     at accretion onto its own parent
-                                          (_proper: when its order-1 ancestor
-                                          fell into the host)
-            artificial_disruption_mass    Green+21 stochastic threshold [Msun/h]
-            artificially_disrupted  bool  bound_mass < artificial_disruption_mass here
-
-    Returns
-    -------
-    int
-        Number of subhalos written.
+        /subhalos   one dataset per column; see
+                    `arborist.canopy.COLUMN_DOCS` for each column's
+                    meaning and units ("status" is stored as strings)
     """
     import h5py
 
-    from arborist.core.subhalo import Status
-    from arborist.rings import host_entry_indices, snapshot_indices
-
-    host = tree.host
-    z_grid = np.asarray(host.redshift, dtype=float)
-    iz = int(snapshot_indices(tree, z_grid[0] if z is None else z)[0])
-    z_snap = float(z_grid[iz])
-
-    frames = tree._stitched_trajectory()  # raises if the tree was never evolved
-    entry = host_entry_indices(tree)
-    nodes = list(tree)  # topological: same <index> as save_tree
-    index_of = {id(s): i for i, s in enumerate(nodes)}
-    by_id = {id(s): s for s in nodes}
-
-    cols = {k: [] for k in (
-        "index", "parent_index", "current_host_index", "order", "dynamical_order",
-        "position", "position_rel", "velocity_rel", "bound_mass", "rmax", "vmax",
-        "tidal_radius", "peak_mass", "accretion_mass", "accretion_redshift",
-        "accretion_concentration", "accretion_redshift_proper",
-        "artificial_disruption_mass")}
-    for x, y, zz, dyn_order, mass, sid in frames.get(iz, []):
-        sub = by_id[sid]
-        if iz > entry.get(sub, -1):
-            continue  # its group has not joined the host yet
-        bz = np.asarray(sub.bound_redshift_history, dtype=float)
-        row = int(np.argmin(np.abs(bz - z_snap)))
-        if row == len(bz) - 1 and sub.status is not Status.SURVIVING:
-            continue  # disrupted or merged at this snapshot
-        chi = int(sub.current_host_history[row])
-        cols["index"].append(index_of[sid])
-        cols["parent_index"].append(-1 if sub.parent is host else index_of[id(sub.parent)])
-        cols["current_host_index"].append(chi)
-        cols["order"].append(int(sub.order))
-        cols["dynamical_order"].append(int(dyn_order))
-        cols["position"].append((x, y, zz))
-        cols["position_rel"].append(np.asarray(sub.position_history[row], dtype=float))
-        cols["velocity_rel"].append(np.asarray(sub.velocity_history[row], dtype=float))
-        cols["bound_mass"].append(float(sub.bound_mass_history[row]))
-        for name in ("rmax", "vmax", "tidal_radius"):
-            hist = getattr(sub, f"{name}_history", None)
-            cols[name].append(float(hist[row]) if hist is not None and len(hist) > row else np.nan)
-        pre = np.asarray(sub.mass_history if sub.mass_history is not None else [], dtype=float)
-        cols["peak_mass"].append(float(max(pre.max() if pre.size else 0.0,
-                                           np.nanmax(sub.bound_mass_history[: row + 1]))))
-        cols["accretion_mass"].append(float(sub.accretion_mass))
-        cols["accretion_redshift"].append(float(sub.accretion_redshift))
-        acc_c = sub.accretion_concentration
-        cols["accretion_concentration"].append(np.nan if acc_c is None else float(acc_c))
-        cols["accretion_redshift_proper"].append(float(sub.z_acc_proper))
-        m_ad = sub.artificial_disruption_mass
-        cols["artificial_disruption_mass"].append(np.nan if m_ad is None else float(m_ad))
-
-    n = len(cols["index"])
-    int_cols = {"index", "parent_index", "current_host_index", "order", "dynamical_order"}
-    arrays = {}
-    for k, v in cols.items():
-        if k in int_cols:
-            arrays[k] = np.asarray(v, dtype=np.int64)
-        elif k in ("position", "position_rel", "velocity_rel"):
-            arrays[k] = np.asarray(v, dtype=float).reshape(n, 3)
-        else:
-            arrays[k] = np.asarray(v, dtype=float)
-
-    host_pot = host.potential_at(z_snap)
-    r_vir = float(host_pot.halo_radius)
-    arrays["r"] = np.sqrt(np.sum(arrays["position"] ** 2, axis=1))
-    arrays["outside_rvir"] = arrays["r"] > (1.0 + 1e-6) * r_vir
-    with np.errstate(invalid="ignore"):
-        arrays["artificially_disrupted"] = arrays["bound_mass"] < arrays["artificial_disruption_mass"]
-
     with h5py.File(path, "w") as f:
-        _write_run_attrs(f, tree)
-        f.attrs["snapshot_redshift"] = z_snap
-        f.attrs["snapshot_index"] = iz
-        f.attrs["host_mass"] = float(np.asarray(host.mass)[iz])
-        f.attrs["host_rvir_kpc_h"] = r_vir
-        hc = None if host.concentration is None else float(np.asarray(host.concentration)[iz])
-        f.attrs["host_concentration"] = float("nan") if hc is None else hc
-        f.attrs["n_subhalos"] = n
+        for k, v in canopy.attrs.items():
+            f.attrs[k] = v
+        f.attrs["canopy_format"] = 1
+        f.attrs["redshift"] = canopy.redshift
+        f.attrs["snapshot_index"] = canopy.snapshot_index
+        f.attrs["host_mass"] = canopy.host_mass
+        f.attrs["host_rvir"] = canopy.host_rvir
+        f.attrs["host_concentration"] = canopy.host_concentration
+        f.attrs["evolved"] = bool(canopy.evolved)
+        f.attrs["n_subhalos"] = len(canopy)
         g = f.create_group("subhalos")
-        for k, v in arrays.items():
-            g.create_dataset(k, data=v)
-    log.info(f"saved z={z_snap:.3f} snapshot to {path} ({n} subhalos)")
-    return n
+        for k in canopy.columns:
+            v = canopy[k]
+            if k == "status":
+                g.create_dataset(k, data=np.asarray(v, dtype=object).astype("S"))
+            else:
+                g.create_dataset(k, data=v)
+    log.info(f"saved canopy at z={canopy.redshift:.3f} to {path} ({len(canopy)} subhalos)")
+
+
+def load_canopy(path: str):
+    """
+    Read a file written by `save_canopy` (or by `Tree.save_snapshot` in
+    Arborist versions before the canopy merge, whose rows are the
+    subhalos alive at the snapshot) into a `arborist.canopy.Canopy`
+    without a tree.
+    """
+    import h5py
+
+    from arborist.canopy import ACCRETION_COLUMNS, SNAPSHOT_COLUMNS, Canopy
+
+    canopy = object.__new__(Canopy)
+    canopy.tree = None
+    with h5py.File(path, "r") as f:
+        attrs = {k: f.attrs[k] for k in f.attrs}
+        g = f["subhalos"]
+        data = {k: g[k][()] for k in g}
+    legacy = "canopy_format" not in attrs
+    n = len(data["index"])
+    if "status" in data:
+        data["status"] = np.asarray(data["status"]).astype(str)
+    else:  # pre-merge snapshot file: every row was alive at the snapshot
+        data["status"] = np.full(n, "SURVIVING")
+    if legacy and "in_host" not in data:
+        data["in_host"] = np.ones(n, dtype=bool)
+    canopy.redshift = float(attrs.pop("redshift", attrs.pop("snapshot_redshift", np.nan)))
+    canopy.snapshot_index = int(attrs.pop("snapshot_index", 0))
+    canopy.host_mass = float(attrs.pop("host_mass", np.nan))
+    canopy.host_rvir = float(attrs.pop("host_rvir", attrs.pop("host_rvir_kpc_h", np.nan)))
+    canopy.host_concentration = float(attrs.pop("host_concentration", np.nan))
+    canopy.evolved = bool(attrs.pop("evolved", "bound_mass" in data))
+    for k in ("canopy_format", "n_subhalos"):
+        attrs.pop(k, None)
+    canopy.attrs = attrs
+    order = [c for c in (*ACCRETION_COLUMNS, *SNAPSHOT_COLUMNS) if c in data]
+    canopy._data = {k: data[k] for k in order + [k for k in data if k not in order]}
+    return canopy
 
 
 def load_tree(path: str) -> "Tree":

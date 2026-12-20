@@ -2,16 +2,32 @@
 
 ## 0.2.0 (unreleased)
 
-**Flat snapshot files (2026-12-20).** `Tree.save_snapshot(path, z=None)`
-(`arborist.io.hdf5.save_snapshot`) writes one columnar HDF5 file with every
-subhalo in the host at one snapshot (default: the final one): host-frame
-positions (stitched as in the plotting functions), distance and a
-splashback flag, bound and peak mass, rmax/Vmax/tidal radius, orders,
-indices into the full tree file, accretion properties and the
-artificial-disruption flag, plus the same provenance attrs as `save_tree`.
-It loads in well under a second where the full tree file (one group per
-subhalo) is slow to read at fine resolution. Works on live and loaded
-trees alike.
+**Canopy: the population at one snapshot, with its own file (2026-12-20).**
+`Canopy` now holds every subhalo at one snapshot as flat, index-aligned
+arrays: accretion properties for any tree, and for an evolved tree each
+subhalo's status at the snapshot, bound and peak mass, host-frame position
+(stitched as in the plotting functions), distance and splashback flag,
+r_max, V_max, tidal radius, what it orbits and the artificial-disruption
+flag. New: `tree.canopy(z=None, status=None)`, `Canopy(tree, z=...)` for
+any snapshot, `canopy["column"]`, `canopy.select(mask)`,
+`mass_function(mass="accretion"|"bound"|"peak")`, and
+`Canopy.save` / `Canopy.load`: one columnar HDF5 file that loads in well
+under a second where the tree file is slow to read at fine resolution.
+`Canopy(tree)`, `status=`, `.masses`, `.orders`, `.mass_function()` and
+`.table()` keep working. This replaces the short-lived
+`Tree.save_snapshot` (same columns); `Canopy.load` still reads its files.
+
+**Plotting in the standard install (2026-12-20).** matplotlib, imageio
+and imageio-ffmpeg are regular dependencies, so plots and movies work
+after `pip install -e .`; the `viz` extra is kept but empty.
+`environment.yml` pins Python 3.12. `cm.get_cmap` (removed in
+matplotlib 3.9) replaced by `matplotlib.colormaps` in the tree diagram,
+`animate_accretion` and `plot3d`.
+
+**Docs (2026-12-20).** New page {doc}`user_guide/resolution`; the canopy
+file in {doc}`user_guide/output`; `projects/cluster_single_tree` in
+{doc}`user_guide/many_trees`; a GitHub workflow builds the docs with
+warnings as errors and runs the fast tests on every push.
 
 **Speed-up at fine resolution (2026-12-19).** About 4x faster per tree than
 before at a leaf mass of 1e-4 of the host (8 s vs 30 s for a 1e12 Msun host),

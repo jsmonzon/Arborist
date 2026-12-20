@@ -73,15 +73,15 @@ to make it (see {doc}`user_guide/output`).
 ## 5. Look at it
 
 ```python
-from arborist import Canopy
-
 import numpy as np
 
-snapshot = Canopy(tree, status=Status.SURVIVING)
+alive = tree.canopy(status=Status.SURVIVING)   # the subhalos alive at z0, as arrays
+alive["bound_mass"], alive["r"]                # bound mass [Msun/h], distance [kpc/h]
 bins = np.logspace(8, 12, 30)
-n_above = snapshot.mass_function(bins)    # cumulative N(>m_acc) of the survivors
+M, N = alive.mass_function(bins, mass="bound") # cumulative N(>m) of the survivors
+alive.save("my_tree_canopy.h5")                # flat file, loads in a blink
 
-tree.draw()                               # merger-tree diagram (needs matplotlib)
+tree.draw()                                    # merger-tree diagram
 tree.plot_subhalo_properties(survivors[0])
 ```
 

@@ -63,7 +63,14 @@ so no extra setup is needed.
 
 ## Production runs: `projects/`
 
-`projects/symphony_calibration/` is a complete production pipeline: a
-`params.yaml` holding every setting, scripts that run one
-(parameter point, host) task each through `Forest`, and SLURM array scripts.
-Copy it as the starting point for a new project.
+Two complete examples live in `projects/`; copy the closer one as the
+starting point for a new project.
+
+| Project | What it runs | Where |
+|---|---|---|
+| `symphony_calibration/` | many trees: one (parameter point, host) task each through `Forest`, every setting in `params.yaml` | SLURM arrays |
+| `cluster_single_tree/` | one very fine tree (a $1.8\times10^{15}\,M_\odot/h$ host at $z=0.439$, leaf mass $10^{-6}$ of the host): grow, evolve, save the tree and its canopy, optional movies, a JSON record of settings, timings and memory | a plain node, under `nohup` (`run_cluster_tree.sh`) |
+
+The single-tree script also shows how to make a long run safe to restart:
+outputs are written under a temporary name and renamed when complete, and a
+rerun only makes what is missing.

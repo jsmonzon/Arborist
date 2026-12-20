@@ -51,6 +51,15 @@ parent before child:
 
 ## Speed: rounds and batching
 
+**Which subhalos are stepped.** Each step visits only the subhalos that
+still matter: those alive, those accreting at that step, and disrupted or
+merged subhalos that still host someone (their potential and release
+radius feed their children's release draws). A subhalo that has been
+terminated and hosts nothing is no longer visited; the results are
+bit-identical to visiting every subhalo, and the cost per step no longer
+grows with the number of subhalos that have ever fallen in. See
+{doc}`resolution` for how the total cost scales with resolution.
+
 All host potentials are frozen within a step, so the only dependency
 between subhalos in a step is parent → child. The loop therefore splits the
 subhalos of each step into **rounds**: round 1 holds every subhalo whose

@@ -38,10 +38,11 @@ resolution = ResolutionConfig(leaf_mass_resolution=1e8, disruption_mass_resoluti
 
 tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
 tree.evolve(physics=PhysicsConfig(), seed=1)       # PhysicsConfig.satgen() for SatGen's physics
-tree.save("tree.h5")
+tree.save("tree.h5")                              # the full tree
 
-survivors = [s for s in tree.subhalos if s.status is Status.SURVIVING]
-masses_z0 = [s.bound_mass_history[-1] for s in survivors]
+alive = tree.canopy(status=Status.SURVIVING)       # the subhalos alive at z0, as arrays
+alive["bound_mass"], alive["position"]             # [Msun/h], host frame [kpc/h]
+alive.save("tree_canopy.h5")                       # flat file, fast to load
 ```
 
 More: `tutorials/single_tree.py`, `tutorials/notebooks/start_up.ipynb`,
@@ -56,9 +57,13 @@ Implemented, tested and validated against SatGen's own code:
   concentrations, Li+20 infall orbits);
 - evolution: King (1962) tidal stripping, dynamical friction, releases,
   merging, disruption, artificial-disruption flags; batched and compiled,
-  about 4x faster than integrating one orbit at a time with identical
-  results;
-- HDF5 output, multiprocessing, plotting and movies.
+  stepping only the subhalos that still matter, with results identical to
+  integrating one orbit at a time; a Milky-Way tree at a leaf mass of 1e-4
+  of the host takes ~8 s on one core, and ~1e-6 takes minutes (see the
+  "Resolution and cost" page);
+- HDF5 output (the full tree, and the flat `Canopy` file of the population
+  at one snapshot), multiprocessing, plotting, surface-density maps and
+  movies.
 
 Not yet implemented: baryons (`arborist.baryons.BaryonModel` is an
 interface only) and non-spherical host potentials. Planned: the
@@ -123,7 +128,8 @@ See `docs/validation.md` for the SatGen comparison and
   never has to know `BaryonModel` exists.
 - **Tree-themed module names, agreed on deliberately, not by default.**
   `arborist.grow` grows one tree; `arborist.forest` grows a batch of
-  them; `arborist.canopy` looks at a single (by default z=0) snapshot;
+  them; `arborist.canopy` is the population at a single (by default the final)
+  snapshot, as flat arrays with their own file;
   `arborist.rings` looks at the full growth history. `tidal`/`baryons`
   deliberately kept their standard astrophysics names instead, since
   those are what a reader from the field will already recognize.

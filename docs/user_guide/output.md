@@ -1,15 +1,34 @@
 # Output files
 
 ```python
-tree.save("tree.h5")
+tree.save("tree.h5")                  # the full tree
 tree = Tree.load("tree.h5")
+
+tree.canopy().save("tree_canopy.h5")  # the subhalo population at z0, as flat arrays
+canopy = Canopy.load("tree_canopy.h5")
 ```
+
+There are two kinds of file:
+
+| File | Holds | Read it when |
+|---|---|---|
+| **Tree file** (`Tree.save`) | the tree's structure, every subhalo's full history, every setting | you need histories, orbits over time, or to rebuild potentials |
+| **Canopy file** (`Canopy.save`) | one row per subhalo at one snapshot (default z0): status, host-frame position, bound and peak mass, $r_{\max}$, $V_{\max}$, accretion properties; the same settings as attributes | you want the population at one time: mass functions, radial profiles, lensing maps |
+
+For large trees, start with the canopy file. A tree file stores one HDF5
+group per subhalo, which is slow to read in full beyond ~$10^4$ subhalos; a
+canopy file stores one dataset per column and loads in well under a second
+even for ~$10^5$ subhalos. Both carry the run settings, and a canopy at any
+other redshift can be made later from the tree file
+(`Tree.load(path).canopy(z=...)`).
+
+## The tree file
 
 Each tree is one HDF5 file ({mod}`arborist.io.hdf5`). It holds the tree's
 structure, every subhalo's history and every setting used to make it, so a
 file always says how it was produced.
 
-## Structure
+### Structure
 
 ```text
 tree.h5
@@ -28,7 +47,7 @@ Each subhalo stores only its own lifetime, so there are no padded arrays or
 sentinel values. A subhalo's group name is its index in the file; other
 subhalos refer to it by that index, and `-1` means the host.
 
-## Every stored quantity
+### Every stored quantity
 
 **Set by** says which part of the run writes it: *grow* ({func}`~arborist.grow.grow_tree`)
 or *evolve* ({meth}`Tree.evolve <arborist.core.tree.Tree.evolve>`). Quantities
@@ -102,7 +121,7 @@ they run forwards from accretion, one entry per time step.
 | `rmax_history`, `vmax_history` | (N,) | kpc/$h$, kpc/Gyr | evolve | stripped-profile $r_{\max}$ and $V_{\max}$ |
 | `tidal_radius_history` | (N,) | kpc/$h$ | evolve | tidal radius |
 
-## What loading gives you
+### What loading gives you
 
 A loaded tree has every recorded quantity, but no live orbits or potentials:
 it is for analysis, not for continuing an evolution. To get a subhalo's
@@ -110,8 +129,50 @@ stripped density profile at a recorded step, use
 {meth}`Tree.reconstruct_potential <arborist.core.tree.Tree.reconstruct_potential>`.
 To evolve the same tree again, use `tree.regrow()` and `evolve`.
 
-## Positions
+### Positions
 
 `position_history` and `velocity_history` are relative to the halo the
-subhalo orbits at that step (`current_host_history`). `Tree.plot3d` and
-`Tree.animate_accretion` put them all in the host's frame.
+subhalo orbits at that step (`current_host_history`). `Tree.plot3d`,
+`Tree.animate_accretion` and the canopy's `position` column put them in the
+host's frame.
+
+## The canopy file
+
+{class}`~arborist.canopy.Canopy` is the subhalo population at one snapshot
+(see {doc}`analysis`). `Canopy.save` writes it as:
+
+```text
+tree_canopy.h5
+├── (attributes)    the tree file's run settings, plus redshift, snapshot_index,
+│                   host_mass, host_rvir, host_concentration, evolved, n_subhalos
+└── subhalos/       one dataset per column, all index-aligned over subhalos
+    ├── index           row's subhalo index in the tree file (subhalos/<index>)
+    ├── status          SURVIVING, DISRUPTED or MERGED at this snapshot
+    ├── bound_mass
+    ├── position        (N, 3), host frame
+    └── ...
+```
+
+Every subhalo accreted by the snapshot has a row. For one that is not alive
+then (`status` is not `SURVIVING`), the state columns are NaN (or `-1`, or
+`False`). The columns:
+
+| Column | Units | Meaning |
+|---|---|---|
+| `index`, `parent_index` | — | its index in the tree file; its tree parent's (`-1`: host) |
+| `order` | — | tree order (1 = fell straight into the host) |
+| `status` | — | `SURVIVING`, `DISRUPTED` or `MERGED` at this snapshot |
+| `accretion_mass`, `accretion_redshift`, `accretion_concentration` | $M_\odot/h$, —, — | at accretion onto its own parent |
+| `peak_mass` | $M_\odot/h$ | largest mass before or after accretion, up to this snapshot |
+| `accretion_redshift_proper` | — | when its order-1 ancestor fell into the host |
+| `in_host` | — | its group has fallen into the host by this snapshot |
+| `current_host_index`, `dynamical_order` | — | what it orbits now (`-1`: host), and the order of that |
+| `position`, `r`, `outside_rvir` | kpc/$h$ | host-frame position (N, 3), distance from the centre, beyond $r_{\rm vir}$ (splashback) |
+| `position_rel`, `velocity_rel` | kpc/$h$, kpc/Gyr | relative to its current host |
+| `bound_mass` | $M_\odot/h$ | bound mass at this snapshot |
+| `rmax`, `vmax`, `tidal_radius` | kpc/$h$, kpc/Gyr, kpc/$h$ | stripped-profile state |
+| `artificial_disruption_mass`, `artificially_disrupted` | $M_\odot/h$, — | Green et al. (2021) threshold, and whether `bound_mass` is below it |
+
+A canopy of a tree that was only grown has just the first five rows of this
+table (accretion properties, `peak_mass`, `status`). Velocities are
+physical kpc/Gyr, as in the tree file.

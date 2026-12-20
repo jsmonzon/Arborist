@@ -10,10 +10,11 @@ Writes:
 
     <outdir>/<tag>_evolved.h5   the full evolved tree (one HDF5 group per
                                 subhalo; see arborist.io.hdf5.save_tree)
-    <outdir>/<tag>_z<z0>.h5     flat snapshot of every subhalo in the host
-                                at z0: host-frame positions, bound masses,
-                                accretion properties, one array per column
-                                (see arborist.io.hdf5.save_snapshot)
+    <outdir>/<tag>_canopy.h5    the canopy at z0: every subhalo as flat
+                                arrays (status, host-frame position, bound
+                                and peak mass, rmax/Vmax, accretion
+                                properties); load with Canopy.load (see
+                                arborist.canopy)
     <outdir>/<tag>_run.json     settings, git hash, timings, peak memory, counts
     <outdir>/<tag>_grown.h5     only with --checkpoint: the tree before
                                 evolution, so a rerun skips growth
@@ -23,7 +24,7 @@ Writes:
                                 (plotting packages come with Arborist)
 
 If the evolved tree already exists, the run only writes a missing
-snapshot and stops (pass --overwrite to redo everything).
+canopy or movie and stops (pass --overwrite to redo everything).
 
 Examples
 --------
@@ -137,7 +138,7 @@ def main():
     f_grown = os.path.join(args.outdir, tag + "_grown.h5")
     f_evolved = os.path.join(args.outdir, tag + "_evolved.h5")
     f_meta = os.path.join(args.outdir, tag + "_run.json")
-    f_snap = os.path.join(args.outdir, tag + f"_z{args.z0:.3f}.h5")
+    f_canopy = os.path.join(args.outdir, tag + "_canopy.h5")
 
     meta = dict(
         tag=tag, mvir_Msun_h=args.mvir, z0=args.z0, psi=args.psi,
@@ -160,13 +161,13 @@ def main():
 
     if os.path.exists(f_evolved) and not args.overwrite:
         missing_movies = args.movies and not all(os.path.exists(p) for p in movie_paths(args.outdir, tag))
-        if os.path.exists(f_snap) and not missing_movies:
+        if os.path.exists(f_canopy) and not missing_movies:
             log.info("outputs already exist: %s (use --overwrite to redo)", f_evolved)
             return
         log.info("evolved tree exists; making only its missing outputs")
         tree = Tree.load(f_evolved)
-        if not os.path.exists(f_snap):
-            tree.save_snapshot(f_snap)
+        if not os.path.exists(f_canopy):
+            tree.canopy().save(f_canopy)
         if missing_movies:
             make_movies(tree, args.outdir, tag, args.movie_start_z, log, meta={})
         return
@@ -216,11 +217,13 @@ def main():
     meta["t_save_evolved_s"] = time.perf_counter() - t
     log.info("saved %s (%.2f GB)", f_evolved, os.path.getsize(f_evolved) / 1e9)
 
-    # ---- flat z0 snapshot -------------------------------------------------
+    # ---- the canopy at z0: flat arrays, fast to load --------------------
     t = time.perf_counter()
-    meta["n_in_snapshot"] = tree.save_snapshot(f_snap)
-    meta["t_save_snapshot_s"] = time.perf_counter() - t
-    log.info("saved %s (%d subhalos in the host at z0)", f_snap, meta["n_in_snapshot"])
+    canopy = tree.canopy()
+    canopy.save(f_canopy)
+    meta["t_save_canopy_s"] = time.perf_counter() - t
+    meta["n_surviving_z0"] = int((canopy["status"] == "SURVIVING").sum())
+    log.info("saved %s (%d subhalos, %d alive at z0)", f_canopy, len(canopy), meta["n_surviving_z0"])
 
     # ---- small summary --------------------------------------------------
     status = [s.status.name for s in tree.subhalos]

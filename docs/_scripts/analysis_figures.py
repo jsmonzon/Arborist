@@ -6,7 +6,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from arborist import Canopy, PhysicsConfig, ResolutionConfig, Status, build_cosmology, grow_tree, rings
+from arborist import PhysicsConfig, ResolutionConfig, Status, build_cosmology, grow_tree, rings
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "_static", "analysis")
 os.makedirs(OUT, exist_ok=True)
@@ -44,10 +44,9 @@ save(np.atleast_1d(ax).ravel()[0].figure, "subhalo_properties.png")
 ax = rings.plot_growth(tree, max_subhalos=40)
 save(ax.figure, "growth.png")
 
-snap = Canopy(tree, status=Status.SURVIVING)
-m_z0 = np.array([s.bound_mass_history[-1] for s in tree.subhalos if s.status is Status.SURVIVING])
+alive = tree.canopy(status=Status.SURVIVING)
 fig, ax = plt.subplots(figsize=(5.5, 4.5))
-for m, label in ((snap.masses, "accretion mass"), (m_z0, "bound mass at $z=0$")):
+for m, label in ((alive["accretion_mass"], "accretion mass"), (alive["bound_mass"], "bound mass at $z=0$")):
     x = np.sort(m)[::-1]
     ax.step(x, np.arange(1, len(x) + 1), where="post", label=label)
 ax.set(xscale="log", yscale="log", xlabel=r"$m\ [M_\odot/h]$", ylabel=r"$N(>m)$", title="surviving subhalos")

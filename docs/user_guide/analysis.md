@@ -59,22 +59,27 @@ tree.plot_subhalo_properties(subhalo)   # mass, stripping, position and order ov
 :width: 90%
 ```
 
-## The z = 0 population
+## The population at one snapshot: the canopy
 
-{class}`~arborist.canopy.Canopy` selects subhalos by status and gives their
-accretion properties. For bound masses and positions at $z=0$, read the last
-entry of each subhalo's histories:
+`tree.canopy()` returns a {class}`~arborist.canopy.Canopy`: every subhalo at
+one snapshot (by default the final one, z0), one array per quantity. On an
+evolved tree it includes each subhalo's status at that snapshot, bound mass,
+host-frame position, $r_{\max}$, $V_{\max}$ and more (every column is listed
+in {doc}`output`):
 
 ```python
 import numpy as np
 from arborist import Canopy, Status
 
-snapshot = Canopy(tree, status=Status.SURVIVING)
-snapshot.masses                             # accretion masses [Msun/h]
-snapshot.mass_function(np.logspace(8, 12, 30))
+canopy = tree.canopy()                       # every subhalo, final snapshot
+alive = tree.canopy(status=Status.SURVIVING) # only those alive at z0
+alive["bound_mass"], alive["position"], alive["r"]
+alive.mass_function(np.logspace(8, 12, 30), mass="bound")   # N(>m), also "accretion", "peak"
+inner = alive.select(alive["r"] < 100.0)     # any cut gives a smaller canopy
 
-survivors = [s for s in tree.subhalos if s.status is Status.SURVIVING]
-m_z0 = np.array([s.bound_mass_history[-1] for s in survivors])
+tree.canopy(z=1.0)                           # the population at z = 1
+alive.save("tree_canopy.h5")                 # one flat, fast-loading file
+alive = Canopy.load("tree_canopy.h5")        # later, without the tree
 ```
 
 ```{image} ../_static/analysis/mass_functions.png

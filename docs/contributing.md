@@ -76,11 +76,31 @@ pytest                    # everything, before pushing
 Comparisons with SatGen's own code, which need a SatGen checkout, live in
 `validation/` and are not part of the test suite.
 
+## Every change updates the docs
+
+A change to the code is not finished until the documentation says the same
+thing. In the same commit:
+
+- update the docstrings of what changed (they are the API pages);
+- update the user-guide pages that describe it, and {doc}`parameters` for
+  any new or changed setting;
+- add an entry to the {doc}`changelog`;
+- build the docs with warnings as errors (below).
+
 ## Building the documentation
 
 ```bash
 pip install -e ".[docs]"
-sphinx-build -b html docs docs/_build/html
+sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-Read the Docs builds the site from `.readthedocs.yaml` on every push.
+Pushing to `main` does two things:
+
+- **GitHub Actions** (`.github/workflows/docs.yml`) builds the docs the
+  same strict way and runs `pytest -m "not slow"`, so a broken page or test
+  shows up as a red check on the commit.
+- **Read the Docs** rebuilds the site from `.readthedocs.yaml`. This needs
+  the Read the Docs project connected to GitHub: on readthedocs.org,
+  *Admin → Integrations* must list a GitHub integration (or a GitHub
+  webhook under the repository's *Settings → Webhooks*). If the site stops
+  following `main`, check that first, then the build log under *Builds*.

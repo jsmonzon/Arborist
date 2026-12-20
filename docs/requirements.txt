@@ -1,5 +1,7 @@
-# For building the docs locally: pip install -e ".[docs]"
+# The docs dependencies live in pyproject.toml (the `docs` extra); Read the Docs
+# and the GitHub workflow install them with:  pip install -e ".[docs]"
+# This file mirrors that list for tools that want a requirements file.
 sphinx>=7
 furo
-myst-parser
+myst-nb>=1.0
 sphinx-copybutton

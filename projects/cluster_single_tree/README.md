@@ -14,11 +14,10 @@ children released when their host terminates).
 Outputs (in $OUTDIR, default /netb/vdbosch/jsm99/data/cluster_lens/cluster_3),
 plus a `run_<timestamp>.log` there:
 
-- `*_z0.439.h5`: flat snapshot of every subhalo in the host at z0, one
-  array per column (host-frame `position`, `r`, `outside_rvir`,
-  `bound_mass`, `peak_mass`, rmax/Vmax, order, accretion properties,
-  artificial-disruption flag). Loads in well under a second. Start here.
-  Schema: `arborist.io.hdf5.save_snapshot`.
+- `*_canopy.h5`: the canopy at z0, every subhalo as flat arrays (status,
+  host-frame `position`, `r`, `outside_rvir`, `bound_mass`, `peak_mass`,
+  rmax/Vmax, order, accretion properties, artificial-disruption flag).
+  Loads in well under a second. Start here. Columns: `arborist.canopy`.
 - `*_evolved.h5`: the full evolved tree (one group per subhalo, full
   histories). Slow to read in full at this resolution. Schema:
   `arborist.io.hdf5`.
@@ -29,13 +28,13 @@ plus a `run_<timestamp>.log` there:
   run.
 - `*_grown.h5`: only with `--checkpoint`.
 
-    import h5py
-    with h5py.File("..._z0.439.h5") as f:
-        s = {k: v[()] for k, v in f["subhalos"].items()}   # dict of arrays
-        rvir = f.attrs["host_rvir_kpc_h"]
+    from arborist import Canopy
+    canopy = Canopy.load(".../cluster_..._canopy.h5")
+    alive = canopy.select(canopy["status"] == "SURVIVING")
+    alive["position"], alive["bound_mass"], canopy.host_rvir
 
-To make a snapshot at another redshift from the full tree:
-`Tree.load(path).save_snapshot(out, z=0.6)`.
+The canopy at another redshift, from the full tree:
+`Tree.load(path).canopy(z=0.6).save(out)`.
 
 Test runs for this host (2026-12-20, 2-core cloud VM, 1 core):
 

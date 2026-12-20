@@ -767,36 +767,55 @@ def test_trajectory_plots_take_a_splashback_option(tmp_path):
     plt.close("all")
 
 
-def test_save_snapshot_matches_full_tree_file_and_loaded_tree(tmp_path):
-    """The flat z0 snapshot holds exactly the surviving subhalos, with the
-    same bound masses as the full file, host-frame positions equal to the
-    relative ones for host-orbiting subhalos, and is identical whether
-    written from the live tree or from the saved-and-loaded one."""
+def test_canopy_matches_full_tree_file_and_loaded_tree(tmp_path):
+    """`tree.canopy()` holds every accreted subhalo with its status at
+    z0; the SURVIVING rows have the bound masses of the full tree file,
+    host-frame positions equal to the relative ones for subhalos orbiting
+    the host, and the canopy is identical whether built from the live
+    tree or the saved-and-loaded one, and after a save/load round trip."""
     import h5py
 
-    from arborist import PhysicsConfig, build_cosmology, grow_tree
+    from arborist import Canopy, PhysicsConfig, Status, build_cosmology, grow_tree
 
     cosmology = build_cosmology()
     M0 = 1e12
     res = ResolutionConfig(leaf_mass_resolution=1e-3 * M0, disruption_mass_resolution=1e-3 * M0)
     tree = grow_tree(cosmology, M0, res, seed=11)
+    grown = tree.canopy()
+    assert not grown.evolved and "bound_mass" not in grown and len(grown) == len(tree)
     tree.evolve(physics=PhysicsConfig(), seed=12, ad_seed=13)
 
-    full, snap, snap2 = tmp_path / "full.h5", tmp_path / "snap.h5", tmp_path / "snap2.h5"
+    full = tmp_path / "full.h5"
     tree.save(str(full))
-    n = tree.save_snapshot(str(snap))
-    Tree.load(str(full)).save_snapshot(str(snap2))
+    everyone = tree.canopy()
+    alive = tree.canopy(status=Status.SURVIVING)
+    assert len(everyone) == len(tree) and everyone.redshift == tree.host.redshift[0]
+    assert set(everyone["status"]) <= {"SURVIVING", "DISRUPTED", "MERGED"}
+    assert np.all(np.isnan(everyone["bound_mass"][everyone["status"] != "SURVIVING"]))
 
-    with h5py.File(full) as F, h5py.File(snap) as a, h5py.File(snap2) as b:
+    with h5py.File(full) as F:
         surviving = {int(k) for k, g in F["subhalos"].items() if g.attrs["status"] == "SURVIVING"}
-        s = a["subhalos"]
-        assert n == a.attrs["n_subhalos"] == len(s["index"]) == len(surviving)
-        assert set(s["index"][()].tolist()) == surviving
-        for i, m in zip(s["index"][()], s["bound_mass"][()]):
+        assert set(alive["index"].tolist()) == surviving
+        for i, m in zip(alive["index"], alive["bound_mass"]):
             assert m == F["subhalos"][str(i)]["bound_mass_history"][-1]
-        on_host = s["current_host_index"][()] == -1
-        np.testing.assert_array_equal(s["position"][()][on_host], s["position_rel"][()][on_host])
-        np.testing.assert_allclose(s["r"][()], np.linalg.norm(s["position"][()], axis=1))
-        assert a.attrs["snapshot_index"] == 0 and a.attrs["seed"] == 11
-        for k in s:
-            np.testing.assert_array_equal(s[k][()], b["subhalos"][k][()])
+    on_host = alive["current_host_index"] == -1
+    np.testing.assert_array_equal(alive["position"][on_host], alive["position_rel"][on_host])
+    np.testing.assert_allclose(alive["r"], np.linalg.norm(alive["position"], axis=1))
+    assert alive.attrs["seed"] == 11
+
+    reloaded = Tree.load(str(full)).canopy(status=Status.SURVIVING)
+    path = alive.save(str(tmp_path / "canopy.h5"))
+    back = Canopy.load(path)
+    assert back.tree is None and back.redshift == alive.redshift and back.attrs["seed"] == 11
+    for other in (reloaded, back):
+        assert other.columns == alive.columns
+        for k in alive.columns:
+            if k == "status":
+                assert list(other[k]) == list(alive[k])
+            else:
+                np.testing.assert_array_equal(other[k], alive[k])
+
+    earlier = tree.canopy(z=0.5)
+    assert abs(earlier.redshift - 0.5) < 0.05 and len(earlier) <= len(everyone)
+    M, N = alive.mass_function(mass="bound")
+    assert N[0] == np.isfinite(alive["bound_mass"]).sum() - 1

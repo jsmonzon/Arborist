@@ -58,11 +58,15 @@ See {doc}`user_guide/evolving` for the details.
 tree, and {meth}`Tree.load <arborist.core.tree.Tree.load>` reads it back.
 For analysis:
 
-- {class}`~arborist.canopy.Canopy`: the subhalo population at one snapshot
-  (mass function, table of properties);
+- {class}`~arborist.canopy.Canopy` (`tree.canopy()`): the subhalo population
+  at one snapshot as flat arrays (status, bound mass, host-frame position,
+  accretion properties, ...), with its own fast-loading file
+  (`Canopy.save` / `Canopy.load`);
 - {mod}`arborist.rings`: growth histories and formation redshift;
 - the `Tree` plotting methods: `draw`, `plot3d`, `animate_accretion`,
-  `plot_host_properties`, `plot_subhalo_properties`.
+  `plot_host_properties`, `plot_subhalo_properties`;
+- {mod}`arborist.projection`: projected surface-density maps and movies
+  (`tree.surface_density`, `tree.animate_surface_density`).
 
 ## Package layout
 
@@ -78,8 +82,9 @@ src/arborist/
 ├── constraints.py       MergerConstraint: constrained merger trees
 ├── forest.py            Forest: many trees
 ├── parallel.py          run_in_parallel: multiprocessing helper
-├── canopy.py            Canopy: one-snapshot view
+├── canopy.py            Canopy: the population at one snapshot, as arrays + its file
 ├── rings.py             growth-history tools
+├── projection.py        surface-density maps and movies
 ├── core/
 │   ├── tree.py          Tree: the graph container, save/load, plots
 │   ├── host.py          Host: the central halo
@@ -100,9 +105,9 @@ src/arborist/
 ├── baryons/
 │   └── base.py          BaryonModel interface (no model yet)
 └── io/
-    └── hdf5.py          save_tree / load_tree
+    └── hdf5.py          save_tree / load_tree, save_canopy / load_canopy
 ```
 
 Outside the package: `tests/` (pytest), `tutorials/`, `projects/`
-(production run scripts driven by `params.yaml`), `benchmarks/`, and
-`docs/` (this site).
+(production run scripts; see {doc}`user_guide/many_trees`), `benchmarks/`,
+and `docs/` (this site).
