@@ -114,7 +114,10 @@ smap.plot(component="subhalos")
 
 Halo masses include their subhalos, so the host is drawn with its smooth
 mass, $M_{\rm smooth} = M_{\rm host} - \sum M_{\rm sub}$, and likewise every
-subhalo that hosts others. Each subhalo is a stripped Green & van den Bosch
+subhalo that hosts others. A subhalo can be stripped harder than the subhalos it
+carries, so that they outweigh it; it is then drawn without a smooth part
+(only its subhalos), with a warning. A movie reports each such halo once,
+not once per frame, and ends with a count. Each subhalo is a stripped Green & van den Bosch
 (2019) profile out to its virial radius at accretion.
 
 The host's mass also includes splashback subhalos, which are outside its

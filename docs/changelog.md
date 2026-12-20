@@ -24,6 +24,10 @@ after `pip install -e .`; the `viz` extra is kept but empty.
 matplotlib 3.9) replaced by `matplotlib.colormaps` in the tree diagram,
 `animate_accretion` and `plot3d`.
 
+**Quieter surface-density movies (2026-12-20).** `animate_surface_density`
+warns once per halo that has no smooth part to draw (its nested subhalos
+outweigh it), instead of once per frame, and logs a count at the end.
+
 **Docs (2026-12-20).** New page {doc}`user_guide/resolution`; the canopy
 file in {doc}`user_guide/output`; `projects/cluster_single_tree` in
 {doc}`user_guide/many_trees`; a GitHub workflow builds the docs with

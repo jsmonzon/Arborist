@@ -282,6 +282,7 @@ def surface_density(
     artificial_disruption: bool = False,
     oversample: int = 8,
     _shared: Optional[tuple] = None,
+    _warned: Optional[set] = None,
 ) -> SurfaceDensity:
     """
     Surface density map of an evolved tree at one snapshot.
@@ -319,7 +320,8 @@ def surface_density(
         of the subhalos directly nested in it (default). Subhalos left
         out by `min_mass`, `max_order` or `artificial_disruption` stay in
         the smooth mass. False draws every halo with its full, inclusive
-        mass.
+        mass. A halo whose nested subhalos outweigh it (stripped harder than
+        the subhalos it carries) gets no smooth part, and a warning.
     min_mass : float
         Only draw subhalos with a bound mass above this [Msun/h].
     max_order : int, optional
@@ -395,8 +397,13 @@ def surface_density(
         rows = {s: row for s, row in rows.items() if id(s) not in outside}
 
     def smooth_fraction(inner, total, label):
-        if inner > total:
+        # A halo whose nested subhalos outweigh it (it was stripped harder
+        # than the subhalos it carries) has no smooth part to draw. Warn
+        # once per halo: per map here, per movie in animate_surface_density.
+        if inner > total and (_warned is None or label not in _warned):
             log.warning("%s: subhalos hold more than its mass, no smooth part drawn", label)
+            if _warned is not None:
+                _warned.add(label)
         return max(1.0 - inner / total, 0.0)
 
     # -- draw --------------------------------------------------------------
@@ -455,8 +462,8 @@ def animate_surface_density(
     tree : Tree
         Must have been evolved.
     out_path : str
-        ``.mp4`` or ``.gif``. An ``.mp4`` falls back to ``.gif`` if
-        imageio has no ffmpeg plugin (``pip install imageio[ffmpeg]``).
+        ``.mp4`` or ``.gif``. The ffmpeg plugin that writes ``.mp4`` is
+        installed with Arborist; without it an ``.mp4`` falls back to ``.gif``.
     fps : int
     start_z : float, optional
         First frame. Default: when the first subhalo joins the host.
@@ -478,7 +485,11 @@ def animate_surface_density(
     str
         The path actually written.
 
-    Requires matplotlib and imageio.
+    A halo whose nested subhalos outweigh it in some frame is drawn
+    without a smooth part there, and is reported once per movie, not once
+    per frame (see `surface_density`).
+
+    Uses matplotlib and imageio (installed with Arborist).
     """
     import os
 
@@ -496,8 +507,11 @@ def animate_surface_density(
     first = min(first, int(np.flatnonzero(np.isfinite(tree.host.mass))[-1]))
     L = 1.4 * tree.host.potential_at(last).halo_radius if half_width is None else float(half_width)
 
+    warned = set()  # halos already reported as having no smooth part
+
     def make_map(iz):
-        return surface_density(tree, z=grid[iz], half_width=L, npix=npix, _shared=shared, **kwargs)
+        return surface_density(tree, z=grid[iz], half_width=L, npix=npix, _shared=shared,
+                               _warned=warned, **kwargs)
 
     final = make_map(0)
     drawn = final.total[final.total > 0]
@@ -538,8 +552,16 @@ def animate_surface_density(
         else:
             written = write(out_path, fps=fps, macro_block_size=2, quality=8)
             log.info("wrote %d-frame surface density movie to %s", first + 1, written)
+            _report_unsmoothed(warned)
             return written
         out_path = root + ".gif"
     written = write(out_path, duration=1000.0 / fps, loop=0)
     log.info("wrote %d-frame surface density movie to %s", first + 1, written)
+    _report_unsmoothed(warned)
     return written
+
+
+def _report_unsmoothed(warned: set) -> None:
+    if warned:
+        log.info("%d halo(s) were drawn without a smooth part in some frames "
+                 "(their nested subhalos outweighed them)", len(warned))
