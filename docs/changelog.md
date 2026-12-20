@@ -2,6 +2,17 @@
 
 ## 0.2.0 (unreleased)
 
+**Flat snapshot files (2026-12-20).** `Tree.save_snapshot(path, z=None)`
+(`arborist.io.hdf5.save_snapshot`) writes one columnar HDF5 file with every
+subhalo in the host at one snapshot (default: the final one): host-frame
+positions (stitched as in the plotting functions), distance and a
+splashback flag, bound and peak mass, rmax/Vmax/tidal radius, orders,
+indices into the full tree file, accretion properties and the
+artificial-disruption flag, plus the same provenance attrs as `save_tree`.
+It loads in well under a second where the full tree file (one group per
+subhalo) is slow to read at fine resolution. Works on live and loaded
+trees alike.
+
 **Speed-up at fine resolution (2026-12-19).** About 4x faster per tree than
 before at a leaf mass of 1e-4 of the host (8 s vs 30 s for a 1e12 Msun host),
 and the cost now scales more gently with resolution (~psi^-0.9 vs ~psi^-1.1).

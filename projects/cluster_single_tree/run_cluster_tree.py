@@ -6,15 +6,20 @@ Default target: Mvir = 1.8e15 Msun/h at z0 = 0.439 in the Bolshoi-Planck
 cosmology, with the leaf mass and the disruption floor both at 1e-6 Mvir
 (1.8e9 Msun/h).
 
-Runs in two checkpointed stages, each written to disk:
+Writes:
 
-    <outdir>/<tag>_grown.h5     the merger tree straight out of grow_tree
-    <outdir>/<tag>_evolved.h5   the same tree after Tree.evolve
-    <outdir>/<tag>_run.json     settings, timings, peak memory, counts
+    <outdir>/<tag>_evolved.h5   the full evolved tree (one HDF5 group per
+                                subhalo; see arborist.io.hdf5.save_tree)
+    <outdir>/<tag>_z<z0>.h5     flat snapshot of every subhalo in the host
+                                at z0: host-frame positions, bound masses,
+                                accretion properties, one array per column
+                                (see arborist.io.hdf5.save_snapshot)
+    <outdir>/<tag>_run.json     settings, git hash, timings, peak memory, counts
+    <outdir>/<tag>_grown.h5     only with --checkpoint: the tree before
+                                evolution, so a rerun skips growth
 
-If the job dies or runs out of time during evolution, rerunning the same
-command skips growth and evolves the saved tree. If the evolved tree
-already exists, the run stops (pass --overwrite to redo it).
+If the evolved tree already exists, the run only writes a missing
+snapshot and stops (pass --overwrite to redo everything).
 
 Examples
 --------
@@ -71,7 +76,9 @@ def main():
     ap.add_argument("--Ob0", type=float)
     ap.add_argument("--sigma8", type=float)
     ap.add_argument("--ns", type=float)
-    ap.add_argument("--overwrite", action="store_true", help="redo both stages even if outputs exist")
+    ap.add_argument("--checkpoint", action="store_true",
+                    help="also save the grown tree, and reuse it if present (growth is cheap, so off by default)")
+    ap.add_argument("--overwrite", action="store_true", help="redo everything even if outputs exist")
     args = ap.parse_args()
 
     # Arborist's modules log through their own handler; give this script
@@ -98,6 +105,7 @@ def main():
     f_grown = os.path.join(args.outdir, tag + "_grown.h5")
     f_evolved = os.path.join(args.outdir, tag + "_evolved.h5")
     f_meta = os.path.join(args.outdir, tag + "_run.json")
+    f_snap = os.path.join(args.outdir, tag + f"_z{args.z0:.3f}.h5")
 
     meta = dict(
         tag=tag, mvir_Msun_h=args.mvir, z0=args.z0, psi=args.psi,
@@ -119,7 +127,11 @@ def main():
         meta["arborist_git"] = None
 
     if os.path.exists(f_evolved) and not args.overwrite:
-        log.info("evolved tree already exists: %s (use --overwrite to redo)", f_evolved)
+        if os.path.exists(f_snap):
+            log.info("outputs already exist: %s (use --overwrite to redo)", f_evolved)
+        else:
+            log.info("evolved tree exists; writing its missing z0 snapshot")
+            Tree.load(f_evolved).save_snapshot(f_snap)
         return
 
     log.info("host Mvir=%.3g Msun/h at z0=%.3f; leaf = disruption floor = %.3g Msun/h (psi=%.1e)",
@@ -132,7 +144,7 @@ def main():
     physics = PhysicsConfig.satgen() if args.physics == "satgen" else PhysicsConfig()
 
     # ---- stage 1: grow --------------------------------------------------
-    if os.path.exists(f_grown) and not args.overwrite:
+    if args.checkpoint and os.path.exists(f_grown) and not args.overwrite:
         log.info("loading grown tree from %s", f_grown)
         t = time.perf_counter()
         tree = Tree.load(f_grown)
@@ -145,10 +157,11 @@ def main():
         meta["t_grow_s"] = time.perf_counter() - t
         log.info("grown: %d subhalos in %.1f s (peak RSS %.1f GB)",
                  len(tree.subhalos), meta["t_grow_s"], peak_rss_gb())
-        t = time.perf_counter()
-        tree.save(f_grown)
-        meta["t_save_grown_s"] = time.perf_counter() - t
-        log.info("saved %s (%.2f GB)", f_grown, os.path.getsize(f_grown) / 1e9)
+        if args.checkpoint:
+            t = time.perf_counter()
+            tree.save(f_grown)
+            meta["t_save_grown_s"] = time.perf_counter() - t
+            log.info("saved %s (%.2f GB)", f_grown, os.path.getsize(f_grown) / 1e9)
     meta["n_subhalos"] = len(tree.subhalos)
     json.dump(meta, open(f_meta, "w"), indent=2)
 
@@ -165,6 +178,12 @@ def main():
     os.replace(tmp, f_evolved)  # only a complete file ever has the final name
     meta["t_save_evolved_s"] = time.perf_counter() - t
     log.info("saved %s (%.2f GB)", f_evolved, os.path.getsize(f_evolved) / 1e9)
+
+    # ---- flat z0 snapshot -------------------------------------------------
+    t = time.perf_counter()
+    meta["n_in_snapshot"] = tree.save_snapshot(f_snap)
+    meta["t_save_snapshot_s"] = time.perf_counter() - t
+    log.info("saved %s (%d subhalos in the host at z0)", f_snap, meta["n_in_snapshot"])
 
     # ---- small summary --------------------------------------------------
     status = [s.status.name for s in tree.subhalos]

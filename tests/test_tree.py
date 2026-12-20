@@ -765,3 +765,38 @@ def test_trajectory_plots_take_a_splashback_option(tmp_path):
     assert len(axes[2].lines[0].get_xdata()) == i_parent + 1  # position: since group infall
     assert len(axes[3].lines[0].get_xdata()) == i_child + 1  # order: its whole life
     plt.close("all")
+
+
+def test_save_snapshot_matches_full_tree_file_and_loaded_tree(tmp_path):
+    """The flat z0 snapshot holds exactly the surviving subhalos, with the
+    same bound masses as the full file, host-frame positions equal to the
+    relative ones for host-orbiting subhalos, and is identical whether
+    written from the live tree or from the saved-and-loaded one."""
+    import h5py
+
+    from arborist import PhysicsConfig, build_cosmology, grow_tree
+
+    cosmology = build_cosmology()
+    M0 = 1e12
+    res = ResolutionConfig(leaf_mass_resolution=1e-3 * M0, disruption_mass_resolution=1e-3 * M0)
+    tree = grow_tree(cosmology, M0, res, seed=11)
+    tree.evolve(physics=PhysicsConfig(), seed=12, ad_seed=13)
+
+    full, snap, snap2 = tmp_path / "full.h5", tmp_path / "snap.h5", tmp_path / "snap2.h5"
+    tree.save(str(full))
+    n = tree.save_snapshot(str(snap))
+    Tree.load(str(full)).save_snapshot(str(snap2))
+
+    with h5py.File(full) as F, h5py.File(snap) as a, h5py.File(snap2) as b:
+        surviving = {int(k) for k, g in F["subhalos"].items() if g.attrs["status"] == "SURVIVING"}
+        s = a["subhalos"]
+        assert n == a.attrs["n_subhalos"] == len(s["index"]) == len(surviving)
+        assert set(s["index"][()].tolist()) == surviving
+        for i, m in zip(s["index"][()], s["bound_mass"][()]):
+            assert m == F["subhalos"][str(i)]["bound_mass_history"][-1]
+        on_host = s["current_host_index"][()] == -1
+        np.testing.assert_array_equal(s["position"][()][on_host], s["position_rel"][()][on_host])
+        np.testing.assert_allclose(s["r"][()], np.linalg.norm(s["position"][()], axis=1))
+        assert a.attrs["snapshot_index"] == 0 and a.attrs["seed"] == 11
+        for k in s:
+            np.testing.assert_array_equal(s[k][()], b["subhalos"][k][()])

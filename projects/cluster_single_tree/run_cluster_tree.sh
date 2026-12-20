@@ -6,8 +6,7 @@
 #   tail -f "$OUTDIR"/run_*.log        # watch progress
 #
 # One tree uses one core. Expected: ~1.6e5 subhalos, ~20 min, ~12 GB peak
-# memory, ~2-3 GB of output (see README.md). If it dies during evolution,
-# run this again: the grown tree is reloaded instead of regrown.
+# memory, ~2-3 GB of output (see README.md). If it dies, just run it again.
 set -euo pipefail
 OUTDIR=${OUTDIR:-/netb/vdbosch/jsm99/data/cluster_lens/cluster_3}
 ENV=${ENV:-arborist}

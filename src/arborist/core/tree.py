@@ -491,6 +491,18 @@ class Tree:
 
         save_tree(self, path)
 
+    def save_snapshot(self, path: str, z: Optional[float] = None) -> int:
+        """
+        Write a flat, columnar HDF5 file of every subhalo in the host at
+        one snapshot (default: the final one), with host-frame positions,
+        bound masses and accretion properties -- fast to load for
+        analysis. Needs an evolved tree. See `arborist.io.hdf5.save_snapshot`
+        for the schema. Returns the number of subhalos written.
+        """
+        from arborist.io.hdf5 import save_snapshot
+
+        return save_snapshot(self, path, z=z)
+
     @classmethod
     def load(cls, path: str) -> "Tree":
         """Read a tree back from an HDF5 file. See `arborist.io.hdf5.load_tree`."""

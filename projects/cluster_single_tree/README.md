@@ -10,9 +10,25 @@ ns=0.96). Leaf mass = disruption floor = 1e-6 Mvir = 1.8e9 Msun/h.
 
 Outputs (in $OUTDIR, default /netb/vdbosch/jsm99/data/cluster_lens/cluster_3),
 plus a `run_<timestamp>.log` there:
-`*_grown.h5` (checkpoint after growth), `*_evolved.h5`, `*_run.json`
-(settings, seeds, git hash, timings, peak memory, status counts).
-Resubmitting after a timeout reloads the grown tree instead of regrowing.
+
+- `*_z0.439.h5`: flat snapshot of every subhalo in the host at z0, one
+  array per column (host-frame `position`, `r`, `outside_rvir`,
+  `bound_mass`, `peak_mass`, rmax/Vmax, order, accretion properties,
+  artificial-disruption flag). Loads in well under a second. Start here.
+  Schema: `arborist.io.hdf5.save_snapshot`.
+- `*_evolved.h5`: the full evolved tree (one group per subhalo, full
+  histories). Slow to read in full at this resolution. Schema:
+  `arborist.io.hdf5`.
+- `*_run.json`: settings, seeds, git hash, timings, peak memory, counts.
+- `*_grown.h5`: only with `--checkpoint`.
+
+    import h5py
+    with h5py.File("..._z0.439.h5") as f:
+        s = {k: v[()] for k, v in f["subhalos"].items()}   # dict of arrays
+        rvir = f.attrs["host_rvir_kpc_h"]
+
+To make a snapshot at another redshift from the full tree:
+`Tree.load(path).save_snapshot(out, z=0.6)`.
 
 Test runs for this host (2026-12-20, 2-core cloud VM, 1 core):
 
