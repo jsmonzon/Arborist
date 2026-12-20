@@ -51,7 +51,7 @@ from arborist.config import ResolutionConfig, get_logger
 from arborist.core.host import Host
 from arborist.core.subhalo import Status, Subhalo
 from arborist.core.tree import Tree
-from arborist.cosmology import SigmaTable, build_deltac_interpolator, deltac, deltac_from_table
+from arborist.cosmology import SigmaTable, build_deltac_interpolator, deltac, deltac_from_table, interp_scalar
 from arborist.potentials.nfw import NFW
 
 log = get_logger(__name__)
@@ -183,16 +183,16 @@ class _JuresTable:
 
         ures_grid = np.logspace(-6.0, 6.0, 1000)
         J_grid = np.array([J(u) for u in ures_grid])
-        return cls(interp=(ures_grid, J_grid))
+        return cls(interp=(ures_grid.tolist(), J_grid.tolist()))
 
     def __call__(self, ures):
-        # np.interp instead of scipy interp1d (same linear values; ~10x
-        # less per-call overhead, and this runs once per P08 step).
-        # Out-of-range still raises, as interp1d's bounds_error did.
+        # Linear interpolation without NumPy's per-call overhead (same
+        # values as np.interp; this runs once per P08 step). Out-of-range
+        # still raises, as interp1d's bounds_error did.
         x, y = self.interp
         if not (x[0] <= ures <= x[-1]):
             raise ValueError(f"u_res={ures!r} outside the tabulated J(u_res) range")
-        return float(np.interp(ures, x, y))
+        return interp_scalar(float(ures), x, y)
 
 
 def _smooth_accretion_fraction(state: _BranchState, params: ParkinsonParams, jures: _JuresTable):

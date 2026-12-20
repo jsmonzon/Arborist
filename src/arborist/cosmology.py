@@ -37,6 +37,7 @@ Things to know when calling Colossus directly:
 from __future__ import annotations
 
 import math
+from bisect import bisect_right
 
 import numpy as np
 from colossus.cosmology import cosmology as _cosmology
@@ -157,7 +158,7 @@ class _LinearInterp:
     Accepts scalars or arrays; ``.x``/``.y`` hold the grid, like `interp1d`.
     """
 
-    __slots__ = ("x", "y")
+    __slots__ = ("x", "y", "_xs", "_ys")
 
     def __init__(self, x, y):
         x = np.asarray(x, dtype=float)
@@ -166,16 +167,46 @@ class _LinearInterp:
             order = np.argsort(x)
             x, y = x[order], y[order]
         self.x, self.y = x, y
+        self._xs, self._ys = x.tolist(), y.tolist()
 
     def __call__(self, q):
-        out = np.interp(q, self.x, self.y)
-        return out if np.ndim(q) else np.float64(out)
+        if isinstance(q, (float, int, np.floating, np.integer)):
+            return interp_scalar(float(q), self._xs, self._ys)
+        return np.interp(q, self.x, self.y)
+
+
+def interp_scalar(x: float, xs: list, ys: list) -> float:
+    """
+    `np.interp` for one float, on a grid held as Python lists: the same
+    formula, clamping and edge cases as NumPy's C implementation, so the
+    result is identical, but without NumPy's per-call overhead (type
+    checks and array conversion, ~1 µs), which dominated `arborist.grow`
+    once the Colossus calls were tabulated: tree growth makes several
+    such lookups per Parkinson+08 step.
+    """
+    if x != x:
+        return x  # NaN
+    if x > xs[-1]:
+        return ys[-1]
+    if x < xs[0]:
+        return ys[0]
+    j = bisect_right(xs, x) - 1
+    if j >= len(xs) - 1 or xs[j] == x:
+        return ys[j]
+    slope = (ys[j + 1] - ys[j]) / (xs[j + 1] - xs[j])
+    out = slope * (x - xs[j]) + ys[j]
+    if out != out:  # as NumPy: retry from the right-hand node
+        out = slope * (x - xs[j + 1]) + ys[j + 1]
+        if out != out and ys[j] == ys[j + 1]:
+            out = ys[j]
+    return out
 
 
 # Per-cosmology caches. Keyed on the Cosmology object's identity plus its
 # defining parameters, so a cosmology mutated in place (or a new one that
 # reuses a freed id) never gets a stale table.
 _DELTAC_GRIDS = {}
+_DELTAC_LISTS = {}
 _SIGMA_TABLES = {}
 
 
@@ -207,8 +238,12 @@ def deltac_from_table(cosmology, z):
     without a scalar Colossus `growthFactor` call. It agrees with
     `deltac` to <1e-6 relative on the default grid.
     """
-    z_grid, W_grid = _deltac_grid(cosmology)
-    return float(np.interp(z, z_grid, W_grid))
+    key = _cosmo_key(cosmology)
+    lists = _DELTAC_LISTS.get(key)
+    if lists is None:
+        z_grid, W_grid = _deltac_grid(cosmology)
+        lists = _DELTAC_LISTS[key] = (z_grid.tolist(), W_grid.tolist())
+    return interp_scalar(float(z), *lists)
 
 
 class SigmaTable:
@@ -238,6 +273,8 @@ class SigmaTable:
         self.lnsig = np.log(cosmology.sigma(R, z=0.0))
         self.dlns = np.asarray(cosmology.sigma(R, z=0.0, derivative=True), dtype=float)
         self._lo, self._hi = lnM[0], lnM[-1]
+        # list copies for the scalar path (`interp_scalar`)
+        self._lnM_l, self._lnsig_l, self._dlns_l = lnM.tolist(), self.lnsig.tolist(), self.dlns.tolist()
 
     @classmethod
     def get(cls, cosmology):
@@ -253,7 +290,7 @@ class SigmaTable:
             lnM = math.log(M)
             if not (self._lo <= lnM <= self._hi):
                 return float(self.cosmology.sigma(peaks.lagrangianR(M), z=0.0))
-            return math.exp(np.interp(lnM, self.lnM, self.lnsig))
+            return math.exp(interp_scalar(lnM, self._lnM_l, self._lnsig_l))
         lnM = np.log(M)
         if np.any(lnM < self._lo) or np.any(lnM > self._hi):
             return self.cosmology.sigma(peaks.lagrangianR(M), z=0.0)
@@ -264,7 +301,7 @@ class SigmaTable:
             lnM = math.log(M)
             if not (self._lo <= lnM <= self._hi):
                 return float(self.cosmology.sigma(peaks.lagrangianR(M), z=0.0, derivative=True))
-            return float(np.interp(lnM, self.lnM, self.dlns))
+            return interp_scalar(lnM, self._lnM_l, self._dlns_l)
         lnM = np.log(M)
         if np.any(lnM < self._lo) or np.any(lnM > self._hi):
             return self.cosmology.sigma(peaks.lagrangianR(M), z=0.0, derivative=True)

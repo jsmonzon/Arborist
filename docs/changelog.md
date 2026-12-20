@@ -24,6 +24,15 @@ after `pip install -e .`; the `viz` extra is kept but empty.
 matplotlib 3.9) replaced by `matplotlib.colormaps` in the tree diagram,
 `animate_accretion` and `plot3d`.
 
+**Linear-time tree growth (2026-12-20).** `len(tree)` now counts graph
+nodes instead of building the subhalo list; `grow_tree` calls it after
+every branch (the `max_branches` check), so growth had an O(N²) term that
+was ~10% of the time at 3e-5 of the host but about half at 1.6e5 branches.
+Scalar table lookups (sigma(M), W(z), z(W), J(u_res)) use a NumPy-free
+`interp_scalar` with exactly `np.interp`'s arithmetic. Trees are
+bit-identical to before; growth now costs a flat ~1.3 ms per branch down
+to 3e-6 of the host (1.3x faster at 1e-4, ~2.3x for a 1.6e5-branch tree).
+
 **Quieter surface-density movies (2026-12-20).** `animate_surface_density`
 warns once per halo that has no smooth part to draw (its nested subhalos
 outweigh it), instead of once per frame, and logs a count at the end.

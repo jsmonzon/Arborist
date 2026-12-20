@@ -147,7 +147,10 @@ class Tree:
         return (n for n in nx.topological_sort(self.graph) if isinstance(n, Subhalo))
 
     def __len__(self) -> int:
-        return len(self.subhalos)
+        # Number of subhalos. The graph holds the host plus one node per
+        # subhalo, so this is O(1); building `self.subhalos` here made
+        # grow_tree's per-branch max_branches check O(N^2) in total.
+        return self.graph.number_of_nodes() - 1
 
     def regrow(self) -> "Tree":
         """

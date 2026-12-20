@@ -178,3 +178,31 @@ def test_deltac_table_round_trips_z_of_W():
     # clamped like the interp1d it replaced
     assert float(z_of_W(0.0)) == pytest.approx(0.0)
     assert np.shape(z_of_W(np.array([2.0, 3.0]))) == (2,)
+
+
+def test_interp_scalar_is_np_interp():
+    """`interp_scalar` (the NumPy-free lookup used once or more per P08
+    step) gives exactly np.interp's value, edges and clamping included."""
+    from arborist.cosmology import interp_scalar
+
+    rng = np.random.default_rng(3)
+    xs = np.sort(rng.uniform(-5.0, 5.0, 200))
+    ys = rng.normal(size=200)
+    xl, yl = xs.tolist(), ys.tolist()
+    queries = np.concatenate([rng.uniform(-6.0, 6.0, 2000), xs, [xs[0], xs[-1], -1e9, 1e9]])
+    for q in queries:
+        assert interp_scalar(float(q), xl, yl) == float(np.interp(q, xs, ys))
+    assert np.isnan(interp_scalar(float("nan"), xl, yl))
+
+
+def test_tree_len_does_not_build_the_subhalo_list(monkeypatch):
+    """`len(tree)` is O(1): grow_tree calls it after every branch, and
+    building `tree.subhalos` there made growth O(N^2) in total."""
+    from arborist import build_cosmology, grow_tree
+    from arborist.core.tree import Tree
+
+    tree = grow_tree(build_cosmology(), 1e12,
+                     ResolutionConfig(leaf_mass_resolution=1e9, disruption_mass_resolution=1e9), seed=5)
+    n = len(tree.subhalos)
+    monkeypatch.setattr(Tree, "subhalos", property(lambda self: (_ for _ in ()).throw(AssertionError)))
+    assert len(tree) == n

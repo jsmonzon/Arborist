@@ -24,17 +24,22 @@ grown. Both are written as a fraction $\psi$ of the host mass below.
 The number of branches grows almost as $\psi^{-1}$ (for a host of any
 mass): about $1.5\times10^{3}$ at $\psi = 10^{-4}$ and $\sim10^{5}$ at
 $\psi=10^{-6}$. The work per branch is flat (about 90 Parkinson+08 steps
-and 30 evolution steps per branch), so time follows the branch count.
+and 30 evolution steps per branch), so time follows the branch count:
+growth costs about 1.3 ms per branch on the reference machine, the same
+from $10^{-4}$ to $3\times10^{-6}$ (measured on a cluster host).
 
 | $\psi$ | branches | grow | evolve | save | total |
 |---|---|---|---|---|---|
-| $10^{-3}$ | ~180 | 0.3 s | 0.5 s | 0.3 s | ~1 s |
-| $10^{-4}$ | ~1 500 | 2.7 s | 3.3 s | 2.2 s | ~8 s |
-| $10^{-5}$ (extrapolated) | ~$1.3\times10^{4}$ | ~25 s | ~25 s | ~20 s | ~1 min |
-| $10^{-6}$ (extrapolated) | ~$1.1\times10^{5}$ | ~3 min | ~2 min | ~2.5 min | ~7 min |
+| $10^{-3}$ | ~180 | 0.25 s | 0.5 s | 0.25 s | ~1 s |
+| $10^{-4}$ | ~1 500 | 1.9 s | 3.1 s | 2.1 s | ~7 s |
+| $10^{-5}$ (extrapolated) | ~$1.3\times10^{4}$ | ~17 s | ~20 s | ~17 s | ~1 min |
+| $10^{-6}$ (extrapolated) | ~$1.1\times10^{5}$ | ~2.5 min | ~2 min | ~2.5 min | ~7 min |
 
 for a $10^{12}\,M_\odot$ host; a $1.8\times10^{15}\,M_\odot/h$ cluster at
-the same $\psi$ has about the same number of branches and cost. Memory is
+the same $\psi$ has about the same number of branches and cost (156 039
+branches at $10^{-6}$; growth of that tree extrapolates to ~3.5 min).
+Slower machines scale all of this up: a cluster tree at $10^{-6}$ on an
+older compute node took about 3× longer per branch than the table. Memory is
 about 65 kB per branch at peak (≈ 12 GB at $\psi = 10^{-6}$), and the tree
 file about 13 kB per branch. Run many trees as one tree per core
 ({doc}`many_trees`); a single tree never uses more than one core.
