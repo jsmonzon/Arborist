@@ -8,6 +8,8 @@
 # One tree uses one core. Expected: ~1.6e5 subhalos, ~20 min, ~12 GB peak
 # memory, ~2-3 GB of output (see README.md). If it dies, just run it again.
 set -euo pipefail
+# Host: Mvir = 1.8e15 Msun/h (= 2.65e15 Msun; NOT the 1.8e15 Msun of SatGen's
+# cluster_lens/cluster_2), default Arborist physics (mergers on, merger_crit=-2).
 SAVE_MOVIES=${SAVE_MOVIES:-true}   # accretion + surface-density movies (adds roughly 0.5-1 h at 1e-6)
 OUTDIR=${OUTDIR:-/netb/vdbosch/jsm99/data/cluster_lens/cluster_3}
 ENV=${ENV:-arborist}
@@ -31,6 +33,7 @@ fi
 
 LOG="$OUTDIR/run_$(date +%Y%m%d_%H%M%S).log"
 nohup python run_cluster_tree.py --outdir "$OUTDIR" \
-    --mvir 1.8e15 --z0 0.439 --psi 1e-6 --cosmology bolshoip --seed 20261220 $MOVIE_FLAG \
+    --mvir 1.8e15 --z0 0.439 --psi 1e-6 --cosmology bolshoip --physics default \
+    --seed 20261220 $MOVIE_FLAG \
     > "$LOG" 2>&1 &
 echo "started PID $! ; log: $LOG"

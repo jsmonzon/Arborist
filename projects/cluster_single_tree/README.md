@@ -1,8 +1,11 @@
 # Single cluster-mass tree at 1e-6 resolution
 
-One Arborist tree for a cluster host: Mvir = 1.8e15 Msun/h at z0 = 0.439 in
+One Arborist tree for a cluster host: Mvir = 1.8e15 Msun/h (= 2.65e15 Msun,
+i.e. more massive than SatGen's cluster_2, which was 1.8e15 Msun) at z0 = 0.439 in
 the Bolshoi-Planck cosmology (h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823,
 ns=0.96). Leaf mass = disruption floor = 1e-6 Mvir = 1.8e9 Msun/h.
+Default Arborist physics (`PhysicsConfig()`: mergers on at merger_crit = -2,
+children released when their host terminates).
 
     cd ~/Arborist/projects/cluster_single_tree
     python run_cluster_tree.py --outdir /tmp/test --psi 1e-3   # ~10 s smoke test
