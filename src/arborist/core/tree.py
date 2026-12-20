@@ -636,7 +636,9 @@ class Tree:
         # silently breaking this exact mapping for any tree whose max
         # order isn't 8 -- caught by inspecting a real rendered tree
         # where order-2 came out almost white instead of green.
-        base_colors = cm.get_cmap("Pastel1").colors
+        import matplotlib  # matplotlib.colormaps: cm.get_cmap was removed in matplotlib 3.9
+
+        base_colors = matplotlib.colormaps["Pastel1"].colors
         n_colors = max_order_colored + 1
         cmap = mcolors.ListedColormap([base_colors[i % len(base_colors)] for i in range(n_colors)])
         norm = mcolors.BoundaryNorm(np.arange(-0.5, n_colors + 0.5, 1), cmap.N)
@@ -932,7 +934,9 @@ class Tree:
         # max_order_colored+1 != 9 (see Tree.draw()'s comment for the
         # concrete symptom). host_color feeds the Rvir circle below so
         # it matches the SAME scale the subhalo markers use.
-        base_colors = cm.get_cmap("Pastel1").colors
+        import matplotlib  # matplotlib.colormaps: cm.get_cmap was removed in matplotlib 3.9
+
+        base_colors = matplotlib.colormaps["Pastel1"].colors
         n_colors = max_order_colored + 1
         cmap = mcolors.ListedColormap([base_colors[i % len(base_colors)] for i in range(n_colors)])
         norm = mcolors.BoundaryNorm(np.arange(-0.5, n_colors + 0.5, 1), cmap.N)
@@ -1320,7 +1324,9 @@ class Tree:
         # rather than cm.get_cmap(name, lut) (which resamples across the
         # full 9-color range whenever lut != 9, breaking the fixed
         # order->color mapping).
-        base_colors = cm.get_cmap("Pastel1").colors
+        import matplotlib  # matplotlib.colormaps: cm.get_cmap was removed in matplotlib 3.9
+
+        base_colors = matplotlib.colormaps["Pastel1"].colors
         n_colors = max_order_colored + 1
         cmap = mcolors.ListedColormap([base_colors[i % len(base_colors)] for i in range(n_colors)])
         norm = mcolors.BoundaryNorm(np.arange(-0.5, n_colors + 0.5, 1), cmap.N)

@@ -17,6 +17,11 @@ Writes:
     <outdir>/<tag>_run.json     settings, git hash, timings, peak memory, counts
     <outdir>/<tag>_grown.h5     only with --checkpoint: the tree before
                                 evolution, so a rerun skips growth
+    <outdir>/<tag>_accretion.mp4         only with --movies: subhalo positions
+    <outdir>/<tag>_surface_density.mp4   and projected DM surface density, one
+                                frame per evolution step from --movie-start-z
+                                (needs matplotlib, imageio, imageio-ffmpeg;
+                                falls back to .gif without ffmpeg)
 
 If the evolved tree already exists, the run only writes a missing
 snapshot and stops (pass --overwrite to redo everything).
@@ -57,6 +62,30 @@ def peak_rss_gb():
     return r / 1e6 if sys.platform != "darwin" else r / 1e9
 
 
+def movie_paths(outdir, tag):
+    return (os.path.join(outdir, tag + "_accretion.mp4"),
+            os.path.join(outdir, tag + "_surface_density.mp4"))
+
+
+def make_movies(tree, outdir, tag, start_z, log, meta):
+    """Both movies, each in its own try: a plotting problem (e.g. missing
+    ffmpeg) never costs the tree, which is already saved by now."""
+    f_acc, f_sd = movie_paths(outdir, tag)
+    for name, path, make in (
+        ("accretion", f_acc, lambda p: tree.animate_accretion(p, start_z=start_z)),
+        ("surface_density", f_sd, lambda p: tree.animate_surface_density(p, start_z=start_z)),
+    ):
+        log.info("making %s movie from z=%.2f ...", name, start_z)
+        t = time.perf_counter()
+        try:
+            written = make(path)  # .gif instead of .mp4 if imageio has no ffmpeg
+            meta[f"t_movie_{name}_s"] = time.perf_counter() - t
+            log.info("saved %s (%.0f s)", written, meta[f"t_movie_{name}_s"])
+        except Exception as e:  # noqa: BLE001
+            meta[f"movie_{name}_error"] = repr(e)
+            log.warning("%s movie failed: %r", name, e)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--mvir", type=float, default=1.8e15, help="host virial mass at z0 [Msun/h] (default 1.8e15)")
@@ -78,6 +107,10 @@ def main():
     ap.add_argument("--ns", type=float)
     ap.add_argument("--checkpoint", action="store_true",
                     help="also save the grown tree, and reuse it if present (growth is cheap, so off by default)")
+    ap.add_argument("--movies", action="store_true",
+                    help="also make the accretion and surface-density movies (Tree.animate_accretion, "
+                         "Tree.animate_surface_density)")
+    ap.add_argument("--movie-start-z", type=float, default=3.0, help="first movie frame (default z=3)")
     ap.add_argument("--overwrite", action="store_true", help="redo everything even if outputs exist")
     args = ap.parse_args()
 
@@ -127,11 +160,16 @@ def main():
         meta["arborist_git"] = None
 
     if os.path.exists(f_evolved) and not args.overwrite:
-        if os.path.exists(f_snap):
+        missing_movies = args.movies and not all(os.path.exists(p) for p in movie_paths(args.outdir, tag))
+        if os.path.exists(f_snap) and not missing_movies:
             log.info("outputs already exist: %s (use --overwrite to redo)", f_evolved)
-        else:
-            log.info("evolved tree exists; writing its missing z0 snapshot")
-            Tree.load(f_evolved).save_snapshot(f_snap)
+            return
+        log.info("evolved tree exists; making only its missing outputs")
+        tree = Tree.load(f_evolved)
+        if not os.path.exists(f_snap):
+            tree.save_snapshot(f_snap)
+        if missing_movies:
+            make_movies(tree, args.outdir, tag, args.movie_start_z, log, meta={})
         return
 
     log.info("host Mvir=%.3g Msun/h at z0=%.3f; leaf = disruption floor = %.3g Msun/h (psi=%.1e)",
@@ -191,6 +229,11 @@ def main():
     meta["evolve_counts"] = {str(k): v for k, v in (getattr(tree, "evolve_counts", None) or {}).items()}
     meta["peak_rss_GB"] = peak_rss_gb()
     json.dump(meta, open(f_meta, "w"), indent=2)
+
+    # ---- optional movies (after everything else is safely on disk) ------
+    if args.movies:
+        make_movies(tree, args.outdir, tag, args.movie_start_z, log, meta)
+        json.dump(meta, open(f_meta, "w"), indent=2)
     log.info("done: %s", meta["status_counts"])
 
 

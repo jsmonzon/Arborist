@@ -20,6 +20,10 @@ plus a `run_<timestamp>.log` there:
   histories). Slow to read in full at this resolution. Schema:
   `arborist.io.hdf5`.
 - `*_run.json`: settings, seeds, git hash, timings, peak memory, counts.
+- `*_accretion.mp4`, `*_surface_density.mp4`: with `--movies` (on by
+  default in `run_cluster_tree.sh`; set `SAVE_MOVIES=false` there to skip).
+  Made last, after the data are saved, so a movie problem never costs the
+  run. Need `pip install matplotlib imageio imageio-ffmpeg`.
 - `*_grown.h5`: only with `--checkpoint`.
 
     import h5py
