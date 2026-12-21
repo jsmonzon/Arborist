@@ -65,7 +65,12 @@ user_guide/constrained
 :hidden:
 :caption: Tutorials
 
-tutorials/start_up
+tutorials/00_getting_started
+tutorials/01_growing_a_tree
+tutorials/02_evolving_a_tree
+tutorials/03_visualizing_a_tree
+tutorials/04_constrained_merger_trees
+tutorials/05_making_movies
 ```
 
 ```{toctree}

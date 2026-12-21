@@ -14,5 +14,5 @@ potentials
 tidal
 baryons
 io
-analysis
+visualization
 ```

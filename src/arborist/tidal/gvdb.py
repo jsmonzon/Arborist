@@ -59,7 +59,7 @@ import numpy as np
 from scipy.optimize import brentq
 
 from arborist.config import get_logger
-from arborist.constants import G as _G
+from arborist.config import G as _G
 from arborist.tidal.base import TidalTrack
 
 log = get_logger(__name__)

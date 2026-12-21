@@ -11,11 +11,11 @@ from __future__ import annotations
 
 import numpy as np
 
-from arborist.constants import G as _G
+from arborist.config import G as _G
 from arborist.potentials.base import Potential, physical
 
 # _G is the physical gravitational constant [kpc^3 Gyr^-2 Msun^-1] --
-# imported from arborist.constants (single source of truth, shared with
+# imported from arborist.config (single source of truth, shared with
 # arborist.core.orbit) rather than redefined here, so the two modules
 # can never silently drift apart. See the class Notes for why this
 # same physical constant works correctly with the h-scaled (Msun/h,

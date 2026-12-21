@@ -11,10 +11,24 @@ venv/
 .vscode/
 .pytest_cache/
 outputs/
-local_data/
 
 # validation/ holds this project's dev-time validation scripts, tests, and
 # validation notebooks -- everything used to check the code against SatGen and
 # the literature, not needed by a new user just running the tutorial notebook.
 # Gitignored deliberately (Sebastian's call): not part of the tracked repo.
 /validation/
+
+# Copied from tutorial_notebooks/ at docs build time (docs/conf.py)
+/docs/tutorials/
+
+# Sebastian's own production runs and their data: private, not in the repo
+/projects/
+local_data/
+
+# Files the tutorials write when run
+/tutorial_notebooks/*.h5
+/tutorial_notebooks/*.gif
+/tutorial_notebooks/*.mp4
+
+# Sphinx output
+docs/_build/

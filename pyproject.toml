@@ -4,9 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arborist"
-version = "0.2.0"
+version = "0.3.0"
 description = "A class-based, HDF5-native rewrite of SatGen: dark matter subhalo merger trees, orbit integration, and optional empirical baryonic physics."
 readme = "README.md"
+license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [
     { name = "Sebastian Monzon", email = "s.monzon@yale.edu" },
@@ -39,7 +40,7 @@ where = ["src"]
 # DASH-calibration interpolation tables (enclosed-mass, velocity-
 # dispersion), copied from SatGen's own src/etc/ -- see
 # arborist/potentials/green.py's module docstring.
-arborist = ["potentials/etc/*.npy", "potentials/etc/*.npz", "styles/*.mplstyle"]
+arborist = ["tidal/etc/*.npy", "tidal/etc/*.npz", "visualization/*.mplstyle"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

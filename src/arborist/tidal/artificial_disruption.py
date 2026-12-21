@@ -16,10 +16,10 @@ for a lensing forecast) on equal footing.
 
 `arborist.evolve.evolve_tree` draws each subhalo's disruption mass
 (`draw_disruption_mass`) when it is accreted and sets the flag the
-first step its bound mass falls below it; the flag never changes the
-evolution. `apply_artificial_disruption` applies the same model to an
-already-evolved tree as a separate pass, e.g. to re-flag it with a
-different seed.
+first step its bound mass falls below it. This is the only place the
+flag is set. The flag never changes the evolution: a flagged subhalo
+keeps evolving, and an analysis that wants N-body-like populations masks
+flagged subhalos out afterwards (e.g. ``canopy["artificially_disrupted"]``).
 
 Reference
 ---------
@@ -31,9 +31,7 @@ stochastic disruption bound-mass, calibrated against where subhalos
 were spuriously disrupted in the Bolshoi simulation, as a log-normal
 function of the subhalo's own concentration and mass AT ACCRETION.
 
-This is a pure post-processing pass over an already-`Tree.evolve()`d
-tree's `Subhalo.bound_mass_history` -- it does NOT require re-growing
-or re-evolving anything, and never mutates `status`/`termination_reason`.
+The flag never mutates `status`/`termination_reason`.
 
 Ported from this project's SatGen-lineage codebase's
 `jsm_ancillary.artificial_disruption()`, and checked against the
@@ -88,8 +86,8 @@ _D, _E, _F = 0.38, -0.51, 0.40
 
 # Below this log10(m_acc [Msun/h]), Eq. 13's fit is an extrapolation,
 # not a calibrated prediction -- see module docstring's "Calibration
-# floor" section. `apply_artificial_disruption` SKIPS (does not draw
-# or apply) a subhalo below this. Public so standalone callers can
+# floor" section. `evolve_tree` skips (does not draw for) a subhalo
+# below this. Public so standalone callers can
 # make the same check.
 LOG_M_CALIBRATION_FLOOR = 10.0
 
@@ -106,7 +104,7 @@ def _mu_sigma(log_m_acc):
     """mu(log10(m_acc)), sigma(log10(m_acc)) per Eq. 13 -- the raw
     formula, NO clipping in either direction (see module docstring's
     "Calibration floor" section: the boundary is handled by
-    `apply_artificial_disruption` skipping the draw entirely below the
+    `evolve_tree` skipping the draw entirely below the
     floor, not by substituting a clipped value here)."""
     mu = _A + _B * (1.0 + (log_m_acc + _C) ** (-2)) ** (-0.5)
     sigma = _D + _E * mu + _F * mu**2
@@ -119,7 +117,7 @@ def draw_disruption_mass(m_acc, c_acc, rng: np.random.Generator):
     subhalo of accretion mass `m_acc` [Msun/h] and concentration at
     accretion `c_acc`, per Green, van den Bosch & Jiang (2021)
     Eqs. 12-13. Scalar in, scalar out (this module calls it once per
-    subhalo -- see `apply_artificial_disruption`); also accepts numpy
+    subhalo -- see `evolve_tree`); also accepts numpy
     arrays for standalone use.
 
     `rng` is a `numpy.random.Generator` -- pass one seeded explicitly
@@ -131,121 +129,3 @@ def draw_disruption_mass(m_acc, c_acc, rng: np.random.Generator):
     f_dis_draw = rng.lognormal(mean=mu, sigma=sigma)
     scale = _nfw_shape(f_dis_draw) / _nfw_shape(c_acc)
     return m_acc * scale
-
-
-def apply_artificial_disruption(tree, seed: Optional[int] = None) -> int:
-    """
-    Post-process an evolved `tree`. `Tree.evolve()` already sets these
-    flags while evolving; use this to re-flag an evolved tree, e.g.
-    with a different seed. Flags every subhalo
-    whose `bound_mass_history` ever fell below its own drawn
-    artificial-disruption mass. Sets, on each `Subhalo`:
-
-        artificial_disruption_mass      : float or None -- the drawn
-                                           threshold [Msun/h]. `None`
-                                           if this subhalo has no
-                                           bound_mass_history to check
-                                           (never reached its own
-                                           accretion step, or evolve()
-                                           was never run), OR if its
-                                           accretion_mass falls below
-                                           LOG_M_CALIBRATION_FLOOR --
-                                           the model isn't calibrated
-                                           there, so it's SKIPPED
-                                           entirely rather than applied
-                                           as an uncalibrated
-                                           extrapolation (see module
-                                           docstring's "Calibration
-                                           floor" section; these two
-                                           `None` cases are
-                                           indistinguishable from this
-                                           attribute alone).
-        artificially_disrupted          : bool -- True iff
-                                           bound_mass_history crossed
-                                           below artificial_disruption_mass
-                                           at any recorded step. `False`
-                                           in both `None` cases above.
-        artificial_disruption_redshift  : float or None -- redshift of
-                                           the FIRST such crossing, else
-                                           None
-
-    Deliberately does NOT touch `status`/`termination_reason` -- see
-    this module's docstring for why the two are kept separate.
-
-    Parameters
-    ----------
-    tree : Tree
-        An already-evolved tree.
-    seed : int, optional
-        Seeds the per-subhalo disruption-mass draws (one draw each, in
-        `Tree.__iter__`'s topological order -- the same order
-        `arborist.io.hdf5` assigns save-time indices in) so the same
-        seed always reproduces the same flags on the same tree.
-        Subhalos skipped for being below the calibration floor don't
-        consume a draw, so they don't shift the RNG stream any
-        differently than if they weren't in the tree at all. `None`
-        draws from fresh entropy (not reproducible).
-
-    Returns
-    -------
-    int
-        Number of subhalos flagged `artificially_disrupted = True`.
-    """
-    rng = np.random.default_rng(seed)
-    n_flagged = 0
-    n_drawn = 0
-    n_skipped_uncalibrated = 0
-
-    for sub in tree.subhalos:
-        if sub.bound_mass_history is None or len(sub.bound_mass_history) == 0:
-            sub.artificial_disruption_mass = None
-            sub.artificially_disrupted = False
-            sub.artificial_disruption_redshift = None
-            continue
-
-        if np.log10(sub.accretion_mass) < LOG_M_CALIBRATION_FLOOR:
-            # Below the model's calibration floor -- SKIP (no draw),
-            # same state as "never evaluated". See module docstring's
-            # "Calibration floor" section (2026-09-18 decision).
-            n_skipped_uncalibrated += 1
-            sub.artificial_disruption_mass = None
-            sub.artificially_disrupted = False
-            sub.artificial_disruption_redshift = None
-            continue
-
-        n_drawn += 1
-        m_dis = float(draw_disruption_mass(
-            sub.accretion_mass, sub.accretion_concentration, rng,
-        ))
-        sub.artificial_disruption_mass = m_dis
-
-        below = np.asarray(sub.bound_mass_history) < m_dis
-        if np.any(below):
-            idx = int(np.argmax(below))  # first True (bound_mass_history is
-                                          # monotonically non-increasing, but
-                                          # argmax-of-first-True doesn't
-                                          # depend on that)
-            sub.artificially_disrupted = True
-            sub.artificial_disruption_redshift = float(sub.bound_redshift_history[idx])
-            n_flagged += 1
-        else:
-            sub.artificially_disrupted = False
-            sub.artificial_disruption_redshift = None
-
-    if n_skipped_uncalibrated:
-        log.info(
-            "artificial_disruption: skipped %d/%d evolved subhalo(s) with "
-            "log10(accretion mass [Msun/h]) below %.1f -- Green, van den "
-            "Bosch & Jiang (2021)'s Eq. 13 fit is not calibrated below this "
-            "mass (fit against Bolshoi subhalos), so the model is simply not "
-            "applied to them rather than extrapolated (see this module's "
-            "docstring).",
-            n_skipped_uncalibrated, n_drawn + n_skipped_uncalibrated, LOG_M_CALIBRATION_FLOOR,
-        )
-
-    log.info(
-        "artificial disruption: flagged %d/%d subhalos (%d drawn, %d below "
-        "calibration floor, seed=%s)",
-        n_flagged, len(tree.subhalos), n_drawn, n_skipped_uncalibrated, seed,
-    )
-    return n_flagged

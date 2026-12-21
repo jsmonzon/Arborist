@@ -34,14 +34,14 @@ tree can be regrown or re-evolved on its own later.
 
 ## Any per-tree job in parallel: `run_in_parallel`
 
-{func}`~arborist.parallel.run_in_parallel` maps a worker function over a
+{func}`~arborist.forest.run_in_parallel` maps a worker function over a
 list of tasks with `multiprocessing`, keeping the results in task order.
 `ncpus=1` runs everything in the current process, which is the easiest way
 to debug.
 
 ```python
 from dataclasses import dataclass
-from arborist.parallel import run_in_parallel
+from arborist.forest import run_in_parallel
 
 @dataclass
 class Job:            # tasks must be picklable: module-level classes, no closures
@@ -61,16 +61,13 @@ sizes = run_in_parallel(grow_evolve_save, [Job(s, f"tree_{s}.h5") for s in range
 Worker processes are limited to one numba thread each (`numba_threads=1`),
 so no extra setup is needed.
 
-## Production runs: `projects/`
+## Production runs
 
-Two complete examples live in `projects/`; copy the closer one as the
-starting point for a new project.
-
-| Project | What it runs | Where |
-|---|---|---|
-| `symphony_calibration/` | many trees: one (parameter point, host) task each through `Forest`, every setting in `params.yaml` | SLURM arrays |
-| `cluster_single_tree/` | one very fine tree (a $1.8\times10^{15}\,M_\odot/h$ host at $z=0.439$, leaf mass $10^{-6}$ of the host): grow, evolve, save the tree and its canopy, movies only if asked for, a JSON record of settings, timings and memory | a plain node, under `nohup` (`run_cluster_tree.sh`) |
-
-The single-tree script also shows how to make a long run safe to restart:
-outputs are written under a temporary name and renamed when complete, and a
-rerun only makes what is missing.
+For a long run, write a short script around `grow_tree`, `Tree.evolve`,
+`Tree.save` and `Tree.canopy().save` (see `tutorial_notebooks/single_tree.py`
+for the plain version). Two habits make a long run safe to restart: write
+each output under a temporary name and rename it when it is complete, and
+have a rerun make only the outputs that are missing. Record the settings,
+timings and peak memory next to the outputs, and leave movies off unless you
+want them: at fine resolution they cost more than the run itself (see
+{doc}`resolution`).

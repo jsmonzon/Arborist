@@ -26,9 +26,9 @@ Typical use::
 Documentation: https://arborist.readthedocs.io
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
-from arborist.canopy import Canopy
+from arborist.io.canopy import Canopy
 from arborist.concentration import ConcentrationConfig
 from arborist.config import PhysicsConfig, ResolutionConfig
 from arborist.constraints import MergerConstraint
@@ -39,7 +39,7 @@ from arborist.core.tree import Tree
 from arborist.cosmology import build_cosmology, build_deltac_interpolator, deltac
 from arborist.forest import Forest
 from arborist.grow import ParkinsonParams, grow_tree
-from arborist.styles import STYLE_PATH, style_context, use_style
+from arborist.visualization.style import STYLE_PATH, style_context, use_style
 
 __all__ = [
     "Tree", "Host", "Subhalo", "Status", "Orbit",

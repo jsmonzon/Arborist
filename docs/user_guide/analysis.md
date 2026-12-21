@@ -1,13 +1,41 @@
-# Analysis and plotting
+# Visualization
+
+Every figure and movie Arborist makes is a function in
+{mod}`arborist.visualization`. Each takes a `Tree`, a
+{class}`~arborist.io.canopy.Canopy` (one snapshot, from a tree or from its
+own file) or a potential, and an optional matplotlib `ax`. The plotting
+packages are installed with Arborist. The {doc}`../tutorials/03_visualizing_a_tree`
+tutorial runs every one of them.
+
+```python
+import arborist.visualization as viz
+from arborist import Status
+
+viz.use_style()
+alive = tree.canopy(status=Status.SURVIVING)
+viz.plot_mass_function(alive, mass="bound")
+```
+
+| What | Function | Takes |
+|---|---|---|
+| merger tree | `plot_merger_tree` | tree |
+| host history | `plot_host_mah`, `plot_host_growth` | tree |
+| branches before infall | `plot_branch_growth` | tree |
+| one subhalo | `plot_subhalo_history` | tree, subhalo |
+| mass functions | `plot_mass_function`, `plot_unevolved_shmf` | tree or canopy |
+| radial distribution | `plot_radial_distribution` | evolved tree or canopy |
+| surface density | `surface_density`, `plot_surface_density` | evolved tree |
+| orbits | `plot_orbits_3d` | evolved tree |
+| profiles | `plot_density_profile`, `plot_circular_velocity` | potential |
+| movies | `animate_accretion`, `animate_surface_density` | evolved tree |
 
 The figures on this page show the docs' reference halo, a cluster with
 $M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ (Bolshoi-Planck,
 default physics). Population figures come from its run at a leaf mass and
-disruption floor of $10^{-6}M_{\rm vir}$ (156,039 subhalos, made with
-`projects/cluster_single_tree`). The tree diagram and the orbits would be
-unreadable at that resolution, so they show the same host at
-$10^{-3}M_{\rm vir}$ (223 subhalos). `docs/_scripts/analysis_figures.py`
-makes them all. The plotting packages are installed with Arborist.
+disruption floor of $10^{-6}M_{\rm vir}$ (156,039 subhalos). The tree
+diagram and the orbits would be unreadable at that resolution, so they show
+the same host at $10^{-3}M_{\rm vir}$ (223 subhalos).
+`docs/_scripts/analysis_figures.py` makes them all.
 
 ## Plotting style
 
@@ -17,20 +45,23 @@ labels, a Times serif font with matching STIX math). Importing Arborist does
 not change your matplotlib settings; turn the style on yourself:
 
 ```python
-import arborist
-arborist.use_style()                # every figure from now on
+viz.use_style()                     # every figure from now on
 
-with arborist.style_context():      # one figure only
-    tree.plot_host_properties()
+with viz.style_context():           # one figure only
+    viz.plot_host_mah(tree)
 
-plt.style.use(arborist.STYLE_PATH)  # or give matplotlib the file itself
+plt.style.use(viz.STYLE_PATH)       # or give matplotlib the file itself
 ```
+
+`use_style`, `style_context` and `STYLE_PATH` are also importable from
+`arborist` directly.
 
 ## The merger tree
 
 ```python
-tree.draw()                  # every subhalo by accretion redshift, coloured by order
-tree.plot_unevolved_shmf()   # N(> accretion mass)
+viz.plot_merger_tree(tree)          # every subhalo by accretion redshift, coloured by order
+viz.plot_merger_tree(tree, z=2)     # only what had been accreted by z = 2
+viz.plot_unevolved_shmf(tree)       # N(> accretion mass)
 ```
 
 ```{image} ../_static/analysis/draw.png
@@ -42,18 +73,17 @@ tree.plot_unevolved_shmf()   # N(> accretion mass)
 :width: 45%
 ```
 
-## Growth histories
+## Histories
 
 ```python
-tree.plot_host_properties()     # host mass, concentration and Vmax over time
-from arborist import rings
-rings.plot_growth(tree)         # the host's and every subhalo's mass before infall
-z, m = rings.host_growth_track(tree)
-z_half = rings.formation_redshift(tree, fraction=0.5)
+viz.plot_host_mah(tree)             # host Vmax, mass and concentration over time
+viz.plot_branch_growth(tree)        # the host and every branch before infall
+viz.plot_host_growth(tree)          # with and without the splashback subhalos (evolved trees)
 
-# everything accreted vs. only what is inside the virial radius (evolved trees)
-rings.plot_host_growth(tree)
+from arborist.io import rings       # the numbers behind them
+z, m = rings.host_growth_track(tree)
 z, m_inside = rings.host_growth_track(tree, splashback=False)
+z_half = rings.formation_redshift(tree, fraction=0.5)
 ```
 
 ```{image} ../_static/analysis/host_properties.png
@@ -73,7 +103,7 @@ z, m_inside = rings.host_growth_track(tree, splashback=False)
 ## One subhalo
 
 ```python
-tree.plot_subhalo_properties(subhalo)   # mass, stripping, position and order over its life
+viz.plot_subhalo_history(tree, subhalo)   # mass, stripping, distance and order over its life
 ```
 
 ```{image} ../_static/analysis/subhalo_properties.png
@@ -81,38 +111,47 @@ tree.plot_subhalo_properties(subhalo)   # mass, stripping, position and order ov
 :width: 90%
 ```
 
-## The population at one snapshot: the canopy
+## The population at one snapshot
 
-`tree.canopy()` returns a {class}`~arborist.canopy.Canopy`: every subhalo at
-one snapshot (by default the final one, z0), one array per quantity. On an
+`tree.canopy()` returns a {class}`~arborist.io.canopy.Canopy`: every subhalo at
+one snapshot (by default the final one, $z_0$), one array per quantity. On an
 evolved tree it includes each subhalo's status at that snapshot, bound mass,
 host-frame position, $r_{\max}$, $V_{\max}$ and more (every column is listed
-in {doc}`output`):
+in {doc}`output`). It is a lighter version of the full tree, and the
+population plots read it directly:
 
 ```python
 import numpy as np
 from arborist import Canopy, Status
 
-canopy = tree.canopy()                       # every subhalo, final snapshot
 alive = tree.canopy(status=Status.SURVIVING) # only those alive at z0
 alive["bound_mass"], alive["position"], alive["r"]
-alive.mass_function(np.logspace(8, 12, 30), mass="bound")   # N(>m), also "accretion", "peak"
+alive.mass_function(np.logspace(9, 15, 30), mass="bound")   # N(>m), also "accretion", "peak"
 inner = alive.select(alive["r"] < 100.0)     # any cut gives a smaller canopy
-
 tree.canopy(z=1.0)                           # the population at z = 1
+
 alive.save("tree_canopy.h5")                 # one flat, fast-loading file
 alive = Canopy.load("tree_canopy.h5")        # later, without the tree
+
+viz.plot_mass_function(alive, mass="bound")
+viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 ```
 
 ```{image} ../_static/analysis/mass_functions.png
 :alt: Accretion-, peak- and bound-mass functions of the subhalos alive at z0.
-:width: 50%
+:width: 48%
+```
+```{image} ../_static/analysis/radial_distribution.png
+:alt: Cumulative radial distribution of surviving subhalos above three mass cuts.
+:width: 48%
 ```
 
+## Orbits
+
 Positions in `position_history` are relative to each subhalo's current
-host; `tree.plot3d()` puts every trajectory in the host's frame, from the
+host; `plot_orbits_3d` puts every trajectory in the host's frame, from the
 moment its group falls in. `splashback=False` leaves out the parts outside
-the virial radius (also in `tree.animate_accretion`):
+the virial radius (also in `animate_accretion`):
 
 ```{image} ../_static/analysis/plot3d.png
 :alt: Every subhalo trajectory in the host frame.
@@ -122,10 +161,10 @@ the virial radius (also in `tree.animate_accretion`):
 ## Surface density maps
 
 ```python
-tree.plot_surface_density()                 # host and subhalos at the snapshot nearest z = 0
-smap = tree.surface_density(z=0.5, line_of_sight="x", npix=800)
-smap.total, smap.host, smap.subhalos        # maps [h Msun / kpc^2]
-smap.physical                               # total [Msun / kpc^2]
+viz.plot_surface_density(tree)                       # host and subhalos at the final snapshot
+smap = viz.surface_density(tree, z=0.5, line_of_sight="x", npix=800)
+smap.total, smap.host, smap.subhalos                 # maps [h Msun / kpc^2]
+smap.physical                                        # total [Msun / kpc^2]
 smap.plot(component="subhalos")
 ```
 
@@ -145,16 +184,25 @@ not once per frame, and ends with a count. Each subhalo is a stripped Green & va
 The host's mass also includes splashback subhalos, which are outside its
 virial radius at that moment. They are never part of the smooth host;
 `splashback=False` leaves them off the map, which then adds up to the mass
-inside the virial radius. See {func}`~arborist.projection.surface_density`
+inside the virial radius. See {func}`~arborist.visualization.maps.surface_density`
 for the other options.
 
+## Profiles
+
 ```python
-tree.animate_surface_density("halo.mp4")    # one frame per snapshot
+host = tree.host.potential_at(0.0)
+viz.plot_density_profile(host)
+viz.plot_circular_velocity(host)
 ```
 
-## Other plots
+## Movies
 
-| Method | Shows |
-|---|---|
-| `tree.animate_accretion("movie.mp4")` | a movie of the subhalos orbiting the host |
-| `Potential.plot_density()`, `plot_circular_velocity()` | any density profile |
+```python
+viz.animate_accretion(tree, "orbits.mp4")          # the subhalos orbiting the host
+viz.animate_surface_density(tree, "halo.mp4")      # one map per snapshot
+```
+
+Both draw every subhalo in every frame, so they are slow at fine resolution:
+at $10^{-6}M_{\rm vir}$ the surface-density movie of the reference cluster
+took about 2.5 hours. Arborist never makes a movie unless asked. See
+{doc}`../tutorials/05_making_movies`.

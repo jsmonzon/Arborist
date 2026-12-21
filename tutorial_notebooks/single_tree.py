@@ -1,0 +1,131 @@
+"""
+tutorials/single_tree.py
+=========================
+
+Grows ONE tree, evolves it, and saves it to a single HDF5 file --
+nothing else. This is the smallest possible end-to-end Arborist run:
+`grow_tree()` + `Tree.evolve()` + `Tree.save()`, the same three calls
+every `projects/*/run.py` script wraps in multiprocessing and a
+params.yaml -- with none of that scaffolding, so it's a plain read
+top-to-bottom for anyone new to the package. See `projects/symphony_calibration`
+for a production version of this
+same pattern (many trees, parallelized, driven by a config file).
+
+Every value below is a plain module-level constant rather than a CLI
+flag or a params.yaml -- edit this file directly to change what it
+grows. The halo is the docs' reference cluster (Mvir = 1.8e15 Msun/h at
+z0 = 0.439, Bolshoi-Planck) at a leaf mass of 1e-3 Mvir, the same tree as
+the quickstart and the start-up tutorial; projects/cluster_single_tree runs
+it at 1e-6.
+
+Usage
+-----
+    python tutorials/single_tree.py
+
+Output
+------
+One HDF5 file at `local_data/tutorials/single_tree.h5` (gitignored,
+like the rest of `local_data/` -- regenerate by re-running this
+script).
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+# Make `arborist` importable when this script is run directly (not
+# installed as an editable package on the machine running it) --
+# harmless no-op if it's already on sys.path via `pip install -e .`.
+# One level up from this file's directory (tutorials/ sits directly
+# under the repo root), unlike projects/<name>/run.py's two levels.
+_REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if os.path.join(_REPO_ROOT, "src") not in sys.path:
+    sys.path.insert(0, os.path.join(_REPO_ROOT, "src"))
+
+from arborist import build_cosmology  # noqa: E402
+from arborist.config import PhysicsConfig, ResolutionConfig, get_logger  # noqa: E402
+from arborist.core.subhalo import Status  # noqa: E402
+from arborist.grow import grow_tree  # noqa: E402
+
+log = get_logger(__name__)
+
+# --- Parameters --------------------------------------------------------
+# The two genuinely required values (no sane package-wide default):
+# host mass, and the two ResolutionConfig mass knobs derived from it
+# below. Everything else here has a real Arborist code default --
+# it's made explicit anyway so a first-time reader sees every knob in
+# one place, the same reasoning as params.yaml in projects/*.
+
+TARGET_MASS = 1.8e15  # Msun/h, host mass at Z0 -- the docs' reference cluster
+Z0 = 0.439             # redshift TARGET_MASS is defined at
+ZMAX = 20.0            # grow branches back to this redshift
+
+# Bolshoi-Planck cosmology.
+COSMOLOGY_KWARGS = dict(h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823, ns=0.96)
+
+# Both resolution masses as fractions of the host mass. These are absolute
+# floors, not SatGen's phi_res (a fraction of each subhalo's own mass).
+LEAF_MASS_RESOLUTION_FRACTION = 1.0e-3
+DISRUPTION_MASS_RESOLUTION_FRACTION = 1.0e-3
+SPATIAL_RESOLUTION_KPC_H = 1.0e-3
+
+RESOLUTION = ResolutionConfig(
+    leaf_mass_resolution=LEAF_MASS_RESOLUTION_FRACTION * TARGET_MASS,
+    disruption_mass_resolution=DISRUPTION_MASS_RESOLUTION_FRACTION * TARGET_MASS,
+    spatial_resolution_kpc_h=SPATIAL_RESOLUTION_KPC_H,
+)
+
+# ParkinsonParams left at grow_tree()'s own default.
+
+# PhysicsConfig at Arborist's production defaults.
+PHYSICS = PhysicsConfig()
+
+# The seeds of projects/cluster_single_tree: tree, evolution, and the
+# artificial-disruption flags (arborist.tidal.artificial_disruption).
+GROW_SEED = 20261220
+EVOLVE_SEED = 20261221
+AD_SEED = 20261222
+
+OUTPUT_PATH = os.path.join(_REPO_ROOT, "local_data", "tutorials", "single_tree.h5")
+
+
+def main() -> None:
+    cosmology = build_cosmology(**COSMOLOGY_KWARGS)
+
+    log.info(
+        "growing tree: target_mass=%.3e Msun/h, z0=%.2f, %s",
+        TARGET_MASS, Z0, RESOLUTION.describe(),
+    )
+    t0 = time.time()
+    tree = grow_tree(
+        cosmology, TARGET_MASS, resolution=RESOLUTION,
+        seed=GROW_SEED, z0=Z0, zmax=ZMAX,
+    )
+    grow_time = time.time() - t0
+    log.info("grew %d subhalos in %.2fs", len(tree), grow_time)
+
+    log.info("evolving: %s", PHYSICS.describe())
+    t0 = time.time()
+    tree.evolve(physics=PHYSICS, seed=EVOLVE_SEED, ad_seed=AD_SEED)
+    evolve_time = time.time() - t0
+    log.info("evolved in %.2fs", evolve_time)
+
+    os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
+    tree.save(OUTPUT_PATH)
+
+    n_total = len(tree)
+    n_surviving = sum(1 for s in tree.subhalos if s.status is Status.SURVIVING)
+    n_disrupted = sum(1 for s in tree.subhalos if s.status is Status.DISRUPTED)
+    n_artificially_disrupted = sum(1 for s in tree.subhalos if s.artificially_disrupted)
+    log.info(
+        "%d total subhalos (%d surviving, %d disrupted, %d artificially-disrupted) "
+        "-- grow %.2fs, evolve %.2fs -- saved to %s",
+        n_total, n_surviving, n_disrupted, n_artificially_disrupted,
+        grow_time, evolve_time, OUTPUT_PATH,
+    )
+
+
+if __name__ == "__main__":
+    main()

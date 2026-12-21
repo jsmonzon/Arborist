@@ -78,7 +78,6 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 | `merger_crit` | −2.0 | $-\infty$ (off) | merge when distance and speed are below $10^{\rm merger\_crit}$ of the host's $r_{\max}$, $V_{\max}$ |
 | `coulomb_log_floor` | 0.0 | `None` | lower bound on $\ln(M_{\rm host}/m)$ |
 | `release_on_host_termination` | `True` | `False` | release a dead subhalo's own subhalos to its host |
-| `min_tidal_radius_kpc_h` | 1e-3 | 1e-3 | recorded only (see {doc}`user_guide/evolving`) |
 | `tidal_radius_choice` | `"King62"` | `"King62"` | tidal-radius definition (only King 1962) |
 
 ## The evolution run: `Tree.evolve(...)`
@@ -88,8 +87,6 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 | `physics` | `PhysicsConfig()` | evolution physics (above) |
 | `seed` | `None` | seed of the release draws |
 | `ad_seed` | `None` | seed of the artificial-disruption draws |
-| `integrator` | `"batched"` | `"batched"`, or `"scalar"` (one scipy call per orbit; a reference) |
-| `backend` | `"numba"` | `"numba"`, or `"numpy"` (plain-NumPy reference) |
 
 ## Many trees: `Forest`
 

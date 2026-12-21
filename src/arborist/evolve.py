@@ -100,11 +100,9 @@ rounds: a round is every subhalo whose current host has already finished
 the step (round 1: those orbiting the main host). Within a round, steps
 1-2 run per subhalo in parent-before-child order; the tidal radii (step
 3) and the orbits (step 4) are computed for the whole round at once
-(`arborist.tidal.batch.king62_tidal_radii`,
-`arborist.core.orbit_batch.integrate_orbits`); steps 5-6 again run per
-subhalo in order. With `integrator="scalar"` the same rounds call
-`GvdBTidalTrack.tidal_radius` and `Orbit.integrate` per subhalo instead;
-the two agree to round-off.
+(`arborist.tidal.base.king62_tidal_radii`,
+`arborist.core.orbit.integrate_orbits`, compiled with numba); steps 5-6
+again run per subhalo in order.
 
 The release draw uses one uniform number per subhalo per step, drawn
 up front, so results do not depend on the order in which subhalos are
@@ -166,24 +164,12 @@ def _strip(sub, lt: float, tdyn: float, alpha: float, dt: float, m_floor: float)
     return m
 
 
-def _msub(sub, host_potential, track, alpha: float, dt: float, m_floor: float):
-    """
-    `_strip` with the tidal radius from `track.tidal_radius` (the scalar
-    path). Returns `(m_new, l_t, t_dyn_host)` in [Msun/h, kpc/h, Gyr].
-    """
-    lt = track.tidal_radius(sub, host_potential)  # also sets sub.last_tdyn_host
-    tdyn = sub.last_tdyn_host
-    return _strip(sub, lt, tdyn, alpha, dt, m_floor), lt, tdyn
-
-
 def evolve_tree(
     tree,
     physics: Optional[PhysicsConfig] = None,
     seed: Optional[int] = None,
     ad_seed: Optional[int] = None,
     release: bool = True,
-    integrator: str = "batched",
-    backend: str = "numba",
 ) -> None:
     """
     Evolve every subhalo of `tree` in place (see module docstring).
@@ -200,10 +186,9 @@ def evolve_tree(
         `disruption_mass_resolution` or, if `relative_disruption_fraction`
         is set, that fraction of each subhalo's own accretion mass.
     physics : PhysicsConfig, optional
-        Evolution physics (default `PhysicsConfig()`). Its
-        `min_tidal_radius_kpc_h` is not used: the tidal-radius floor is
-        SatGen's r_res = min(0.1 kpc, 1e-4 r_vir,host(z_max)), stored as
-        `tree.tidal_radius_floor_kpc_h`.
+        Evolution physics (default `PhysicsConfig()`). The tidal-radius
+        floor is SatGen's r_res = min(0.1 kpc, 1e-4 r_vir,host(z_max)),
+        stored as `tree.tidal_radius_floor_kpc_h`.
     seed : int, optional
         Seed for the release draws.
     ad_seed : int, optional
@@ -211,17 +196,6 @@ def evolve_tree(
     release : bool
         False switches releases to the grandparent off (the only random
         step), e.g. for a deterministic comparison with SatGen.
-    integrator : {"batched", "scalar"}
-        "batched" (default) advances all subhalos of a round together
-        (`arborist.core.orbit_batch.integrate_orbits` and
-        `arborist.tidal.batch.king62_tidal_radii`). "scalar" calls
-        `Orbit.integrate` and `GvdBTidalTrack.tidal_radius` once per
-        subhalo; it is the reference implementation, and the two agree
-        to round-off.
-    backend : {"numba", "numpy"}
-        Backend of the batched integrator: compiled ("numba", default) or
-        the plain-NumPy reference ("numpy", which also finds the tidal
-        radii one subhalo at a time).
 
     Notes
     -----
@@ -233,19 +207,15 @@ def evolve_tree(
     from colossus.halo import mass_so
 
     from arborist.core.orbit import Orbit, _cylindrical_to_cartesian, add_cylindrical_vectors
-    from arborist.core.orbit_batch import integrate_orbits
-    from arborist.tidal.batch import king62_tidal_radii
+    from arborist.core.orbit import integrate_orbits
+    from arborist.tidal.base import king62_tidal_radii
     from arborist.potentials.green import _FBV_MIN, Green
     from arborist.tidal.artificial_disruption import (
         LOG_M_CALIBRATION_FLOOR, draw_disruption_mass,
     )
     from arborist.tidal.gvdb import GvdBTidalTrack, alpha_from_concentration
 
-    if integrator not in ("batched", "scalar"):
-        raise ValueError(f"integrator must be 'batched' or 'scalar', not {integrator!r}")
     physics = physics or PhysicsConfig()
-    # backend="numpy" is the plain-Python reference: tidal radii one by one
-    batched_tides = integrator == "batched" and backend != "numpy"
     if tree.cosmology is not None:
         from arborist.concentration import _use
 
@@ -581,7 +551,7 @@ def evolve_tree(
             pending = [sub for sub in pending if sub.current_host in waiting]
 
             moving = [sub for sub in ready if prepare(sub)]
-            if moving and batched_tides:
+            if moving:
                 lts, tdyns = king62_tidal_radii(
                     np.array([sub.orbit.xv for sub in moving]),
                     [potential_of(sub.current_host) for sub in moving],
@@ -592,27 +562,19 @@ def evolve_tree(
                 )
                 for sub, lt, tdyn in zip(moving, lts, tdyns):
                     sub.last_tidal_radius, sub.last_tdyn_host = float(lt), float(tdyn)
-            else:
-                for sub in moving:
-                    track.tidal_radius(sub, potential_of(sub.current_host))
             jobs = []
             stepped = [(sub, strip_or_queue(sub, jobs)) for sub in moving]
             if jobs:
                 subs = [job[0] for job in jobs]
-                if integrator == "batched":
-                    xv_new = integrate_orbits(
-                        np.array([sub.orbit.xv for sub in subs]),
-                        [sub.orbit.potential for sub in subs], dt,
-                        np.array([job[1] for job in jobs]), h=h,
-                        beta_DF=physics.beta_DF, lnL_floor=physics.coulomb_log_floor,
-                        backend=backend,
-                    )
-                    for sub, xv in zip(subs, xv_new):
-                        sub.orbit.xv = xv
-                        sub.orbit.t += dt
-                else:
-                    for sub, m_old in jobs:
-                        sub.orbit.integrate(dt, mass=m_old)
+                xv_new = integrate_orbits(
+                    np.array([sub.orbit.xv for sub in subs]),
+                    [sub.orbit.potential for sub in subs], dt,
+                    np.array([job[1] for job in jobs]), h=h,
+                    beta_DF=physics.beta_DF, lnL_floor=physics.coulomb_log_floor,
+                )
+                for sub, xv in zip(subs, xv_new):
+                    sub.orbit.xv = xv
+                    sub.orbit.t += dt
             for sub, out in stepped:
                 release_and_record(sub, *out)
 

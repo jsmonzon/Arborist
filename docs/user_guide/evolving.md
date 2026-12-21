@@ -67,11 +67,11 @@ host is already done (at first, those orbiting the main host), round 2
 those orbiting round-1 subhalos, and so on. Within a round:
 
 - the tidal radii are found together, by a compiled port of scipy's
-  Brent root-finder ({func}`~arborist.tidal.batch.king62_tidal_radii`);
+  Brent root-finder ({func}`~arborist.tidal.base.king62_tidal_radii`);
 - the orbits are integrated together
-  ({func}`~arborist.core.orbit_batch.integrate_orbits`), each with its own
-  adaptive step size, by the same Dormand–Prince 5(4) method and step
-  control as the scipy integrator used for single orbits;
+  ({func}`~arborist.core.orbit.integrate_orbits`, compiled with numba),
+  each with its own adaptive step size, by the Dormand–Prince 5(4) method
+  with the step control of the DOPRI5 code that SatGen calls through scipy;
 - the bookkeeping (stripping, releases, records) runs in parent-before-child
   order exactly as in the sequential loop.
 
@@ -80,9 +80,9 @@ those orbiting round-1 subhalos, and so on. Within a round:
 :width: 100%
 ```
 
-The batched and sequential paths agree to about $10^{-14}$ in mass and
-position (see {doc}`../validation`). Choose with `integrator="batched"`
-(default) or `"scalar"`, and `backend="numba"` (default) or `"numpy"`.
+There is one integrator; a single `Orbit.integrate` call is a batch of one.
+Before v0.3 a pure-Python reference path existed, and the compiled path
+agreed with it to about $10^{-14}$ in mass and position.
 
 ### Why the orbit is integrated in its plane
 
@@ -99,10 +99,16 @@ $$
 
 with $k$ the friction coefficient. This is exact, not an approximation,
 and unlike SatGen's cylindrical coordinates it has no singular axis: a
-radial orbit passes cleanly through the centre. A non-spherical host
-(e.g. with a disc) would need the general 3D integrator,
-`Orbit._integrate_axisymmetric_3d`, which exists but is unused because
-every current potential is spherical.
+radial orbit passes cleanly through the centre.
+
+```{note}
+**Spherical hosts only.** Every host potential in Arborist (NFW, and the
+stripped Green profile) is spherical, and the integrator relies on it for
+its speed. A baryonic disc (e.g. a Miyamoto–Nagai profile, as in SatGen)
+would make the host non-spherical: orbits would precess out of their plane
+and would need full 3D integration in the compiled kernel. A disc is
+planned together with the rest of the baryonic physics, not yet available.
+```
 
 ## Randomness
 

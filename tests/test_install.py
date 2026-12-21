@@ -1,0 +1,110 @@
+"""
+Installation check: does Arborist work on this machine?
+
+    pytest tests/             # about a minute
+
+One small tree -- the docs' reference cluster (1.8e15 Msun/h at z0 = 0.439,
+Bolshoi-Planck) at a leaf mass of 1e-3 of the host, a couple of hundred
+subhalos -- is grown, evolved, saved, loaded, cut into a canopy and plotted
+with every function in `arborist.visualization`. These tests check that
+the install works; they are not a test of the physics.
+"""
+import logging
+import time
+import warnings
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pytest  # noqa: E402
+
+import arborist  # noqa: E402
+import arborist.visualization as viz  # noqa: E402
+from arborist import (  # noqa: E402
+    Canopy, PhysicsConfig, ResolutionConfig, Status, Tree, build_cosmology, grow_tree,
+)
+
+MVIR, Z0, SEED = 1.8e15, 0.439, 20261220
+BOLSHOIP = dict(h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823, ns=0.96)
+
+
+@pytest.fixture(scope="module")
+def tree():
+    logging.disable(logging.INFO)
+    warnings.filterwarnings("ignore")
+    cosmology = build_cosmology(**BOLSHOIP)
+    resolution = ResolutionConfig(leaf_mass_resolution=1e-3 * MVIR,
+                                  disruption_mass_resolution=1e-3 * MVIR)
+    t0 = time.perf_counter()
+    t = grow_tree(cosmology, MVIR, resolution, seed=SEED, z0=Z0)
+    t.timing = {"grow": time.perf_counter() - t0}
+    t0 = time.perf_counter()
+    t.evolve(physics=PhysicsConfig(), seed=SEED + 1, ad_seed=SEED + 2)
+    t.timing["evolve"] = time.perf_counter() - t0
+    return t
+
+
+def test_version_and_style():
+    assert arborist.__version__
+    before = matplotlib.rcParams["xtick.direction"]
+    with viz.style_context():
+        assert matplotlib.rcParams["xtick.direction"] == "in"
+    assert matplotlib.rcParams["xtick.direction"] == before
+
+
+def test_grow_and_evolve(tree):
+    assert len(tree) > 50
+    assert abs(tree.host.z0_mass / MVIR - 1) < 1e-6
+    statuses = {s.status for s in tree.subhalos}
+    assert Status.SURVIVING in statuses and Status.DISRUPTED in statuses
+    for s in tree.subhalos:
+        assert np.all(np.isfinite(s.bound_mass_history))
+
+
+def test_speed(tree):
+    """Generous limits: a few seconds each on a laptop. Much slower means
+    numba is not compiling (or the machine is very busy)."""
+    print(f"grow {tree.timing['grow']:.1f} s, evolve {tree.timing['evolve']:.1f} s")
+    assert tree.timing["grow"] < 60
+    assert tree.timing["evolve"] < 180
+
+
+def test_save_load_and_canopy(tree, tmp_path):
+    tree.save(tmp_path / "tree.h5")
+    again = Tree.load(tmp_path / "tree.h5")
+    assert len(again) == len(tree)
+
+    alive = tree.canopy(status=Status.SURVIVING)
+    assert 0 < len(alive) < len(tree)
+    assert np.all(alive["bound_mass"] > 0)
+    alive.save(tmp_path / "canopy.h5")
+    loaded = Canopy.load(tmp_path / "canopy.h5")
+    np.testing.assert_array_equal(loaded["bound_mass"], alive["bound_mass"])
+
+
+def test_every_plot(tree, tmp_path):
+    alive = tree.canopy(status=Status.SURVIVING)
+    sub = max((s for s in tree.subhalos if s.status is Status.SURVIVING),
+              key=lambda s: s.accretion_mass)
+    host = tree.host.potential_at(Z0)
+    with viz.style_context():
+        viz.plot_merger_tree(tree)
+        viz.plot_unevolved_shmf(tree)
+        viz.plot_mass_function(alive, mass="bound")
+        viz.plot_radial_distribution(alive)
+        viz.plot_host_mah(tree)
+        viz.plot_host_growth(tree)
+        viz.plot_branch_growth(tree)
+        viz.plot_subhalo_history(tree, sub)
+        viz.plot_orbits_3d(tree)
+        viz.plot_surface_density(tree, npix=100)
+        viz.plot_density_profile(host)
+        viz.plot_circular_velocity(host)
+    plt.close("all")
+
+
+def test_movie(tree, tmp_path):
+    path = viz.animate_accretion(tree, out_path=str(tmp_path / "movie.gif"), start_z=0.6)
+    assert (tmp_path / "movie.gif").stat().st_size > 0 and path

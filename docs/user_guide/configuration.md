@@ -37,9 +37,8 @@ resolution = ResolutionConfig(
 | `max_branches` | Safety cap on the size of one tree. |
 
 Both masses are required and **absolute**, so a completeness limit such as
-"resolved by at least N particles" can be stated directly. The production
-scripts in `projects/` set them as fractions of the host mass in
-`params.yaml`.
+"resolved by at least N particles" can be stated directly. Production runs
+usually set them as fractions $\psi$ of the host mass (see {doc}`resolution`).
 
 ## Merger-tree calibration: `ParkinsonParams`
 
@@ -101,7 +100,6 @@ physics = PhysicsConfig.satgen()          # SatGen's choices
 | `merger_crit` | −2 | A subhalo merges when its distance and relative speed are both below $10^{\rm merger\_crit}$ of its host's $r_{\max}$ and $V_{\max}$. `-inf` switches merging off. |
 | `coulomb_log_floor` | 0 | Lower bound on $\ln(M_{\rm host}/m)$, so a subhalo heavier than its host is not *accelerated* by friction. `None` leaves it unclamped (SatGen). |
 | `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). |
-| `min_tidal_radius_kpc_h` | 1e-3 | Recorded, but the evolution loop uses SatGen's $r_{\rm res}$ instead (see {doc}`evolving`). |
 | `tidal_radius_choice` | `"King62"` | Only King (1962) is implemented. |
 
 ### Reproducing SatGen
@@ -115,13 +113,9 @@ tree.evolve(physics=PhysicsConfig.satgen())
 This is the configuration validated against SatGen's own code in
 {doc}`../validation`.
 
-## Execution options
-
-These change how fast a run is, not its result:
+## Seeds
 
 | Argument of `Tree.evolve` | Default | Meaning |
 |---|---|---|
-| `integrator` | `"batched"` | `"batched"` integrates all independent orbits of a step together; `"scalar"` uses one scipy call per orbit (the reference). |
-| `backend` | `"numba"` | `"numba"` (compiled) or `"numpy"` (plain-NumPy reference, slower; for cross-checks). |
 | `seed` | `None` | Seed for the stochastic release draws. |
 | `ad_seed` | `None` | Seed for the artificial-disruption draws. |

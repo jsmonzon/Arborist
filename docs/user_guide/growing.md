@@ -48,6 +48,6 @@ tree.host.redshift                 # the tree's time grid
 tree.host.mass                     # host mass history [Msun/h]
 tree.branches_at_order(1)          # subhalos that fell into the host
 tree.children_of(tree.host)        # the same
-tree.plot_unevolved_shmf()         # unevolved subhalo mass function
-tree.draw()                        # the merger tree
+viz.plot_unevolved_shmf(tree)      # unevolved subhalo mass function (import arborist.visualization as viz)
+viz.plot_merger_tree(tree)         # the merger tree
 ```

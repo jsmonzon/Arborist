@@ -1,5 +1,7 @@
 """Sphinx configuration for the Arborist documentation."""
 
+import os
+
 import arborist
 
 project = "Arborist"
@@ -81,5 +83,19 @@ def _syntax_sections(app, what, name, obj, options, lines):
     lines[:] = out
 
 
+def _copy_tutorials(app):
+    """The tutorials live in tutorial_notebooks/ at the repository root;
+    copy them (with their saved outputs) into docs/tutorials/ for the build."""
+    import glob
+    import shutil
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    dest = os.path.join(here, "tutorials")
+    os.makedirs(dest, exist_ok=True)
+    for path in glob.glob(os.path.join(here, "..", "tutorial_notebooks", "*.ipynb")):
+        shutil.copy(path, dest)
+
+
 def setup(app):
+    app.connect("builder-inited", _copy_tutorials)
     app.connect("autodoc-process-docstring", _syntax_sections, priority=400)

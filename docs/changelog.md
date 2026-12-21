@@ -1,6 +1,67 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.3.0 (unreleased)
+
+A reorganization; code written for 0.2 needs its imports and plotting calls
+updated (table below). Trees and canopy files written by 0.2 still load.
+
+**Package layout (2026-12-21).**
+
+- `arborist.constants` is folded into `arborist.config` (`G`), and
+  `arborist.parallel` into `arborist.forest` (`run_in_parallel`).
+- **One orbit integrator.** `core/orbit_batch.py` is merged into
+  `core/orbit.py`; the compiled (numba) integrator is the only one, and
+  `Orbit.integrate` is a batch of one. The pure-Python reference path,
+  `Tree.evolve(integrator=..., backend=...)` and the axisymmetric 3D path
+  are gone. Hosts are spherical; the docs now say so where it matters.
+- `potentials/packed.py` is merged into `potentials/base.py`, and
+  `tidal/batch.py` into `tidal/base.py`. The DASH tables moved from
+  `potentials/etc/` to `tidal/etc/`.
+- `io/` holds the two files: `io/rings.py` (the full tree: `save_tree`,
+  `load_tree` and the growth-history readers, formerly `arborist.rings`),
+  `io/canopy.py` (`Canopy`, any snapshot, the final one by default, and its
+  file; formerly `arborist.canopy`), and `io/hdf5.py` (shared helpers).
+- **`arborist.visualization`** holds every figure and movie as functions
+  of a tree, canopy or potential, and the figure style. The `Tree` and
+  `Potential` plotting methods are removed:
+
+  | 0.2 | 0.3 |
+  |---|---|
+  | `tree.draw()` | `viz.plot_merger_tree(tree)` |
+  | `tree.plot_unevolved_shmf()` | `viz.plot_unevolved_shmf(tree)` |
+  | — | `viz.plot_mass_function(tree_or_canopy, mass=...)` |
+  | — | `viz.plot_radial_distribution(canopy)` |
+  | `tree.plot_host_properties()` | `viz.plot_host_mah(tree)` |
+  | `rings.plot_host_growth(tree)` | `viz.plot_host_growth(tree)` |
+  | `rings.plot_growth(tree)` | `viz.plot_branch_growth(tree)` |
+  | `tree.plot_subhalo_properties(s)` | `viz.plot_subhalo_history(tree, s)` |
+  | `tree.plot3d()` | `viz.plot_orbits_3d(tree)` |
+  | `tree.surface_density(z)`, `tree.plot_surface_density(z)` | `viz.surface_density(tree, z)`, `viz.plot_surface_density(tree)` |
+  | `tree.animate_accretion(p)`, `tree.animate_surface_density(p)` | `viz.animate_accretion(tree, p)`, `viz.animate_surface_density(tree, p)` |
+  | `potential.plot_density()`, `potential.plot_circular_velocity()` | `viz.plot_density_profile(potential)`, `viz.plot_circular_velocity(potential)` |
+  | `arborist.projection` | `arborist.visualization.maps` |
+  | `arborist.styles` | `arborist.visualization.style` (`arborist.use_style` still works) |
+
+  with `import arborist.visualization as viz`.
+- **One artificial-disruption path**: the flag `evolve` sets from the Green
+  et al. (2021) probabilistic model. A flagged subhalo keeps evolving; mask
+  it out afterwards if you want N-body-like populations. The
+  post-processing `apply_artificial_disruption` is removed.
+- `PhysicsConfig.min_tidal_radius_kpc_h` is removed. It was recorded but
+  never used: the tidal-radius floor is SatGen's r_res =
+  min(0.1 kpc, 1e-4 r_vir), saved as `tree.tidal_radius_floor_kpc_h`.
+- `beta_DF = 0.75` is credited to Green et al.
+- MIT license.
+
+**Tutorials and tests (2026-12-21).** Six notebooks in
+`tutorial_notebooks/` (getting started, growing, evolving, visualizing,
+constrained trees, movies), all on the reference cluster, shown under
+Tutorials on this site (copied in at build time). `tests/` is now a quick
+installation check (about a minute; see Installation); the physics and
+regression tests, the benchmark scripts and the project run scripts are
+kept outside the public repository.
+
+## 0.2.0
 
 **One figure style and one reference halo for the docs (2026-12-21).**
 Arborist ships the SatGen/StellarHalo paper style as

@@ -58,56 +58,53 @@ See {doc}`user_guide/evolving` for the details.
 tree, and {meth}`Tree.load <arborist.core.tree.Tree.load>` reads it back.
 For analysis:
 
-- {class}`~arborist.canopy.Canopy` (`tree.canopy()`): the subhalo population
+- {class}`~arborist.io.canopy.Canopy` (`tree.canopy()`): the subhalo population
   at one snapshot as flat arrays (status, bound mass, host-frame position,
   accretion properties, ...), with its own fast-loading file
   (`Canopy.save` / `Canopy.load`);
-- {mod}`arborist.rings`: growth histories and formation redshift;
-- the `Tree` plotting methods: `draw`, `plot3d`, `animate_accretion`,
-  `plot_host_properties`, `plot_subhalo_properties`;
-- {mod}`arborist.projection`: projected surface-density maps and movies
-  (`tree.surface_density`, `tree.animate_surface_density`).
+- {mod}`arborist.io.rings`: the full tree's file, growth histories and
+  formation redshift;
+- {mod}`arborist.visualization`: every figure and movie (merger tree,
+  histories, mass functions, radial distribution, surface-density maps,
+  orbits, profiles); see {doc}`user_guide/analysis`.
 
 ## Package layout
 
 ```text
 src/arborist/
 ├── __init__.py          public API (Tree, grow_tree, configs, …)
-├── config.py            ResolutionConfig, PhysicsConfig
-├── constants.py         physical constants
+├── config.py            ResolutionConfig, PhysicsConfig, G
 ├── cosmology.py         build_cosmology, collapse barrier
-├── grow.py              grow_tree: Parkinson+08 trees, Li+20 orbits
 ├── concentration.py     Zhao+09, Correa+15 and Ludlow+16 concentrations
-├── evolve.py            evolve_tree: the evolution loop
+├── grow.py              grow_tree: Parkinson+08 trees, Li+20 orbits
 ├── constraints.py       MergerConstraint: constrained merger trees
-├── forest.py            Forest: many trees
-├── parallel.py          run_in_parallel: multiprocessing helper
-├── canopy.py            Canopy: the population at one snapshot, as arrays + its file
-├── rings.py             growth-history tools
-├── projection.py        surface-density maps and movies
+├── evolve.py            evolve_tree: the evolution loop
+├── forest.py            Forest and run_in_parallel: many trees at once
 ├── core/
-│   ├── tree.py          Tree: the graph container, save/load, plots
+│   ├── tree.py          Tree: the graph container
 │   ├── host.py          Host: the central halo
 │   ├── subhalo.py       Subhalo: one branch and its histories
-│   ├── orbit.py         Orbit: one orbit (scipy DOPRI5, reference)
-│   └── orbit_batch.py   integrate_orbits: many orbits at once (numba)
+│   └── orbit.py         Orbit and integrate_orbits (numba, spherical hosts)
+├── io/
+│   ├── hdf5.py          shared HDF5 helpers (run attributes)
+│   ├── rings.py         the full tree: save_tree / load_tree, growth histories
+│   └── canopy.py        Canopy: one snapshot as flat arrays, and its file
 ├── potentials/
-│   ├── base.py          Potential interface, native ↔ physical units
+│   ├── base.py          Potential interface, native ↔ physical, PackedPotentials
 │   ├── nfw.py           NFW profile
-│   ├── green.py         Green & van den Bosch (2019) stripped profile
-│   ├── packed.py        PackedPotentials: many profiles as arrays
-│   └── etc/             DASH calibration tables
+│   └── green.py         Green & van den Bosch (2019) stripped profile
 ├── tidal/
-│   ├── base.py          TidalTrack interface
-│   ├── gvdb.py          King62 tidal radius and mass-loss rate
-│   ├── batch.py         king62_tidal_radii: compiled, batched
-│   └── artificial_disruption.py   Green, van den Bosch & Jiang (2021)
-├── baryons/
-│   └── base.py          BaryonModel interface (no model yet)
-└── io/
-    └── hdf5.py          save_tree / load_tree, save_canopy / load_canopy
+│   ├── base.py          TidalTrack interface, king62_tidal_radii (numba)
+│   ├── gvdb.py          Green & van den Bosch transfer function and tidal track
+│   ├── artificial_disruption.py   Green, van den Bosch & Jiang (2021)
+│   └── etc/             DASH calibration tables
+├── visualization/       every figure and movie, and the figure style
+│   ├── trees.py, histories.py, populations.py, maps.py, orbits.py, profiles.py
+│   └── style.py, arborist.mplstyle
+└── baryons/
+    └── base.py          BaryonModel interface (no model yet)
 ```
 
-Outside the package: `tests/` (pytest), `tutorials/`, `projects/`
-(production run scripts; see {doc}`user_guide/many_trees`), `benchmarks/`,
-and `docs/` (this site).
+Outside the package: `tests/` (the quick installation check),
+`tutorial_notebooks/` (the tutorials, also shown in these docs), and
+`docs/` (this site).

@@ -264,7 +264,7 @@ class Subhalo(object):
         (i.e. exactly the frame `self.orbit` was integrated in at that
         step) -- NOT the host's own frame for an order>1 subhalo
         currently (or formerly) orbiting another, still-alive, subhalo.
-        `Tree._stitched_trajectory` (used by `Tree.animate_accretion`/
+        `Tree._stitched_trajectory` (used by `animate_accretion`/
         `plot_subhalo_properties`/`plot3d`) is what stitches these,
         together with `current_host_history`, into an absolute host-
         frame trajectory -- see its docstring. `None` before
@@ -288,9 +288,7 @@ class Subhalo(object):
         kept as a time series rather than only computable live (which
         needs a fully reconstructed `current_host` chain).
     artificially_disrupted : bool
-        Whether `arborist.tidal.artificial_disruption.
-        apply_artificial_disruption` or `Tree.evolve()` (which applies
-        the same model while evolving) found `bound_mass_history` crossing below this
+        Whether `Tree.evolve()` found `bound_mass_history` crossing below this
         subhalo's own stochastic artificial-disruption mass (Green, van
         den Bosch & Jiang 2021). Deliberately independent of `status`
         -- this is a prediction of where an N-body simulation would

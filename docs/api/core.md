@@ -19,8 +19,3 @@
 .. automodule:: arborist.core.orbit
    :members:
 ```
-
-```{eval-rst}
-.. automodule:: arborist.core.orbit_batch
-   :members:
-```

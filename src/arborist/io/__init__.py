@@ -1,1 +1,6 @@
-"""HDF5 read/write for Arborist trees. See `arborist.io.hdf5`."""
+"""
+Arborist's files: the full tree (`arborist.io.rings`, written by
+`Tree.save`) and one snapshot of it as flat columns
+(`arborist.io.canopy`, written by `Canopy.save`), with shared HDF5
+helpers in `arborist.io.hdf5`.
+"""

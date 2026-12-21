@@ -7,12 +7,16 @@ conventions; the test suite and this documentation assume them.
 
 - One concept per module; module names are nouns (`orbit`, `green`) or,
   for the top-level steps, verbs (`grow`, `evolve`).
-- Physics lives in the package (`src/arborist`); scripts that *use* it
-  live in `tutorials/`, `projects/` and `benchmarks/`.
-- A model that has a scalar and a batched form keeps both: the scalar form
-  is the readable reference (`Orbit.integrate`, `GvdBTidalTrack.tidal_radius`),
-  the batched form is the fast path (`integrate_orbits`, `king62_tidal_radii`),
-  and a test checks that they agree.
+- Physics lives in the package (`src/arborist`); figures and movies live
+  in `arborist.visualization`, as functions of a tree, canopy or potential;
+  tutorials live in `tutorial_notebooks/`.
+- One implementation per model. Orbits have one integrator (compiled with
+  numba; `Orbit.integrate` is a batch of one); batched helpers sit in the
+  `base` module of their package (`potentials.base.PackedPotentials`,
+  `tidal.base.king62_tidal_radii`).
+- `tests/` holds only the quick installation check. Heavier validation
+  (physics, bit-identity, SatGen parity) is kept outside the public
+  repository.
 - Free parameters belong in a config dataclass (`ResolutionConfig`,
   `PhysicsConfig`), never in module constants a user cannot see. Every
   config is saved with the tree.

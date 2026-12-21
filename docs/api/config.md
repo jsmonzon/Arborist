@@ -14,8 +14,3 @@
 .. automodule:: arborist.cosmology
    :members:
 ```
-
-```{eval-rst}
-.. automodule:: arborist.constants
-   :members:
-```

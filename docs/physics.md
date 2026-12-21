@@ -14,14 +14,14 @@ is taken from. Full citations are on the {doc}`references` page.
 | Host and pre-infall density profile | {class}`~arborist.potentials.nfw.NFW` | Navarro, Frenk & White (1997) |
 | NFW velocity dispersion | {class}`~arborist.potentials.nfw.NFW` | Zentner & Bullock (2003) |
 | Tidally stripped profile and its DASH tables | {class}`~arborist.potentials.green.Green` | Green & van den Bosch (2019); Ogiya et al. (2019) for DASH |
-| Tidal radius | {mod}`arborist.tidal.gvdb`, {mod}`arborist.tidal.batch` | King (1962) |
+| Tidal radius | {mod}`arborist.tidal.gvdb`, {mod}`arborist.tidal.base` | King (1962) |
 | Mass-loss rate and $\alpha(c_{\rm host}, c_{\rm sub})$ | {mod}`arborist.tidal.gvdb` | Jiang et al. (2021) (SatGen's `evolve.msub`, `alpha_from_c2`) |
-| Dynamical friction | {mod}`arborist.core.orbit`, {mod}`arborist.core.orbit_batch` | Chandrasekhar (1943) |
+| Dynamical friction | {mod}`arborist.core.orbit` | Chandrasekhar (1943) |
 | Release to the grandparent, the evolution loop | {mod}`arborist.evolve` | Jiang et al. (2021) (SatGen) |
 | Artificial disruption | {mod}`arborist.tidal.artificial_disruption` | Green, van den Bosch & Jiang (2021) |
 | Merging criterion | {class}`~arborist.config.PhysicsConfig` (`merger_crit`) | Arborist (criterion from the accreted-stellar-halo pipeline) |
-| Orbit integrator (Dormand–Prince 5(4)) | {mod}`arborist.core.orbit_batch` | Dormand & Prince (1980); Hairer, Nørsett & Wanner (1993) |
-| Root finding (Brent's method) | {mod}`arborist.tidal.batch` | Brent (1973) |
+| Orbit integrator (Dormand–Prince 5(4)) | {mod}`arborist.core.orbit` | Dormand & Prince (1980); Hairer, Nørsett & Wanner (1993) |
+| Root finding (Brent's method) | {mod}`arborist.tidal.base` | Brent (1973) |
 
 ## What is not modeled
 
@@ -34,9 +34,10 @@ is taken from. Full citations are on the {doc}`references` page.
   its gradients for HMC sampling and runs on GPUs. Tree growth and evolution
   stay in NumPy and numba: their discrete events (disruption, mergers,
   releases) make them a poor fit for automatic differentiation.
-- **Non-spherical hosts.** A host disc would need a non-spherical
-  potential; the orbit integrator for that case exists but no such
-  potential is implemented.
+- **Non-spherical hosts.** Every host is spherical, which lets each orbit
+  be integrated in its own plane (see {doc}`user_guide/evolving`). A disc
+  (e.g. SatGen's Miyamoto–Nagai profile) would need full 3D orbit
+  integration; it is planned with the baryonic physics.
 - **Ram pressure.** SatGen's ram-pressure option is not ported.
 
 ## Using Arborist in a paper

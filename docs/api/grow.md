@@ -14,8 +14,3 @@
 .. automodule:: arborist.forest
    :members:
 ```
-
-```{eval-rst}
-.. automodule:: arborist.parallel
-   :members:
-```

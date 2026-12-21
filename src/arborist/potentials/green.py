@@ -55,7 +55,7 @@ Data dependency
 *is* analytic via the transfer function times the frozen NFW's own
 density) -- Green & van den Bosch (2019) calibrated them against the
 DASH simulation suite as tables in (f_b, c_s, r/r_vir), which this
-module loads once at import time from `potentials/etc/gvdb_mm.npy`
+module loads once at import time from `tidal/etc/gvdb_mm.npy`
 (enclosed mass) and `gvdb_sm.npy` (velocity dispersion), copied
 byte-for-byte from SatGen's own `src/etc/`. `gvdb_pm.npy` (SatGen's
 third table, for `d2Phidr2`) is NOT copied -- nothing in Arborist
@@ -81,7 +81,7 @@ from scipy.integrate import quad
 from scipy.interpolate import RectBivariateSpline
 from scipy.optimize import root_scalar
 
-from arborist.constants import G as _G
+from arborist.config import G as _G
 from arborist.potentials.base import Potential, physical
 from arborist.potentials.nfw import NFW
 
@@ -89,7 +89,7 @@ from arborist.potentials.nfw import NFW
 # Module-level DASH-calibration data and transfer-function coefficients
 # ---------------------------------------------------------------------
 
-_ETC_DIR = os.path.join(os.path.dirname(__file__), "etc")
+_ETC_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tidal", "etc")
 
 # Transfer-function fit coefficients, Table 1 of Green & van den Bosch
 # (2019) -- ported byte-for-byte from SatGen's config.py (cfg.gvdb_fp).

@@ -61,7 +61,6 @@ merged at $0.4<z<0.6$, and compare their host mass-accretion histories with
 trees constrained to a $10^{11}$ satellite at $z=0.5$. The constrained trees
 reproduce the brute-force selection, and both differ from the unconstrained
 population: the constraint carries real information about the host's history.
-Reproduce with `benchmarks/constrained_vs_bruteforce.py mah` and `plot_mah`.
 
 ```{image} ../_static/validation/constrained_mah.png
 :alt: Host mass-accretion histories of constrained and brute-force-selected trees.

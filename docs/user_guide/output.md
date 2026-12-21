@@ -132,13 +132,13 @@ To evolve the same tree again, use `tree.regrow()` and `evolve`.
 ### Positions
 
 `position_history` and `velocity_history` are relative to the halo the
-subhalo orbits at that step (`current_host_history`). `Tree.plot3d`,
-`Tree.animate_accretion` and the canopy's `position` column put them in the
-host's frame.
+subhalo orbits at that step (`current_host_history`).
+`plot_orbits_3d`, `animate_accretion` (in {mod}`arborist.visualization`)
+and the canopy's `position` column put them in the host's frame.
 
 ## The canopy file
 
-{class}`~arborist.canopy.Canopy` is the subhalo population at one snapshot
+{class}`~arborist.io.canopy.Canopy` is the subhalo population at one snapshot
 (see {doc}`analysis`). `Canopy.save` writes it as:
 
 ```text

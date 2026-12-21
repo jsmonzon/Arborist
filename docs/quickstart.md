@@ -4,7 +4,7 @@ This page grows one tree, evolves it, saves it, and reads it back. Every
 step is one call. The halo is the docs' reference cluster,
 $M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ in Bolshoi-Planck,
 here at a leaf mass of $10^{-3}M_{\rm vir}$ so it runs in seconds. The
-{doc}`tutorial <tutorials/start_up>` and the figures on
+{doc}`tutorials <tutorials/00_getting_started>` and the figures on
 {doc}`user_guide/analysis` use the same host.
 
 ## 1. Choose a cosmology and resolution
@@ -86,16 +86,20 @@ bins = np.logspace(12, 15, 30)
 M, N = alive.mass_function(bins, mass="bound") # cumulative N(>m) of the survivors
 alive.save("my_tree_canopy.h5")                # flat file, loads in a blink
 
-tree.draw()                                    # merger-tree diagram
-tree.plot_subhalo_properties(survivors[0])
+import arborist.visualization as viz
+viz.use_style()                                # the Arborist figure style
+viz.plot_merger_tree(tree)                     # merger-tree diagram
+viz.plot_mass_function(alive, mass="bound")    # the survivors' mass function
+viz.plot_subhalo_history(tree, survivors[0])
 ```
 
 ## Next
 
+- Every plot: {doc}`user_guide/analysis`.
 - Run many trees in parallel: {doc}`user_guide/many_trees`.
 - Change the physics, or reproduce SatGen exactly: {doc}`user_guide/configuration`.
 - What happens inside `evolve`: {doc}`user_guide/evolving`.
 
-The repository's `tutorials/single_tree.py` is this page as a script, and
-the {doc}`tutorial <tutorials/start_up>` (`docs/tutorials/start_up.ipynb`)
-walks through it with plots.
+The repository's `tutorial_notebooks/single_tree.py` is this page as a
+script, and the tutorial notebooks in `tutorial_notebooks/` (also under
+Tutorials in these docs) walk through each step with plots.

@@ -64,6 +64,13 @@ import logging
 from dataclasses import dataclass
 from typing import Optional
 
+# Gravitational constant [kpc^3 Gyr^-2 Msun^-1], physical (no h). The one
+# place it is defined, so NFW, Green, the orbit integrator and the tidal
+# radius can never disagree. With h-scaled inputs (Msun/h, kpc/h) it still
+# gives h-independent accelerations once the documented h factors are
+# applied (see arborist.potentials.nfw.NFW).
+G = 4.4985e-06
+
 
 @dataclass
 class ResolutionConfig:
@@ -158,8 +165,8 @@ class PhysicsConfig:
     beta_DF : float
         Dynamical-friction Coulomb-log prefactor -- multiplies
         ln(M_host/m_satellite) in the Chandrasekhar drag formula
-        (`arborist.core.orbit._df_coefficient`). 0.75 is the value
-        SatGen's production runs (`jsm_SubEvo.py`) use.
+        (`arborist.core.orbit`). 0.75 is the value of Green et al.,
+        which SatGen's production runs (`jsm_SubEvo.py`) also use.
     A_tidal : float
         Tidal-stripping normalization -- `GvdBTidalTrack`'s own
         constructor argument (used when `alpha_mode == "conc"` to set
@@ -172,11 +179,6 @@ class PhysicsConfig:
         production runs.
     alpha_fixed : float
         See `GvdBTidalTrack`. Only used when `alpha_mode == "fixed"`.
-    min_tidal_radius_kpc_h : float
-        NATIVE kpc/h floor for the King62 tidal-radius search -- see
-        `GvdBTidalTrack`. Recorded with the tree, but
-        `arborist.evolve.evolve_tree` uses SatGen's r_res instead (see
-        that function).
     tidal_radius_choice : {"King62"}
         See `GvdBTidalTrack`. Only "King62" is implemented.
     merger_crit : float
@@ -220,7 +222,6 @@ class PhysicsConfig:
     A_tidal: float = 0.55
     alpha_mode: str = "conc"
     alpha_fixed: float = 0.55
-    min_tidal_radius_kpc_h: float = 1e-3
     tidal_radius_choice: str = "King62"
     merger_crit: float = -2.0
     coulomb_log_floor: Optional[float] = 0.0
@@ -251,7 +252,6 @@ class PhysicsConfig:
         return (
             f"beta_DF={self.beta_DF:.3g}, A_tidal={self.A_tidal:.3g}, "
             f"alpha_mode={self.alpha_mode}, alpha_fixed={self.alpha_fixed:.3g}, "
-            f"min_tidal_radius_kpc_h={self.min_tidal_radius_kpc_h:.3g}, "
             f"tidal_radius_choice={self.tidal_radius_choice}, "
             f"merger_crit={self.merger_crit:.3g}, "
             f"coulomb_log_floor={self.coulomb_log_floor}, "

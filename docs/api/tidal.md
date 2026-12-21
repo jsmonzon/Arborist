@@ -11,11 +11,6 @@
 ```
 
 ```{eval-rst}
-.. automodule:: arborist.tidal.batch
-   :members:
-```
-
-```{eval-rst}
 .. automodule:: arborist.tidal.artificial_disruption
    :members:
 ```

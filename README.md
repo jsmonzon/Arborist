@@ -22,7 +22,7 @@ same physics.
 git clone https://github.com/jsmonzon/Arborist.git
 cd Arborist
 pip install -e .
-pytest tests                 # optional: pip install -e ".[dev]" first
+pytest tests                 # optional install check (~1 min): pip install -e ".[dev]" first
 ```
 
 Plotting and movies (matplotlib, imageio, ffmpeg) come with the standard
@@ -33,20 +33,25 @@ install. Extras: `docs` (Sphinx), `dev` (tests).
 ```python
 from arborist import build_cosmology, grow_tree, ResolutionConfig, PhysicsConfig, Status
 
-cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
-resolution = ResolutionConfig(leaf_mass_resolution=1e8, disruption_mass_resolution=1e7)
+cosmology = build_cosmology(h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823, ns=0.96)
+M = 1.8e15                                         # the docs' reference cluster, at z0 = 0.439
+resolution = ResolutionConfig(leaf_mass_resolution=1e-3 * M, disruption_mass_resolution=1e-3 * M)
 
-tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
+tree = grow_tree(cosmology, target_mass=M, resolution=resolution, seed=20261220, z0=0.439)
 tree.evolve(physics=PhysicsConfig(), seed=1)       # PhysicsConfig.satgen() for SatGen's physics
 tree.save("tree.h5")                              # the full tree
 
 alive = tree.canopy(status=Status.SURVIVING)       # the subhalos alive at z0, as arrays
 alive["bound_mass"], alive["position"]             # [Msun/h], host frame [kpc/h]
 alive.save("tree_canopy.h5")                       # flat file, fast to load
+
+import arborist.visualization as viz               # every figure and movie
+viz.use_style()
+viz.plot_mass_function(alive, mass="bound")
 ```
 
-More: `tutorials/single_tree.py`, `docs/tutorials/start_up.ipynb` (the start-up tutorial),
-and the production scripts in `projects/`.
+More: the notebooks in `tutorial_notebooks/` (growing, evolving,
+visualizing, constrained trees, movies) and `tutorial_notebooks/single_tree.py`.
 
 ## Status
 
@@ -57,10 +62,10 @@ Implemented, tested and validated against SatGen's own code:
   concentrations, Li+20 infall orbits);
 - evolution: King (1962) tidal stripping, dynamical friction, releases,
   merging, disruption, artificial-disruption flags; batched and compiled,
-  stepping only the subhalos that still matter, with results identical to
-  integrating one orbit at a time; a Milky-Way tree at a leaf mass of 1e-4
-  of the host takes ~8 s on one core, and ~1e-6 takes minutes (see the
-  "Resolution and cost" page);
+  stepping only the subhalos that still matter; a Milky-Way tree at a leaf
+  mass of 1e-4 of the host takes ~8 s on one core, and the 1e-6 reference
+  cluster (156,039 subhalos) about an hour (see the "Resolution and cost"
+  page); hosts are spherical (no disc yet);
 - HDF5 output (the full tree, and the flat `Canopy` file of the population
   at one snapshot), multiprocessing, plotting, surface-density maps and
   movies.
@@ -128,9 +133,9 @@ See `docs/validation.md` for the SatGen comparison and
   never has to know `BaryonModel` exists.
 - **Tree-themed module names, agreed on deliberately, not by default.**
   `arborist.grow` grows one tree; `arborist.forest` grows a batch of
-  them; `arborist.canopy` is the population at a single (by default the final)
-  snapshot, as flat arrays with their own file;
-  `arborist.rings` looks at the full growth history. `tidal`/`baryons`
+  them; `arborist.io.canopy` is the population at a single (by default the
+  final) snapshot, as flat arrays with their own file, a lighter version of
+  `arborist.io.rings`, the full tree and its growth history. `tidal`/`baryons`
   deliberately kept their standard astrophysics names instead, since
   those are what a reader from the field will already recognize.
 - **Light dependencies, detailed docstrings.** Core dependencies are
@@ -141,15 +146,15 @@ See `docs/validation.md` for the SatGen comparison and
 ## Layout
 
 ```text
-src/arborist/   the package (see docs/workflow.md for a module map)
-tests/          pytest suite
-tutorials/      a single-tree script and a start-up notebook
-projects/       production runs driven by params.yaml
-benchmarks/     batched-vs-scalar comparison
-docs/           documentation (Read the Docs)
-validation/     SatGen parity scripts (gitignored; need a SatGen checkout)
-local_data/     generated output (gitignored)
+src/arborist/         the package (see docs/workflow.md for a module map)
+tests/                quick installation check (pytest tests)
+tutorial_notebooks/   the tutorials (also on Read the Docs) and a single-tree script
+docs/                 documentation (Read the Docs)
 ```
+
+## License
+
+MIT (see `LICENSE`).
 
 ## Citing
 
