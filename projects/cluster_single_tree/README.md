@@ -22,8 +22,11 @@ plus a `run_<timestamp>.log` there:
   histories). Slow to read in full at this resolution. Schema:
   `arborist.io.hdf5`.
 - `*_run.json`: settings, seeds, git hash, timings, peak memory, counts.
-- `*_accretion.mp4`, `*_surface_density.mp4`: with `--movies` (on by
-  default in `run_cluster_tree.sh`; set `SAVE_MOVIES=false` there to skip).
+- `*_accretion.mp4`, `*_surface_density.mp4`: only with `--movies`, which
+  is off by default (`SAVE_MOVIES=true ./run_cluster_tree.sh` to turn it
+  on). At $10^{-6}$ the surface-density movie took about 2.5 h on a slow
+  node, far longer than the run itself. A rerun with movies on makes just
+  the movies from the saved tree.
   Made last, after the data are saved, so a movie problem never costs the
   run.
 - `*_grown.h5`: only with `--checkpoint`.

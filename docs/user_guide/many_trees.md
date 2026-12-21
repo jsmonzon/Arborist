@@ -69,7 +69,7 @@ starting point for a new project.
 | Project | What it runs | Where |
 |---|---|---|
 | `symphony_calibration/` | many trees: one (parameter point, host) task each through `Forest`, every setting in `params.yaml` | SLURM arrays |
-| `cluster_single_tree/` | one very fine tree (a $1.8\times10^{15}\,M_\odot/h$ host at $z=0.439$, leaf mass $10^{-6}$ of the host): grow, evolve, save the tree and its canopy, optional movies, a JSON record of settings, timings and memory | a plain node, under `nohup` (`run_cluster_tree.sh`) |
+| `cluster_single_tree/` | one very fine tree (a $1.8\times10^{15}\,M_\odot/h$ host at $z=0.439$, leaf mass $10^{-6}$ of the host): grow, evolve, save the tree and its canopy, movies only if asked for, a JSON record of settings, timings and memory | a plain node, under `nohup` (`run_cluster_tree.sh`) |
 
 The single-tree script also shows how to make a long run safe to restart:
 outputs are written under a temporary name and renamed when complete, and a

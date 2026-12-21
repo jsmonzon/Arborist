@@ -24,6 +24,13 @@ after `pip install -e .`; the `viz` extra is kept but empty.
 matplotlib 3.9) replaced by `matplotlib.colormaps` in the tree diagram,
 `animate_accretion` and `plot3d`.
 
+**Movies off by default in the project scripts (2026-12-21).**
+`projects/cluster_single_tree` no longer makes movies unless asked
+(`SAVE_MOVIES=true`, or `--movies`): at 1e-6 of the host the
+surface-density movie took about 2.5 h, much longer than the run. No
+Arborist function makes movies on its own; the `animate_*` methods are
+unchanged.
+
 **Linear-time tree growth (2026-12-20).** `len(tree)` now counts graph
 nodes instead of building the subhalo list; `grow_tree` calls it after
 every branch (the `max_branches` check), so growth had an O(N²) term that

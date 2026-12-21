@@ -10,7 +10,8 @@
 set -euo pipefail
 # Host: Mvir = 1.8e15 Msun/h (= 2.65e15 Msun; NOT the 1.8e15 Msun of SatGen's
 # cluster_lens/cluster_2), default Arborist physics (mergers on, merger_crit=-2).
-SAVE_MOVIES=${SAVE_MOVIES:-true}   # accretion + surface-density movies (adds roughly 0.5-1 h at 1e-6)
+SAVE_MOVIES=${SAVE_MOVIES:-false}  # off by default: at 1e-6 the surface-density movie took ~2.5 h on min
+                                   # (accretion movie ~2 min); SAVE_MOVIES=true ./run_cluster_tree.sh to make them
 OUTDIR=${OUTDIR:-/netb/vdbosch/jsm99/data/cluster_lens/cluster_3}
 ENV=${ENV:-arborist}
 cd "$(dirname "$0")"
