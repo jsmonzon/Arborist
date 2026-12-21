@@ -3,8 +3,8 @@ import pickle, json, numpy as np, matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import os
-style = os.path.expanduser("~/mnt/SatGen/notebooks/paper1/paper.mplstyle")
-if os.path.exists(style): plt.style.use(style)
+import arborist
+arborist.use_style()
 import logging; logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
 L = lambda lab, r: pickle.load(open(f"local_data/benchmarks/res_8e+11_1_{lab}_{r}.pkl", "rb"))
 R = {(l, r): L(l, r) for l in ("old", "scalar", "numpy", "numba") for r in (0, 1) if os.path.exists(f"local_data/benchmarks/res_8e+11_1_{l}_{r}.pkl")}
@@ -32,7 +32,7 @@ for a, b, r, lab in pairs:
                         max_dlogm_max=float(dm.max()), dx_over_r_median=float(np.median(dx)),
                         dx_over_r_max=float(dx.max()), counts_equal=R[(a, r)]["counts"] == R[(b, r)]["counts"])
 summary["wall_time_s"] = {f"{l} release={r}": round(R[(l, r)]["wall"], 2) for (l, r) in R}
-json.dump(summary, open(os.path.expanduser("~/mnt/Arborist/docs/_static/validation/batched_vs_scalar.json"), "w"), indent=1)
+json.dump(summary, open("docs/_static/validation/batched_vs_scalar.json", "w"), indent=1)
 print(json.dumps(summary, indent=1))
 
 fig, ax = plt.subplots(1, 3, figsize=(13, 3.8))
@@ -59,4 +59,4 @@ ax[2].set_xscale("log"); ax[2].set_yscale("log"); ax[2].set_xlabel(r"$m_{z=0}$ [
 ax[2].legend(fontsize=8, title="integrator (wall time)", title_fontsize=8)
 fig.suptitle(r"Batched vs scalar orbit evolution, one $8\times10^{11}\,M_\odot/h$ tree (1545 subhalos)", fontsize=11)
 fig.tight_layout()
-fig.savefig(os.path.expanduser("~/mnt/Arborist/docs/_static/validation/batched_vs_scalar.png"), dpi=150)
+fig.savefig("docs/_static/validation/batched_vs_scalar.png", dpi=150)

@@ -1,8 +1,30 @@
 # Analysis and plotting
 
-The figures on this page are made from one $10^{12}\,M_\odot/h$ tree
-(leaf mass $10^9$) by `docs/_scripts/analysis_figures.py`. The plotting
-packages are installed with Arborist.
+The figures on this page show the docs' reference halo, a cluster with
+$M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ (Bolshoi-Planck,
+default physics). Population figures come from its run at a leaf mass and
+disruption floor of $10^{-6}M_{\rm vir}$ (156,039 subhalos, made with
+`projects/cluster_single_tree`). The tree diagram and the orbits would be
+unreadable at that resolution, so they show the same host at
+$10^{-3}M_{\rm vir}$ (223 subhalos). `docs/_scripts/analysis_figures.py`
+makes them all. The plotting packages are installed with Arborist.
+
+## Plotting style
+
+Every figure in these docs uses the Arborist style: the style of the SatGen
+and StellarHalo papers (inward ticks on all four sides, 1.5 pt axes, 12 pt
+labels, a Times serif font with matching STIX math). Importing Arborist does
+not change your matplotlib settings; turn the style on yourself:
+
+```python
+import arborist
+arborist.use_style()                # every figure from now on
+
+with arborist.style_context():      # one figure only
+    tree.plot_host_properties()
+
+plt.style.use(arborist.STYLE_PATH)  # or give matplotlib the file itself
+```
 
 ## The merger tree
 
@@ -83,7 +105,7 @@ alive = Canopy.load("tree_canopy.h5")        # later, without the tree
 ```
 
 ```{image} ../_static/analysis/mass_functions.png
-:alt: Accretion-mass and z=0 bound-mass functions of surviving subhalos.
+:alt: Accretion-, peak- and bound-mass functions of the subhalos alive at z0.
 :width: 50%
 ```
 
@@ -100,7 +122,7 @@ the virial radius (also in `tree.animate_accretion`):
 ## Surface density maps
 
 ```python
-tree.plot_surface_density()                 # host and subhalos at z = 0
+tree.plot_surface_density()                 # host and subhalos at the snapshot nearest z = 0
 smap = tree.surface_density(z=0.5, line_of_sight="x", npix=800)
 smap.total, smap.host, smap.subhalos        # maps [h Msun / kpc^2]
 smap.physical                               # total [Msun / kpc^2]

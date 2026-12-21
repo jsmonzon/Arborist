@@ -13,7 +13,10 @@ same pattern (many trees, parallelized, driven by a config file).
 
 Every value below is a plain module-level constant rather than a CLI
 flag or a params.yaml -- edit this file directly to change what it
-grows. The cosmology is the Symphony Milky-Way suite's.
+grows. The halo is the docs' reference cluster (Mvir = 1.8e15 Msun/h at
+z0 = 0.439, Bolshoi-Planck) at a leaf mass of 1e-3 Mvir, the same tree as
+the quickstart and the start-up tutorial; projects/cluster_single_tree runs
+it at 1e-6.
 
 Usage
 -----
@@ -55,12 +58,12 @@ log = get_logger(__name__)
 # it's made explicit anyway so a first-time reader sees every knob in
 # one place, the same reasoning as params.yaml in projects/*.
 
-TARGET_MASS = 8.0e11  # Msun/h, host mass at Z0 -- a Symphony-MW-like host
-Z0 = 0.0               # redshift TARGET_MASS is defined at
+TARGET_MASS = 1.8e15  # Msun/h, host mass at Z0 -- the docs' reference cluster
+Z0 = 0.439             # redshift TARGET_MASS is defined at
 ZMAX = 20.0            # grow branches back to this redshift
 
-# Symphony-MW suite cosmology.
-COSMOLOGY_KWARGS = dict(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
+# Bolshoi-Planck cosmology.
+COSMOLOGY_KWARGS = dict(h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823, ns=0.96)
 
 # Both resolution masses as fractions of the host mass. These are absolute
 # floors, not SatGen's phi_res (a fraction of each subhalo's own mass).
@@ -83,15 +86,11 @@ RESOLUTION = ResolutionConfig(
 # orders of magnitude looser than this run's spatial resolution.
 PHYSICS = PhysicsConfig(min_tidal_radius_kpc_h=SPATIAL_RESOLUTION_KPC_H)
 
-GROW_SEED = 1
-EVOLVE_SEED = 2
-# Almost certainly a no-op for this MW-mass host: the automatic
-# artificial-disruption pass Tree.evolve() now runs (see
-# arborist.tidal.artificial_disruption) skips any subhalo below its
-# 1e10 Msun/h calibration floor, and most subhalos accreted onto an
-# ~8e11 Msun/h host fall below that. Still set explicitly, so this
-# tree's provenance is fully reproducible either way.
-AD_SEED = 3
+# The seeds of projects/cluster_single_tree: tree, evolution, and the
+# artificial-disruption flags (arborist.tidal.artificial_disruption).
+GROW_SEED = 20261220
+EVOLVE_SEED = 20261221
+AD_SEED = 20261222
 
 OUTPUT_PATH = os.path.join(_REPO_ROOT, "local_data", "tutorials", "single_tree.h5")
 

@@ -1,18 +1,23 @@
 # Quickstart
 
-This page grows one Milky Way-mass tree, evolves it, saves it, and reads
-it back. Every step is one call.
+This page grows one tree, evolves it, saves it, and reads it back. Every
+step is one call. The halo is the docs' reference cluster,
+$M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ in Bolshoi-Planck,
+here at a leaf mass of $10^{-3}M_{\rm vir}$ so it runs in seconds. The
+{doc}`tutorial <tutorials/start_up>` and the figures on
+{doc}`user_guide/analysis` use the same host.
 
 ## 1. Choose a cosmology and resolution
 
 ```python
 from arborist import build_cosmology, ResolutionConfig
 
-cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
+cosmology = build_cosmology(h=0.678, Om0=0.307, Ob0=0.048, sigma8=0.823, ns=0.96)
 
+MVIR, Z0 = 1.8e15, 0.439
 resolution = ResolutionConfig(
-    leaf_mass_resolution=1e8,        # smallest progenitor grown [Msun/h]
-    disruption_mass_resolution=1e7,  # subhalos stripped below this are disrupted [Msun/h]
+    leaf_mass_resolution=1e-3 * MVIR,        # smallest progenitor grown [Msun/h]
+    disruption_mass_resolution=1e-3 * MVIR,  # subhalos stripped below this are disrupted [Msun/h]
 )
 ```
 
@@ -24,8 +29,8 @@ velocities are physical, in kpc/Gyr. See {doc}`user_guide/configuration`.
 ```python
 from arborist import grow_tree
 
-tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
-print(len(tree), "subhalos")          # ~1500
+tree = grow_tree(cosmology, target_mass=MVIR, resolution=resolution, seed=20261220, z0=Z0)
+print(len(tree), "subhalos")          # 223
 ```
 
 The tree is a graph: `tree.host` is the central halo and `tree.subhalos`
@@ -38,10 +43,10 @@ same tree.
 ```python
 from arborist import PhysicsConfig, Status
 
-tree.evolve(physics=PhysicsConfig(), seed=1)
+tree.evolve(physics=PhysicsConfig(), seed=20261221, ad_seed=20261222)
 
 survivors = [s for s in tree.subhalos if s.status is Status.SURVIVING]
-print(len(survivors), "survive to z = 0")
+print(len(survivors), "survive to z0")   # 34
 ```
 
 Each subhalo now has its post-infall histories as NumPy arrays:
@@ -77,7 +82,7 @@ import numpy as np
 
 alive = tree.canopy(status=Status.SURVIVING)   # the subhalos alive at z0, as arrays
 alive["bound_mass"], alive["r"]                # bound mass [Msun/h], distance [kpc/h]
-bins = np.logspace(8, 12, 30)
+bins = np.logspace(12, 15, 30)
 M, N = alive.mass_function(bins, mass="bound") # cumulative N(>m) of the survivors
 alive.save("my_tree_canopy.h5")                # flat file, loads in a blink
 
@@ -92,4 +97,5 @@ tree.plot_subhalo_properties(survivors[0])
 - What happens inside `evolve`: {doc}`user_guide/evolving`.
 
 The repository's `tutorials/single_tree.py` is this page as a script, and
-`tutorials/notebooks/start_up.ipynb` walks through it with plots.
+the {doc}`tutorial <tutorials/start_up>` (`docs/tutorials/start_up.ipynb`)
+walks through it with plots.

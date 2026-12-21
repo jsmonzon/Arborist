@@ -91,6 +91,3 @@ not change.
 - The Benson et al. reference for the default `ParkinsonParams`
   (G0=0.943, gamma1=-0.158, gamma2=0.0488, gamma3=0.202): which paper and
   year? The docs list it without a year until this is confirmed.
-- `tutorials/notebooks/start_up.ipynb` (also shown in the docs) calls
-  `tree.evolve(..., record_trajectory=True)`, which no longer exists; re-run
-  it before the next docs push.

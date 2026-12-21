@@ -39,10 +39,12 @@ from arborist.core.tree import Tree
 from arborist.cosmology import build_cosmology, build_deltac_interpolator, deltac
 from arborist.forest import Forest
 from arborist.grow import ParkinsonParams, grow_tree
+from arborist.styles import STYLE_PATH, style_context, use_style
 
 __all__ = [
     "Tree", "Host", "Subhalo", "Status", "Orbit",
     "build_cosmology", "deltac", "build_deltac_interpolator",
     "ResolutionConfig", "PhysicsConfig", "ParkinsonParams", "ConcentrationConfig", "MergerConstraint",
     "grow_tree", "Forest", "Canopy", "__version__",
+    "use_style", "style_context", "STYLE_PATH",
 ]

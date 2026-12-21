@@ -45,7 +45,7 @@ alive["bound_mass"], alive["position"]             # [Msun/h], host frame [kpc/h
 alive.save("tree_canopy.h5")                       # flat file, fast to load
 ```
 
-More: `tutorials/single_tree.py`, `tutorials/notebooks/start_up.ipynb`,
+More: `tutorials/single_tree.py`, `docs/tutorials/start_up.ipynb` (the start-up tutorial),
 and the production scripts in `projects/`.
 
 ## Status

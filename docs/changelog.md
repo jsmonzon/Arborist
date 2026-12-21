@@ -2,6 +2,23 @@
 
 ## 0.2.0 (unreleased)
 
+**One figure style and one reference halo for the docs (2026-12-21).**
+Arborist ships the SatGen/StellarHalo paper style as
+`arborist/styles/arborist.mplstyle`, with Times-like fallback fonts and
+STIX math. Turn it on with `arborist.use_style()` or
+`with arborist.style_context():`, or pass `arborist.STYLE_PATH` to
+matplotlib; importing Arborist changes nothing. Every docs and tutorial
+figure now uses it. The docs' reference halo is the cluster of
+`projects/cluster_single_tree` (1.8e15 Msun/h at z0 = 0.439,
+Bolshoi-Planck): the Analysis page and the start-up tutorial show its
+1e-6 run for population results and the same host at 1e-3 for tree
+diagrams and orbits, and the quickstart and `tutorials/single_tree.py`
+grow it at 1e-3. The tutorial was rewritten for the current API (it
+still passed `record_trajectory`, which `evolve` no longer takes) and
+lives only in `docs/tutorials/`; the old copy in `tutorials/notebooks/`
+is gone. The benchmark plotting scripts use the shipped style instead
+of a path to a SatGen checkout.
+
 **Canopy: the population at one snapshot, with its own file (2026-12-20).**
 `Canopy` now holds every subhalo at one snapshot as flat, index-aligned
 arrays: accretion properties for any tree, and for an evolved tree each

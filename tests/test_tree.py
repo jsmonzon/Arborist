@@ -819,3 +819,19 @@ def test_canopy_matches_full_tree_file_and_loaded_tree(tmp_path):
     assert abs(earlier.redshift - 0.5) < 0.05 and len(earlier) <= len(everyone)
     M, N = alive.mass_function(mass="bound")
     assert N[0] == np.isfinite(alive["bound_mass"]).sum() - 1
+
+
+def test_style_ships_and_matches_paper_style():
+    """The shipped style applies, and import alone leaves rcParams alone."""
+    import matplotlib as mpl
+
+    import arborist
+
+    assert arborist.STYLE_PATH.endswith("arborist.mplstyle")
+    before = mpl.rcParams["xtick.direction"]
+    with arborist.style_context():
+        assert mpl.rcParams["xtick.direction"] == "in"
+        assert mpl.rcParams["ytick.right"] and mpl.rcParams["xtick.top"]
+        assert mpl.rcParams["axes.linewidth"] == 1.5
+        assert mpl.rcParams["font.serif"][0] == "Times New Roman"
+    assert mpl.rcParams["xtick.direction"] == before

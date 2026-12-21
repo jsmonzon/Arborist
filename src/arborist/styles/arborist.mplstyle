@@ -1,0 +1,39 @@
+# Arborist figure style.
+#
+# The same style as SatGen's notebooks/paper1/paper.mplstyle, the one used for
+# the SatGen and StellarHalo papers, so Arborist figures match them. Only the
+# last three lines differ: Times New Roman heads a list of serif fonts, so
+# machines without it (most Linux boxes, Read the Docs) get a Times look-alike
+# instead of a sans-serif font, and STIX math makes labels like
+# $\log_{10}(1+z)$ match the Times text around them.
+#
+# Use it with arborist.use_style() or `with arborist.style_context(): ...`.
+
+axes.facecolor: white
+axes.grid: False
+axes.labelsize: 12
+axes.linewidth: 1.5
+axes.edgecolor: black
+legend.fontsize: 12
+
+xtick.major.size: 5
+xtick.major.width: 1
+xtick.minor.size: 3
+xtick.minor.width: 1
+xtick.top: True
+xtick.bottom: True
+xtick.direction: in
+xtick.labelsize: 12
+
+ytick.major.size: 5
+ytick.major.width: 1
+ytick.minor.size: 3
+ytick.minor.width: 1
+ytick.right: True
+ytick.left: True
+ytick.direction: in
+ytick.labelsize: 12
+
+font.family: serif
+font.serif: Times New Roman, Times, Liberation Serif, Nimbus Roman, Nimbus Roman No9 L, STIXGeneral, DejaVu Serif
+mathtext.fontset: stix

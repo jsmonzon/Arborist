@@ -185,11 +185,8 @@ def plot_mah():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    style = os.path.expanduser("~/Research/SatGen/notebooks/paper1/paper.mplstyle")
-    if not os.path.exists(style):
-        style = os.path.join(os.path.dirname(__file__), "..", "..", "SatGen", "notebooks", "paper1", "paper.mplstyle")
-    if os.path.exists(style):
-        plt.style.use(style)
+    import arborist
+    arborist.use_style()
 
     def load(kind):
         files = glob.glob(f"{OUT}/mah_{kind}_*.pkl")
@@ -247,9 +244,8 @@ def plot():
     import matplotlib.pyplot as plt
     from scipy.stats import ks_2samp
 
-    style = os.path.expanduser("~/Research/SatGen/notebooks/paper1/paper.mplstyle")
-    if os.path.exists(style):
-        plt.style.use(style)
+    import arborist
+    arborist.use_style()
     data = {}
     for kind in ("unconstrained", "constrained", "mainbranch"):
         rows, n = [], 0
