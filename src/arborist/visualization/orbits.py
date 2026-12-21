@@ -228,10 +228,10 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
         `plot_merger_tree`'s own parameter of the same name/purpose.
     marker_size_range : (float, float)
         Matplotlib `scatter` "s" (points^2) at the [5th, 95th]
-        percentile of every rendered subhalo's own `potential.rmax`
-        across the whole movie (clipped outside that range) --
-        i.e. marker size tracks each subhalo's own physical size,
-        not just its mass.
+        percentile of log10 r_max over every marker of the movie
+        (clipped outside that range). Each marker uses the subhalo's
+        r_max at that frame (`rmax_history`), so subhalos visibly
+        shrink as they are stripped.
     marker_alpha : float
         Per-marker transparency (0-1).
     dpi : int
@@ -289,12 +289,17 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
         ]
         max_order_colored = max(all_orders_seen) if all_orders_seen else 1
 
-    # --- rmax lookup, for marker sizing -- rebuilt from the live
-    # Subhalo objects (stitching above only needed positions).
-    rmax_of_sid = {
-        id(sub): (sub.potential.rmax if sub.potential is not None else np.nan)
-        for sub in tree.subhalos
-    }
+    # --- rmax lookup, for marker sizing: each subhalo's r_max at each
+    # frame (`rmax_history`, saved with every evolved tree), so markers
+    # shrink as subhalos are stripped.
+    rmax_at = {}  # (sid, iz) -> r_max [kpc/h]
+    for sub in tree.subhalos:
+        if sub.rmax_history is None or sub.bound_redshift_history is None:
+            continue
+        row_iz = np.argmin(
+            np.abs(z_grid[None, :] - np.asarray(sub.bound_redshift_history)[:, None]), axis=1)
+        for iz, r in zip(row_iz, np.asarray(sub.rmax_history, dtype=float)):
+            rmax_at[(id(sub), int(iz))] = r
 
     # --- pick the render range.
     nonempty_iz = [iz for iz, frame in stitched_frames.items() if frame]
@@ -316,27 +321,28 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
     }
     host_rvir = {iz: (r if np.isfinite(r) else 0.0) for iz, r in host_rvir.items()}
 
-    # --- marker-size scale: linear in rmax between its 5th/95th
-    # percentile across every rendered frame's subhalos.
-    all_rmax = []
-    for iz in rendered_iz:
-        for (sx, sy, sz, order, mass, sid) in stitched_frames.get(iz, []):
-            r = rmax_of_sid.get(sid)
-            if r is not None and np.isfinite(r) and r > 0:
-                all_rmax.append(r)
-    if all_rmax:
-        rmax_lo, rmax_hi = np.percentile(all_rmax, [5, 95])
-        if rmax_hi <= rmax_lo:
-            rmax_lo, rmax_hi = min(all_rmax), max(all_rmax) + 1e-6
+    # --- marker-size scale: marker area linear in log10(r_max) between
+    # the 5th and 95th percentiles over every rendered frame (r_max spans
+    # decades, so a linear scale would leave most subhalos at the minimum).
+    all_rmax = np.array([
+        rmax_at.get((sid, iz), np.nan)
+        for iz in rendered_iz for (sx, sy, sz, order, mass, sid) in stitched_frames.get(iz, [])
+    ])
+    all_rmax = all_rmax[np.isfinite(all_rmax) & (all_rmax > 0)]
+    if all_rmax.size:
+        lg_lo, lg_hi = np.percentile(np.log10(all_rmax), [5, 95])
+        if lg_hi <= lg_lo:
+            lg_hi = lg_lo + 1e-6
     else:
-        rmax_lo, rmax_hi = 0.0, 1.0
+        lg_lo, lg_hi = 0.0, 1.0
+    rmax_lo, rmax_hi = 10.0 ** lg_lo, 10.0 ** lg_hi
     s_lo, s_hi = marker_size_range
 
-    def _marker_size(sid):
-        r = rmax_of_sid.get(sid)
+    def _marker_size(sid, iz):
+        r = rmax_at.get((sid, iz))
         if r is None or not np.isfinite(r) or r <= 0:
             return s_lo
-        frac = np.clip((r - rmax_lo) / (rmax_hi - rmax_lo), 0.0, 1.0)
+        frac = np.clip((np.log10(r) - lg_lo) / (lg_hi - lg_lo), 0.0, 1.0)
         return s_lo + frac * (s_hi - s_lo)
 
     # Same color convention as plot_merger_tree: Pastel1's first N colors
@@ -368,7 +374,7 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
                 xs = np.array([e[0] for e in entries])
                 ys = np.array([e[1] for e in entries])
                 orders = np.array([min(e[3], max_order_colored) for e in entries])
-                sizes = np.array([_marker_size(e[5]) for e in entries])
+                sizes = np.array([_marker_size(e[5], iz) for e in entries])
                 sc = ax.scatter(
                     xs, ys, c=orders, s=sizes, cmap=cmap, norm=norm, alpha=marker_alpha,
                     edgecolors="k", linewidths=0.3, zorder=3,
@@ -404,12 +410,12 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
             t_here = float(t_grid[iz])
             ax.set_title(
                 f"z={z_here:.2f}  (log$_{{10}}$(1+z)={np.log10(1 + z_here):.2f}),  "
-                f"t={t_here:.2f} Gyr" + "\n" + f"{len(entries)} surviving subhalos"
+                f"t={t_here:.2f} Gyr" + "\n" + f"{len(entries)} subhalos in the host"
             )
             ax.legend(loc="upper right", fontsize=8)
             ax.text(
                 0.02, 0.02,
-                r"marker size $\propto\ r_{\rm max}$" f" [{rmax_lo:.1f}–{rmax_hi:.1f} kpc/h]",
+                r"marker size: $\log\,r_{\rm max}$ now" f" ({rmax_lo:.1f}–{rmax_hi:.1f} kpc/h)",
                 transform=ax.transAxes, fontsize=7, color="0.4", va="bottom", ha="left",
             )
 

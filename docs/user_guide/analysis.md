@@ -202,6 +202,14 @@ viz.animate_accretion(tree, "orbits.mp4")          # the subhalos orbiting the h
 viz.animate_surface_density(tree, "halo.mp4")      # one map per snapshot
 ```
 
+Both draw subhalos in the host's frame: a subhalo orbiting another
+subhalo is placed at its host's position plus its own offset, for the
+host it had at that frame. A subhalo disappears after its last position
+before it is disrupted or merges. In `animate_accretion`, colour is the
+order at that frame (it changes when a subhalo is released) and marker
+size follows each subhalo's $r_{\max}$ at that frame, so stripped
+subhalos shrink.
+
 Both draw every subhalo in every frame, so they are slow at fine resolution:
 at $10^{-6}M_{\rm vir}$ the surface-density movie of the reference cluster
 took about 2.5 hours. Arborist never makes a movie unless asked. See

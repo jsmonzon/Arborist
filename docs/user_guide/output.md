@@ -136,6 +136,13 @@ subhalo orbits at that step (`current_host_history`).
 `plot_orbits_3d`, `animate_accretion` (in {mod}`arborist.visualization`)
 and the canopy's `position` column put them in the host's frame.
 
+The last row of a disrupted or merged subhalo, the step it ends on, has
+NaN position and velocity: the subhalo is gone by then. Its mass on that
+row is kept (for a disrupted subhalo, the disruption floor). Files written
+before this rule held SatGen's placeholder position there (or, for a
+merger, the position at the merger); `Tree.load` reads those rows as NaN
+too.
+
 ## The canopy file
 
 {class}`~arborist.io.canopy.Canopy` is the subhalo population at one snapshot

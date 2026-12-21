@@ -307,7 +307,11 @@ class Tree:
         Rows from before a subhalo's group fell into the host are left
         out: until its order-1 ancestor is accreted, that ancestor is a
         field halo with no recorded position, so neither has one in the
-        host's frame.
+        host's frame. So is the row of the step a subhalo is disrupted
+        or merges on, whose saved position is NaN: it is gone by then. A
+        subhalo still orbiting a host that has ended (possible only with
+        ``release_on_host_termination=False``) is placed relative to
+        that host's last position.
 
         Returns
         -------
@@ -349,6 +353,8 @@ class Tree:
                 iz = int(row_iz[k])
                 if iz > infall_iz[sub]:
                     continue
+                if not np.all(np.isfinite(sub.position_history[k])):
+                    continue  # the step it was disrupted or merged on: gone
                 host_idx = int(sub.current_host_history[k])
                 parent_node = self.host if host_idx == -1 else index_to_node[host_idx]
                 x, y, z = sub.position_history[k]

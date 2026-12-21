@@ -6,6 +6,25 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Movies and the positions of ended subhalos (2026-12-21)
+
+- The step a subhalo is disrupted or merges on is now saved with NaN
+  position and velocity. Until now a disrupted subhalo's last row held
+  SatGen's placeholder `[r_res, 0, 0]` (its host's centre), and the
+  accretion movie and `plot_orbits_3d` drew it there: 37 of 1,339 markers
+  in the tutorial movie, false points at host centres. The evolution is
+  unchanged (masses, hosts, fates and flags identical; internally the orbit
+  still takes SatGen's placeholder). `Tree.load` reads older files the
+  same way.
+- `animate_accretion`: marker size follows each subhalo's r_max at that
+  frame (`rmax_history`, on a log scale), so subhalos shrink as they are
+  stripped; before, every marker used its final r_max, and a loaded tree
+  drew every marker at the minimum size. The frame title counts
+  "subhalos in the host" (it said "surviving").
+- Checked: every point either movie draws is the subhalo's stitched
+  host-frame position (independent check of 17,771 positions, 3,428 of
+  them nested, to 3e-13 kpc/h). A new install test checks the NaN rows.
+
 ### Restructure (2026-12-21)
 
 A reorganization; code written before it needs its imports and plotting

@@ -454,6 +454,16 @@ def load_tree(path: str) -> "Tree":
             for name in ("rmax_history", "vmax_history", "tidal_radius_history"):
                 if name in g:
                     setattr(sub, name, g[name][()])
+            # The step a subhalo is disrupted or merges on has NaN position
+            # and velocity. Older files hold SatGen's disruption placeholder
+            # (or the merger position) there; read them the same way.
+            if (sub.status in (Status.DISRUPTED, Status.MERGED)
+                    and sub.position_history is not None and len(sub.position_history)):
+                sub.position_history = np.array(sub.position_history, dtype=float)
+                sub.position_history[-1] = np.nan
+                if sub.velocity_history is not None and len(sub.velocity_history):
+                    sub.velocity_history = np.array(sub.velocity_history, dtype=float)
+                    sub.velocity_history[-1] = np.nan
 
             index_to_subhalo[idx] = sub
 

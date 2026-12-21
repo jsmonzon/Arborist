@@ -61,7 +61,8 @@ Each subhalo now has its post-infall histories as NumPy arrays:
 | `status` | `SURVIVING`, `DISRUPTED` or `MERGED` |
 
 Row 0 of every history is the moment of accretion and the last row is
-the subhalo's final state.
+the subhalo's final state. For a subhalo that was disrupted or merged, that
+last row's position and velocity are NaN.
 
 ## 4. Save and load
 

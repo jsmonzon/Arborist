@@ -32,7 +32,10 @@ parent before child:
 4. **Orbit.** If the subhalo survives, its orbit is integrated over
    $\Delta t$ in the host potential, frozen for the step, under gravity and
    Chandrasekhar (1943) dynamical friction computed with the mass from the
-   start of the step. If it is disrupted, it is parked at the origin.
+   start of the step. If it is disrupted, its orbit stops (internally it is
+   parked at SatGen's placeholder position, so everything downstream
+   behaves as in SatGen), and the saved row of that step has NaN position
+   and velocity.
 5. **Release.** A subhalo outside its parent's tidal radius is released
    to its grandparent with probability $\alpha\,\Delta t / t_{\rm dyn}$; its
    coordinates are added to its parent's.

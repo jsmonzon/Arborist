@@ -71,6 +71,20 @@ def test_speed(tree):
     assert tree.timing["evolve"] < 180
 
 
+def test_ended_subhalos_have_no_position(tree):
+    """The step a subhalo is disrupted or merges on is saved with NaN
+    position and velocity, and never appears in the host-frame frames
+    the movies and orbit plots draw."""
+    for s in tree.subhalos:
+        if s.status in (Status.DISRUPTED, Status.MERGED):
+            assert np.all(np.isnan(s.position_history[-1]))
+            assert np.all(np.isnan(s.velocity_history[-1]))
+        else:
+            assert np.all(np.isfinite(s.position_history))
+    for frame in tree._stitched_trajectory().values():
+        assert all(np.isfinite(entry[:3]).all() for entry in frame)
+
+
 def test_save_load_and_canopy(tree, tmp_path):
     tree.save(tmp_path / "tree.h5")
     again = Tree.load(tmp_path / "tree.h5")

@@ -29,8 +29,10 @@ at step `iz` (advancing `z_grid[iz] -> z_grid[iz-1]`):
        the orbit over `dt` through the (frozen) host potential, with
        dynamical friction from the PRE-stripping mass (`m_old`).
        Otherwise the subhalo is disrupted: the orbit is not integrated
-       and its position becomes SatGen's placeholder
-       `[Rres, 0, 0, 0, 0, 0]`.
+       and, internally, its coordinates become SatGen's placeholder
+       `[Rres, 0, 0, 0, 0, 0]` (so everything downstream behaves as in
+       SatGen). The saved row of that step has NaN position and
+       velocity, as does the last row of a merged subhalo.
     5. Release: a subhalo whose current host is itself a subhalo, and
        which now sits outside that host's tidal radius from the
        PREVIOUS step (its virial radius on the host's own accretion
@@ -367,6 +369,12 @@ def evolve_tree(
         sub.termination_reason = reason
         st = state[sub]
         st.terminated = True
+        # The row just recorded is the step it ends on: it is no longer
+        # there, so its saved position and velocity are NaN (its mass is
+        # kept). Internally the orbit keeps SatGen's placeholder for a
+        # disrupted subhalo, so the evolution itself is unchanged.
+        st.positions[-1] = np.full(3, np.nan)
+        st.velocities[-1] = np.full(3, np.nan)
         tracked_terminated.append(sub)
         if not physics.release_on_host_termination:
             return
