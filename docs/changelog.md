@@ -1,9 +1,16 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.0.1 (unreleased)
 
-A reorganization; code written for 0.2 needs its imports and plotting calls
-updated (table below). Trees and canopy files written by 0.2 still load.
+Arborist has not been released. So far it has been validated only against
+SatGen's own code, not against simulations or the literature, so it starts
+at 0.0.1. The entries below record the development so far, newest first.
+
+### Restructure (2026-12-21)
+
+A reorganization; code written before it needs its imports and plotting
+calls updated (table below). Trees and canopy files written before it
+still load.
 
 **Package layout (2026-12-21).**
 
@@ -25,7 +32,7 @@ updated (table below). Trees and canopy files written by 0.2 still load.
   of a tree, canopy or potential, and the figure style. The `Tree` and
   `Potential` plotting methods are removed:
 
-  | 0.2 | 0.3 |
+  | before | after |
   |---|---|
   | `tree.draw()` | `viz.plot_merger_tree(tree)` |
   | `tree.plot_unevolved_shmf()` | `viz.plot_unevolved_shmf(tree)` |
@@ -61,7 +68,7 @@ installation check (about a minute; see Installation); the physics and
 regression tests, the benchmark scripts and the project run scripts are
 kept outside the public repository.
 
-## 0.2.0
+### Development, 2026-12-09 to 2026-12-21
 
 **One figure style and one reference halo for the docs (2026-12-21).**
 Arborist ships the SatGen/StellarHalo paper style as
@@ -164,7 +171,7 @@ and the cost now scales more gently with resolution (~psi^-0.9 vs ~psi^-1.1).
   `integrator="batched"|"scalar"` and `backend="numba"|"numpy"`.
 - Release draws are pre-drawn, one per subhalo per step, so results no
   longer depend on processing order. Runs with releases on give different
-  (statistically equivalent) realizations from 0.1 for the same seed.
+  (statistically equivalent) realizations from the first version for the same seed.
 - Result: 4× faster on a Milky Way-mass tree; batched and scalar runs agree
   to ~1e-14.
 - Three concentration models: `grow_tree(..., concentration="zhao09" | "correa15" | "ludlow16")`
@@ -173,7 +180,7 @@ and the cost now scales more gently with resolution (~psi^-0.9 vs ~psi^-1.1).
   block.
 - Infall orbits are drawn from their own random stream, after the merger
   history and the concentrations. Trees for a given seed therefore differ
-  from 0.1 (same merger history, different orbits).
+  from the first version (same merger history, different orbits).
 - Constrained merger trees: `grow_tree(..., constraint=MergerConstraint(satellite_mass, redshift))`
   forces a satellite into the main branch (`arborist.constraints`),
   validated against brute-force selection of unconstrained trees.
@@ -199,7 +206,7 @@ and the cost now scales more gently with resolution (~psi^-0.9 vs ~psi^-1.1).
   and tracked.
 - Documentation site (Read the Docs).
 
-## 0.1.0
+### First working version
 
 - First version: tree growth, the evolution loop ported from SatGen's
   `jsm_SubEvo.py`, HDF5 output, production scripts for the Symphony-MW

@@ -12,7 +12,7 @@ The physics tests -- growth, concentrations, potentials and their DASH
 tables, orbits and conservation laws, tidal radii and mass loss, the
 evolution loop, HDF5 round trips and parallel runs -- are kept with the
 validation scripts outside the public repository and run before each
-release. Before v0.3 they also checked that the compiled integrator matched
+release. Until the 2026-12-21 restructure they also checked that the compiled integrator matched
 a pure-Python reference to $10^{-10}$; the reference path has since been
 removed.
 

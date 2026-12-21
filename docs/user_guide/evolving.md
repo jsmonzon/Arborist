@@ -81,7 +81,7 @@ those orbiting round-1 subhalos, and so on. Within a round:
 ```
 
 There is one integrator; a single `Orbit.integrate` call is a batch of one.
-Before v0.3 a pure-Python reference path existed, and the compiled path
+Until the 2026-12-21 restructure a pure-Python reference path existed, and the compiled path
 agreed with it to about $10^{-14}$ in mass and position.
 
 ### Why the orbit is integrated in its plane

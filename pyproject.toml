@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "arborist"
-version = "0.3.0"
+version = "0.0.1"
 description = "A class-based, HDF5-native rewrite of SatGen: dark matter subhalo merger trees, orbit integration, and optional empirical baryonic physics."
 readme = "README.md"
 license = { text = "MIT" }

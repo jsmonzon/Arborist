@@ -26,7 +26,7 @@ Typical use::
 Documentation: https://arborist.readthedocs.io
 """
 
-__version__ = "0.3.0"
+__version__ = "0.0.1"
 
 from arborist.io.canopy import Canopy
 from arborist.concentration import ConcentrationConfig
