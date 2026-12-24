@@ -6,6 +6,15 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Smooth host in the host growth plot (2026-12-24)
+
+- `arborist.io.rings.direct_subhalo_mass(tree)`: bound mass in subhalos
+  orbiting the host directly, at every snapshot (inclusive masses, so
+  nothing nested is counted twice; splashback subhalos included).
+- `plot_host_growth` adds the smooth host, the host mass minus that, as a
+  dashed line, and its x-axis now ends at the tree's final redshift instead
+  of z = 0.
+
 ### Movies and the positions of ended subhalos (2026-12-21)
 
 - The step a subhalo is disrupted or merges on is now saved with NaN

@@ -85,6 +85,18 @@ def test_ended_subhalos_have_no_position(tree):
         assert all(np.isfinite(entry[:3]).all() for entry in frame)
 
 
+def test_smooth_host_mass(tree):
+    """The smooth host (host minus its direct subhalos) is positive and no
+    heavier than the host."""
+    from arborist.io import rings
+
+    direct = rings.direct_subhalo_mass(tree)
+    mass = np.asarray(tree.host.mass)
+    ok = np.isfinite(mass)
+    assert np.all(direct[ok] >= 0) and np.all(mass[ok] - direct[ok] > 0)
+    assert direct[0] > 0
+
+
 def test_save_load_and_canopy(tree, tmp_path):
     tree.save(tmp_path / "tree.h5")
     again = Tree.load(tmp_path / "tree.h5")

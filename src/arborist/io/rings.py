@@ -5,7 +5,7 @@ arborist.io.rings
 The full tree: its HDF5 file (`save_tree`, `load_tree`, behind
 `Tree.save` and `Tree.load`) and readers for the histories it holds
 (`host_growth_track`, `subhalo_growth_track`, `formation_redshift`,
-`splashback_mass`, `snapshot_indices`, `host_entry_indices`). Rings are
+`splashback_mass`, `direct_subhalo_mass`, `snapshot_indices`, `host_entry_indices`). Rings are
 the whole history; `arborist.io.canopy` is one snapshot of it, lighter
 and faster to load.
 
@@ -552,6 +552,35 @@ def splashback_mass(tree: Tree) -> np.ndarray:
                     break
             outside[iz] += mass * (float(s in is_out) - float(holder in is_out))
     return outside
+
+
+def direct_subhalo_mass(tree: Tree) -> np.ndarray:
+    """
+    Bound mass [Msun/h] in subhalos orbiting the host directly, at every
+    host snapshot. Needs an evolved tree.
+
+    A subhalo counts at a snapshot if it has entered the host's mass
+    (`host_entry_indices`), still exists there (not the step it was
+    disrupted or merged on) and its host at that snapshot is the main
+    host, so a subhalo released from its own host counts from then on.
+    Masses are inclusive, so each direct subhalo's bound mass already
+    holds the subhalos inside it and nothing is counted twice; subhalos
+    outside the virial radius (splashback) count too, as the host's mass
+    includes them. ``tree.host.mass - direct_subhalo_mass(tree)`` is the
+    mass of the smooth host.
+    """
+    entry = host_entry_indices(tree)
+    direct = np.zeros(len(tree.host.redshift))
+    for s in entry:
+        rows = {int(iz): k for k, iz in enumerate(snapshot_indices(tree, s.bound_redshift_history))}
+        last = len(s.bound_mass_history) - 1
+        for iz, k in rows.items():
+            if iz > entry[s] or int(s.current_host_history[k]) != -1:
+                continue
+            if k == last and s.status is not Status.SURVIVING:
+                continue  # the step it ends on: gone
+            direct[iz] += float(s.bound_mass_history[k])
+    return direct
 
 
 def host_growth_track(tree: Tree, splashback: bool = True):

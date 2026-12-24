@@ -22,7 +22,8 @@ from arborist.core.subhalo import Status, Subhalo  # noqa: F401
 
 log = get_logger(__name__)
 
-from arborist.io.rings import host_growth_track, splashback_mass, subhalo_growth_track  # noqa: E402
+from arborist.io.rings import (direct_subhalo_mass, host_growth_track, splashback_mass,
+                               subhalo_growth_track)  # noqa: E402
 
 def plot_host_mah(tree, ax=None):
     """
@@ -240,9 +241,17 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
 
 def plot_host_growth(tree, ax=None):
     """
-    Plot the host's mass-accretion history with and without the subhalos
-    that are outside its virial radius, and the fraction of the host's
-    mass they hold (of mass, not of the number of subhalos).
+    Plot the host's mass-accretion history three ways, and the fraction of
+    the host's mass outside its virial radius.
+
+    - everything accreted: the merger tree's own history;
+    - only inside R_vir: without the subhalos outside the virial radius
+      (`arborist.io.rings.splashback_mass`);
+    - smooth host: without any subhalo orbiting the host directly
+      (`arborist.io.rings.direct_subhalo_mass`). Masses are inclusive, so
+      removing the direct subhalos removes everything nested in them too.
+
+    The x-axis ends at the tree's final redshift.
 
     Parameters
     ----------
@@ -254,8 +263,6 @@ def plot_host_growth(tree, ax=None):
     Returns
     -------
     (matplotlib.axes.Axes, matplotlib.axes.Axes)
-
-    Uses matplotlib (installed with Arborist).
     """
     import matplotlib.pyplot as plt
 
@@ -264,9 +271,11 @@ def plot_host_growth(tree, ax=None):
                              gridspec_kw={"height_ratios": [2.2, 1]})
     z, total = host_growth_track(tree)
     outside = splashback_mass(tree)
+    smooth = total - direct_subhalo_mass(tree)
     x = np.log10(1.0 + z)
     ax[0].plot(x, total, color="k", lw=2, label="everything accreted")
     ax[0].plot(x, total - outside, color="C3", lw=1.5, label=r"only inside $R_{\rm vir}$")
+    ax[0].plot(x, smooth, color="C0", lw=1.5, ls="--", label="smooth host (no subhalos)")
     ax[0].set_yscale("log")
     ax[0].set_ylabel(r"host mass [$M_\odot/h$]")
     ax[0].legend(loc="lower right")
@@ -274,7 +283,8 @@ def plot_host_growth(tree, ax=None):
     ax[1].set_ylim(bottom=0)
     ax[1].set_ylabel(r"mass fraction outside $R_{\rm vir}$")
     ax[1].set_xlabel(r"$\log_{10}(1+z)$")
-    ax[1].set_xlim(np.nanmax(x[np.isfinite(total)]), 0.0)  # time runs left to right
+    # time runs left to right, ending at the tree's final redshift
+    ax[1].set_xlim(np.nanmax(x[np.isfinite(total)]), x[0])
     return ax
 
 

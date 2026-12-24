@@ -78,11 +78,12 @@ viz.plot_unevolved_shmf(tree)       # N(> accretion mass)
 ```python
 viz.plot_host_mah(tree)             # host Vmax, mass and concentration over time
 viz.plot_branch_growth(tree)        # the host and every branch before infall
-viz.plot_host_growth(tree)          # with and without the splashback subhalos (evolved trees)
+viz.plot_host_growth(tree)          # all accreted, inside R_vir only, and the smooth host (evolved trees)
 
 from arborist.io import rings       # the numbers behind them
 z, m = rings.host_growth_track(tree)
 z, m_inside = rings.host_growth_track(tree, splashback=False)
+m_smooth = tree.host.mass - rings.direct_subhalo_mass(tree)   # host minus its direct subhalos
 z_half = rings.formation_redshift(tree, fraction=0.5)
 ```
 
@@ -96,9 +97,16 @@ z_half = rings.formation_redshift(tree, fraction=0.5)
 ```
 
 ```{image} ../_static/analysis/host_growth.png
-:alt: Host mass history with and without subhalos outside the virial radius.
+:alt: Host mass history: everything accreted, only inside the virial radius, and the smooth host.
 :width: 49%
 ```
+
+Masses in Arborist are inclusive: a subhalo's bound mass contains every
+subhalo orbiting inside it. So the smooth host, the host without its
+substructure, is the host's mass minus the bound masses of the subhalos
+orbiting it directly at each snapshot; their own subhalos are already in
+those masses. A subhalo released from its host counts as direct from then
+on.
 
 ## One subhalo
 
