@@ -239,7 +239,7 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
     return axes
 
 
-def plot_host_growth(tree, ax=None):
+def plot_host_growth(tree, ax=None, normalized: bool = False):
     """
     Plot the host's mass-accretion history three ways, and the fraction of
     the host's mass outside its virial radius.
@@ -251,12 +251,17 @@ def plot_host_growth(tree, ax=None):
       (`arborist.io.rings.direct_subhalo_mass`). Masses are inclusive, so
       removing the direct subhalos removes everything nested in them too.
 
-    The x-axis ends at the tree's final redshift.
+    The bottom panel shows the fraction of the host's mass outside R_vir
+    and the fraction in subhalos (1 - smooth/host). The x-axis ends at the
+    tree's final redshift.
 
     Parameters
     ----------
     tree : Tree
         Must have been evolved.
+    normalized : bool
+        Plot every mass history divided by the host's final mass,
+        M/M_vir(z_final), so the top panel ends at 1.
     ax : (matplotlib.axes.Axes, matplotlib.axes.Axes), optional
         A (top, bottom) pair to draw onto; otherwise a new figure.
 
@@ -273,15 +278,22 @@ def plot_host_growth(tree, ax=None):
     outside = splashback_mass(tree)
     smooth = total - direct_subhalo_mass(tree)
     x = np.log10(1.0 + z)
-    ax[0].plot(x, total, color="k", lw=2, label="everything accreted")
-    ax[0].plot(x, total - outside, color="C3", lw=1.5, label=r"only inside $R_{\rm vir}$")
-    ax[0].plot(x, smooth, color="C0", lw=1.5, ls="--", label="smooth host (no subhalos)")
+    scale = total[0] if normalized else 1.0  # index 0 is the final snapshot
+    ax[0].plot(x, total / scale, color="k", lw=2, label="everything accreted")
+    ax[0].plot(x, (total - outside) / scale, color="C3", lw=1.5, label=r"only inside $R_{\rm vir}$")
+    ax[0].plot(x, smooth / scale, color="C0", lw=1.5, ls="--", label="smooth host (no subhalos)")
     ax[0].set_yscale("log")
-    ax[0].set_ylabel(r"host mass [$M_\odot/h$]")
+    if normalized:
+        ax[0].set_ylim(top=1.0)
+        ax[0].set_ylabel(r"$M_{\rm vir}(z)\,/\,M_{\rm vir}(z_{\rm final})$")
+    else:
+        ax[0].set_ylabel(r"host mass [$M_\odot/h$]")
     ax[0].legend(loc="lower right")
-    ax[1].plot(x, outside / total, color="C3", lw=1.5)
+    ax[1].plot(x, outside / total, color="C3", lw=1.5, label=r"outside $R_{\rm vir}$")
+    ax[1].plot(x, 1.0 - smooth / total, color="C0", lw=1.5, ls="--", label="in subhalos")
     ax[1].set_ylim(bottom=0)
-    ax[1].set_ylabel(r"mass fraction outside $R_{\rm vir}$")
+    ax[1].set_ylabel("fraction of host mass")
+    ax[1].legend(loc="upper left", fontsize=10, frameon=False)
     ax[1].set_xlabel(r"$\log_{10}(1+z)$")
     # time runs left to right, ending at the tree's final redshift
     ax[1].set_xlim(np.nanmax(x[np.isfinite(total)]), x[0])

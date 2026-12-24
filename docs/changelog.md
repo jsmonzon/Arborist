@@ -14,6 +14,9 @@ at 0.0.1. The entries below record the development so far, newest first.
 - `plot_host_growth` adds the smooth host, the host mass minus that, as a
   dashed line, and its x-axis now ends at the tree's final redshift instead
   of z = 0.
+- Its bottom panel also shows the fraction of the host's mass in
+  subhalos (1 - smooth/host), and `normalized=True` plots every history
+  as M_vir(z) / M_vir(z_final).
 
 ### Movies and the positions of ended subhalos (2026-12-21)
 

@@ -122,6 +122,7 @@ def test_every_plot(tree, tmp_path):
         viz.plot_radial_distribution(alive)
         viz.plot_host_mah(tree)
         viz.plot_host_growth(tree)
+        viz.plot_host_growth(tree, normalized=True)
         viz.plot_branch_growth(tree)
         viz.plot_subhalo_history(tree, sub)
         viz.plot_orbits_3d(tree)

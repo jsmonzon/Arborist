@@ -79,6 +79,7 @@ viz.plot_unevolved_shmf(tree)       # N(> accretion mass)
 viz.plot_host_mah(tree)             # host Vmax, mass and concentration over time
 viz.plot_branch_growth(tree)        # the host and every branch before infall
 viz.plot_host_growth(tree)          # all accreted, inside R_vir only, and the smooth host (evolved trees)
+viz.plot_host_growth(tree, normalized=True)   # the same, as M_vir(z) / M_vir(z_final)
 
 from arborist.io import rings       # the numbers behind them
 z, m = rings.host_growth_track(tree)
@@ -100,13 +101,18 @@ z_half = rings.formation_redshift(tree, fraction=0.5)
 :alt: Host mass history: everything accreted, only inside the virial radius, and the smooth host.
 :width: 49%
 ```
+```{image} ../_static/analysis/host_growth_normalized.png
+:alt: The same histories divided by the host's final mass.
+:width: 49%
+```
 
 Masses in Arborist are inclusive: a subhalo's bound mass contains every
 subhalo orbiting inside it. So the smooth host, the host without its
 substructure, is the host's mass minus the bound masses of the subhalos
 orbiting it directly at each snapshot; their own subhalos are already in
 those masses. A subhalo released from its host counts as direct from then
-on.
+on. The bottom panel shows the fractions of the host's mass outside
+R_vir and in subhalos.
 
 ## One subhalo
 

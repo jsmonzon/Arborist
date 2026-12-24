@@ -82,6 +82,8 @@ save(ax.figure, "growth.png")
 
 axes = viz.plot_host_growth(tree)
 save(np.atleast_1d(axes).ravel()[0].figure, "host_growth.png")
+axes = viz.plot_host_growth(tree, normalized=True)
+save(np.atleast_1d(axes).ravel()[0].figure, "host_growth_normalized.png")
 
 # one long-lived, massive survivor: a direct subhalo accreted before z = 1.5
 survivors = [s for s in tree.subhalos
