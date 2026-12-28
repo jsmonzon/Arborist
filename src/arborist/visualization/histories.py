@@ -105,17 +105,17 @@ def plot_host_mah(tree, ax=None):
         # that, so it has to be done here instead).
         lines = [ln for ln in (axes[1].get_lines() + ax_c.get_lines())
                  if not ln.get_label().startswith("_")]
-        axes[1].legend(lines, [ln.get_label() for ln in lines], fontsize=8, loc="best")
+        axes[1].legend(lines, [ln.get_label() for ln in lines], loc="upper left", frameon=False)
     else:
-        axes[1].legend(fontsize=8, loc="best")
+        axes[1].legend(loc="upper left", frameon=False)
 
     # log10(1+z) increases going BACK in time, so a plain axis would
     # read right-to-left chronologically -- invert so time flows
     # left (early) -> right (z=0, present), matching the reading
     # direction `plot_merger_tree` already establishes for this same
     # axis convention (there: host/present at the bottom).
-    for a in axes:
-        a.invert_xaxis()
+    for a in axes:  # set, not toggled: the axes may share x
+        a.set_xlim(log1pz.max(), log1pz.min())
 
     return axes
 

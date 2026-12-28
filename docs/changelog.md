@@ -31,6 +31,9 @@ Changes from Sebastian's review of the docs (45 comments).
 - `plot_subhalo_history`: readable fonts, a short title, distance on a
   linear axis, integer order ticks.
 - `plot_branch_growth` draws the 5 largest branches by default (was 50).
+- Fixed: `plot_host_mah` drew time running right to left (its two shared
+  axes were each inverted, so the shared axis flipped twice); its legend no
+  longer covers the concentration.
 - `plot_radial_distribution`: legend top left; r_vir drawn dashed and
   labelled.
 - `arborist.visualization.style.latex_sci` formats numbers for figure labels.
@@ -50,6 +53,12 @@ Changes from Sebastian's review of the docs (45 comments).
 - Removed: "Reproducing SatGen", "Physics changes relative to SatGen",
   "Plotting style", the single-integrator note, the extrapolated rows of
   the cost table, and "Optional extras".
+- Tutorials: no seeds in the examples; `03_visualizing_a_tree` and
+  `05_making_movies` use the reference run at 1e-6 when
+  `ARBORIST_REFERENCE_RUN` points to it, and grow a 1e-4 tree otherwise.
+  The movies notebook is not run when the docs are built.
+- The host-concentration sawtooth is explained (Zhao+09 on a stochastic
+  history; finding t_0.04 by interpolation gives the same curve).
 - References in the physics table link to NASA ADS. "Using Arborist in a
   paper" asks for the Arborist paper only.
 
