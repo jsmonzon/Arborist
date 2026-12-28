@@ -9,11 +9,12 @@ it is on (`use_style()`).
 ======================  ============================================
 Merger tree             `plot_merger_tree`
 Histories               `plot_host_mah`, `plot_host_growth`,
-                        `plot_branch_growth`, `plot_subhalo_history`
+                        `plot_branch_growth`, `plot_subhalo_history`,
+                        `example_subhalo`
 Populations             `plot_mass_function`, `plot_unevolved_shmf`,
                         `plot_radial_distribution`
 Maps                    `surface_density`, `plot_surface_density`
-Orbits                  `plot_orbits_3d`
+Orbits                  `plot_orbits`
 Profiles                `plot_density_profile`, `plot_circular_velocity`
 Movies                  `animate_accretion`, `animate_surface_density`
 Style                   `use_style`, `style_context`, `STYLE_PATH`
@@ -32,12 +33,12 @@ Syntax
 """
 
 from arborist.visualization.histories import (
-    plot_branch_growth, plot_host_growth, plot_host_mah, plot_subhalo_history,
+    example_subhalo, plot_branch_growth, plot_host_growth, plot_host_mah, plot_subhalo_history,
 )
 from arborist.visualization.maps import (
     SurfaceDensity, animate_surface_density, plot_surface_density, surface_density,
 )
-from arborist.visualization.orbits import animate_accretion, plot_orbits_3d
+from arborist.visualization.orbits import animate_accretion, plot_orbits
 from arborist.visualization.populations import (
     plot_mass_function, plot_radial_distribution, plot_unevolved_shmf,
 )
@@ -48,9 +49,10 @@ from arborist.visualization.trees import plot_merger_tree
 __all__ = [
     "plot_merger_tree",
     "plot_host_mah", "plot_host_growth", "plot_branch_growth", "plot_subhalo_history",
+    "example_subhalo",
     "plot_mass_function", "plot_unevolved_shmf", "plot_radial_distribution",
     "surface_density", "plot_surface_density", "SurfaceDensity",
-    "plot_orbits_3d", "plot_density_profile", "plot_circular_velocity",
+    "plot_orbits", "plot_density_profile", "plot_circular_velocity",
     "animate_accretion", "animate_surface_density",
     "use_style", "style_context", "STYLE_PATH",
 ]

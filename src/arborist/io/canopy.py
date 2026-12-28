@@ -13,7 +13,7 @@ population can be cut, binned and plotted without walking the tree.
 
 `Canopy.save` writes it as one flat HDF5 file (one dataset per column),
 which loads in well under a second even for ~1e5 subhalos, unlike the
-full tree file (one group per subhalo). `Canopy.load` reads it back
+rings file (one group per subhalo). `Canopy.load` reads it back
 without the tree.
 
 Syntax
@@ -44,7 +44,7 @@ log = get_logger(__name__)
 #: Columns every canopy has (unevolved trees too).
 ACCRETION_COLUMNS = (
     "index", "parent_index", "order", "status", "accretion_mass", "accretion_redshift",
-    "accretion_concentration", "peak_mass",
+    "accretion_concentration",
 )
 #: Columns added for evolved trees: the state at the snapshot.
 SNAPSHOT_COLUMNS = (
@@ -55,14 +55,13 @@ SNAPSHOT_COLUMNS = (
 
 #: What each column holds (units: Msun/h, kpc/h, physical kpc/Gyr).
 COLUMN_DOCS = {
-    "index": "subhalo's <index> in the full tree file (`subhalos/<index>`)",
+    "index": "subhalo's <index> in the rings file (`subhalos/<index>`)",
     "parent_index": "tree parent's index (-1 = the host)",
     "order": "tree order (1 = fell straight into the host)",
     "status": "SURVIVING, DISRUPTED or MERGED at this snapshot (an unevolved tree's own status, SURVIVING)",
     "accretion_mass": "mass at accretion onto its own parent [Msun/h]",
     "accretion_redshift": "redshift of accretion onto its own parent",
     "accretion_concentration": "NFW concentration at accretion",
-    "peak_mass": "largest mass before or after accretion, up to this snapshot [Msun/h]",
     "accretion_redshift_proper": "redshift its order-1 ancestor fell into the host",
     "in_host": "its group has fallen into the host by this snapshot",
     "current_host_index": "what it orbits at this snapshot (-1 = the host)",
@@ -199,7 +198,7 @@ class Canopy:
             `None` (default): every subhalo's own mass, sorted ascending,
             as the M values (the full empirical distribution). An int:
             that many log-spaced edges. An array: your own edges.
-        mass : {"accretion", "bound", "peak"}
+        mass : {"accretion", "bound"}
             Which mass to count. "bound" needs an evolved tree; subhalos
             not alive at the snapshot have no bound mass and are skipped.
 
@@ -208,7 +207,7 @@ class Canopy:
         (M, N) : ndarray, ndarray
             `N[i]` is the number of subhalos with mass greater than `M[i]`.
         """
-        key = {"accretion": "accretion_mass", "bound": "bound_mass", "peak": "peak_mass"}[mass]
+        key = {"accretion": "accretion_mass", "bound": "bound_mass"}[mass]
         if key not in self._data:
             raise RuntimeError(f"mass={mass!r} needs an evolved tree")
         masses = self._data[key]
@@ -258,7 +257,7 @@ class Canopy:
 def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
     host = tree.host
     z_grid = np.asarray(host.redshift, dtype=float)
-    nodes = list(tree)  # topological: the same <index> as the tree file
+    nodes = list(tree)  # topological: the same <index> as the rings file
     index_of = {id(s): i for i, s in enumerate(nodes)}
 
     if evolved:
@@ -296,7 +295,6 @@ def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
             dtype=float),
     }
     status = []
-    peak = np.empty(n)
     if evolved:
         nan3 = (np.nan, np.nan, np.nan)
         cols = {k: [] for k in ("accretion_redshift_proper", "in_host", "current_host_index",
@@ -304,11 +302,8 @@ def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
                                 "bound_mass", "rmax", "vmax", "tidal_radius",
                                 "artificial_disruption_mass")}
     for i, s in enumerate(members):
-        pre = np.asarray(s.mass_history if s.mass_history is not None else [], dtype=float)
-        pre_peak = float(np.nanmax(pre)) if pre.size else float(s.accretion_mass)
         if not evolved:
             status.append(s.status.name)
-            peak[i] = pre_peak
             continue
         bz = np.asarray(s.bound_redshift_history, dtype=float)
         row = int(np.argmin(np.abs(bz - z_snap)))
@@ -316,7 +311,6 @@ def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
         terminated_here = row == len(bz) - 1 and s.status is not Status.SURVIVING
         alive = on_grid and not terminated_here and bz[-1] <= z_snap + 1e-12
         status.append(Status.SURVIVING.name if alive else s.status.name)
-        peak[i] = max(pre_peak, float(np.nanmax(s.bound_mass_history[: row + 1])))
         cols["accretion_redshift_proper"].append(float(s.z_acc_proper))
         cols["in_host"].append(bool(iz <= entry.get(s, -1)))
         m_ad = s.artificial_disruption_mass
@@ -341,7 +335,6 @@ def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
                 cols[name].append(np.nan)
 
     d["status"] = np.array(status, dtype=object).astype(str) if n else np.array([], dtype=str)
-    d["peak_mass"] = peak
     if evolved:
         for k in ("current_host_index", "dynamical_order"):
             d[k] = np.asarray(cols[k], dtype=np.int64)
@@ -367,7 +360,7 @@ def save_canopy(canopy, path: str) -> None:
     """
     Write a `arborist.io.canopy.Canopy` as one flat, columnar HDF5 file:
     one dataset per column, all index-aligned over subhalos. A tree with
-    ~1e5 subhalos loads in well under a second, where the full tree file
+    ~1e5 subhalos loads in well under a second, where the rings file
     (one group per subhalo) is slow to read. Use `Canopy.save` /
     `Canopy.load` rather than calling this directly.
 

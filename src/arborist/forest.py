@@ -271,14 +271,11 @@ class _EvolveTask:
     physics: object
     seed: Optional[int]
     ad_seed: Optional[int]
-    integrator: str
-    backend: str
 
 
 def _evolve_one(task: "_EvolveTask") -> Tree:
     task.tree.evolve(
         physics=task.physics, seed=task.seed, ad_seed=task.ad_seed,
-        integrator=task.integrator, backend=task.backend,
     )
     return task.tree
 
@@ -293,8 +290,13 @@ def _load_one(path: str) -> Tree:
     return Tree.load(path)
 
 
-def _offset_seeds(base: Optional[int], n: int) -> List[Optional[int]]:
-    return [None if base is None else base + i for i in range(n)]
+def _offset_seeds(base: Optional[int], n: int) -> List[int]:
+    # No base seed: draw one at random, so the forest is still a block of
+    # consecutive, recorded seeds (each tree stores its own).
+    from arborist.config import new_seed
+
+    base = new_seed() if base is None else base
+    return [base + i for i in range(n)]
 
 
 class Forest:
@@ -356,8 +358,8 @@ class Forest:
             Number of trees.
         base_seed : int, optional
             Tree `i` is grown with seed `base_seed + i`, so any one tree can
-            be regrown on its own with `Tree.regrow()`. None leaves the trees
-            unseeded (not reproducible).
+            be regrown on its own with `Tree.regrow()`. If omitted, a random
+            base seed is drawn; each tree still records its own seed.
         ncpus : int, default 1
             Worker processes; 1 grows the trees one after another in this
             process. The trees do not depend on `ncpus`.
@@ -385,8 +387,6 @@ class Forest:
         base_seed: Optional[int] = None,
         base_ad_seed: Optional[int] = None,
         ncpus: int = 1,
-        integrator: str = "batched",
-        backend: str = "numba",
     ) -> "Forest":
         """
         Evolve every tree (orbits, stripping, release); see `Tree.evolve`.
@@ -400,14 +400,11 @@ class Forest:
             Evolution physics, shared by all trees (default `PhysicsConfig()`).
         base_seed, base_ad_seed : int, optional
             Tree `i` uses release seed `base_seed + i` and
-            artificial-disruption seed `base_ad_seed + i`. None leaves that
-            draw unseeded.
+            artificial-disruption seed `base_ad_seed + i`. If omitted, a
+            random base seed is drawn; each tree records its own seeds.
         ncpus : int, default 1
             Worker processes; 1 evolves the trees one after another in this
-            process, each using numba's threads. The result does not depend
-            on `ncpus`.
-        integrator, backend : str
-            As in `Tree.evolve`.
+            process. The result does not depend on `ncpus`.
 
         Returns
         -------
@@ -418,7 +415,7 @@ class Forest:
         seeds = _offset_seeds(base_seed, n)
         ad_seeds = _offset_seeds(base_ad_seed, n)
         tasks = [
-            _EvolveTask(tree, physics, s, a, integrator, backend)
+            _EvolveTask(tree, physics, s, a)
             for tree, s, a in zip(self.trees, seeds, ad_seeds)
         ]
 

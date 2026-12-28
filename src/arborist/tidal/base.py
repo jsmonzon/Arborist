@@ -70,8 +70,8 @@ class TidalTrack(ABC):
 # =====================================================================
 #
 # `king62_tidal_radii`: the King (1962) tidal radius of many subhalos at
-# once, the batched counterpart of `GvdBTidalTrack.tidal_radius` used by
-# `arborist.evolve.evolve_tree` when `integrator="batched"`.
+# once, the batched counterpart of `GvdBTidalTrack.tidal_radius`, used by
+# `arborist.evolve.evolve_tree`.
 #
 # For each subhalo at distance r from its host's centre, moving with
 # angular speed Omega, the tidal radius l_t solves::

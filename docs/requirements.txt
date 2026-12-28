@@ -1,6 +1,6 @@
-# The docs dependencies live in pyproject.toml (the `docs` extra); Read the Docs
-# and the GitHub workflow install them with:  pip install -e ".[docs]"
-# This file mirrors that list for tools that want a requirements file.
+# Everything the docs need is installed with Arborist itself
+# (pip install -e .). This file mirrors those packages for tools that
+# want a requirements file.
 sphinx>=7
 furo
 myst-nb>=1.0

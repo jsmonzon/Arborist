@@ -5,7 +5,8 @@ arborist.visualization.orbits
 Orbits in the host's frame (positions are stitched from each subhalo's
 current host up to the main host; see `Tree._stitched_trajectory`):
 
-- `plot_orbits_3d`: every subhalo's trajectory as a 3D line, coloured by order;
+- `plot_orbits`: a few orbits, each projected onto its plane and as r(t)
+  with the pericentres marked (galpy style);
 - `animate_accretion`: a movie of the subhalos orbiting the host.
 
 Movies are slow at fine resolution (one marker per subhalo per frame) and
@@ -20,116 +21,134 @@ import numpy as np
 
 from arborist.config import get_logger
 from arborist.core.subhalo import Status, Subhalo  # noqa: F401
+from arborist.visualization.style import latex_sci
 
 log = get_logger(__name__)
 
 
-def plot_orbits_3d(tree, ax=None, max_order_colored: Optional[int] = None, splashback: bool = True):
+def _host_frame_tracks(tree, subhalos):
+    """{id(subhalo): (snapshot indices, (N, 3) host-frame positions)}, in time
+    order, for the given subhalos (from `Tree._stitched_trajectory`)."""
+    stitched = tree._stitched_trajectory()
+    want = {id(s) for s in subhalos}
+    tracks: dict = {}
+    for iz in sorted(stitched.keys(), reverse=True):  # early -> late
+        for (x, y, z, _order, _mass, sid) in stitched[iz]:
+            if sid in want:
+                tracks.setdefault(sid, ([], []))
+                tracks[sid][0].append(iz)
+                tracks[sid][1].append((x, y, z))
+    return {sid: (np.asarray(i), np.asarray(p, float)) for sid, (i, p) in tracks.items()}
+
+
+def _default_orbit_subhalos(tree, n: int):
+    """`n` survivors that fell straight into the host, spread in accretion
+    time, each the longest-lived orbit within its slice."""
+    pool = [s for s in tree.subhalos if s.status is Status.SURVIVING and s.order == 1
+            and s.position_history is not None and len(s.position_history) > 3]
+    if not pool:
+        pool = [s for s in tree.subhalos if s.position_history is not None
+                and len(s.position_history) > 3]
+    # spread in accretion time; in each slice, the longest-lived orbit
+    pool.sort(key=lambda s: -s.accretion_redshift)
+    picks = []
+    for chunk in np.array_split(np.arange(len(pool)), min(n, len(pool))):
+        if len(chunk):
+            picks.append(max((pool[k] for k in chunk), key=lambda s: len(s.position_history)))
+    return picks
+
+
+def plot_orbits(tree, subhalos=None, n: int = 4, axes=None):
     """
-    Static 3D plot of every subhalo's full host-frame trajectory,
-    one line each -- mimics galpy's `Orbit.plot3d()`. Arborist's
-    own per-subhalo `Orbit` only ever holds the CURRENT
-    phase-space state (no retained trajectory history -- unlike
-    galpy's `Orbit`), so this lives on `Tree` instead, the same
-    way every other visualization here does (`draw`,
-    `animate_accretion`, `plot_host_properties`,
-    `plot_subhalo_properties`), reusing `_stitched_trajectory()`
-    for the host-frame position data rather than re-deriving it.
-
-    Unlike `animate_accretion()` (a frame-by-frame MOVIE), this is
-    ONE static figure: each subhalo's whole recorded trajectory
-    drawn as a single line, colored by that subhalo's STATIC
-    `.order` (not the live, release-event-mutable
-    `dynamical_order` that `animate_accretion` colors each frame
-    by -- a static line needs one unambiguous color, and `.order`
-    is what `draw()` already uses for the same reason). The host
-    sits fixed at the origin (every position is already in its
-    frame), marked with a star.
-
-    Requires `evolve()` to have been run -- same requirement as
-    `animate_accretion`/`plot_subhalo_properties`, raises the same
-    `RuntimeError` otherwise (via `_stitched_trajectory`).
+    A few orbits in the host's frame, galpy style: for each subhalo, its
+    orbit projected onto its own orbital plane (left), and its distance
+    from the host centre against cosmic time with the pericentres marked
+    (right). The host's virial radius is drawn on both.
 
     Parameters
     ----------
-    ax : mpl_toolkits.mplot3d.axes3d.Axes3D, optional
-        Draw onto this 3D axes; otherwise create a new figure with
-        one.
-    max_order_colored : int, optional
-        Same meaning as `draw()`/`animate_accretion()`: the
-        colorbar's top band absorbs any order above this value.
-        Defaults to the highest `.order` actually present among
-        subhalos with a recorded trajectory.
-    splashback : bool
-        Also draw the parts of each trajectory that are outside the
-        host's virial radius at the time (default). False leaves gaps
-        there.
+    tree : Tree
+        An evolved tree.
+    subhalos : sequence of Subhalo, optional
+        The orbits to draw. By default, `n` survivors that fell straight
+        into the host, spread from early to late accretion (in each slice of
+        accretion time, the one with the longest recorded orbit).
+    n : int
+        Number of orbits when `subhalos` is not given (default 4).
+    axes : (k, 2) array of matplotlib.axes.Axes, optional
+        One row per subhalo; otherwise a new figure.
 
     Returns
     -------
-    mpl_toolkits.mplot3d.axes3d.Axes3D
+    (k, 2) ndarray of matplotlib.axes.Axes
 
-    Uses matplotlib (installed with Arborist).
+    Notes
+    -----
+    Positions are sampled at the host's snapshots, so pericentres are the
+    closest sampled approaches, not the exact minima within a step. The
+    projection uses the plane of the sampled positions (their two
+    principal axes); in a spherical host each orbit stays in its plane
+    while it orbits the host directly.
     """
-    import matplotlib.cm as cm
-    import matplotlib.colors as mcolors
     import matplotlib.pyplot as plt
 
-    stitched = tree._stitched_trajectory()
+    if subhalos is None:
+        subhalos = _default_orbit_subhalos(tree, n)
+    subhalos = list(subhalos)
+    if not subhalos:
+        raise ValueError("plot_orbits needs an evolved tree with recorded orbits")
+    tracks = _host_frame_tracks(tree, subhalos)
+    if axes is None:
+        _, axes = plt.subplots(len(subhalos), 2, figsize=(10, 3.6 * len(subhalos)),
+                               gridspec_kw={"width_ratios": [1, 1.6]}, squeeze=False,
+                               constrained_layout=True)
+    axes = np.atleast_2d(axes)
 
-    # Invert {iz: [(x, y, z, dynamical_order, mass, sid), ...]} into
-    # one (x, y, z) sequence per subhalo, walked chronologically
-    # (high iz -> low iz, i.e. early accretion -> z=0/present).
-    lines: dict = {}
-    for iz in sorted(stitched.keys(), reverse=True):
-        outside = set() if splashback else tree._outside_rvir(iz, stitched[iz])
-        for (x, y, z, _dyn_order, _mass, sid) in stitched[iz]:
-            point = (np.nan,) * 3 if sid in outside else (x, y, z)
-            lines.setdefault(sid, []).append(point)
-    lines = {sid: pts for sid, pts in lines.items() if np.any(np.isfinite(pts))}
+    if tree.cosmology is not None:
+        from arborist.concentration import _use
 
-    order_by_id = {id(s): int(s.order) for s in tree.subhalos}
-    raw_orders = [order_by_id.get(sid, 0) for sid in lines]
-    if max_order_colored is None:
-        # Same rationale as draw()/animate_accretion(): the actual
-        # highest order drawn, not a fixed constant.
-        max_order_colored = max(raw_orders) if raw_orders else 0
+        _use(tree.cosmology)  # r_vir(z) reads Colossus's current cosmology
+    t = np.asarray(tree.host.cosmic_time, float)
+    rvir = np.array([float(tree.host.potential_at(float(z)).halo_radius)
+                     for z in tree.host.redshift])
+    for row, s in zip(axes, subhalos):
+        iz, pos = tracks.get(id(s), (np.array([], int), np.empty((0, 3))))
+        ok = np.all(np.isfinite(pos), axis=1)
+        iz, pos = iz[ok], pos[ok]
+        ax_xy, ax_r = row
+        if len(pos) < 3:
+            ax_xy.set_axis_off()
+            ax_r.text(0.5, 0.5, "no recorded orbit", transform=ax_r.transAxes,
+                      ha="center", va="center", color="0.5")
+            continue
+        centred = pos - pos.mean(axis=0)
+        _, _, vt = np.linalg.svd(centred, full_matrices=False)
+        u, v = pos @ vt[0], pos @ vt[1]
+        r = np.linalg.norm(pos, axis=1)
+        ax_xy.plot(u, v, color="k", lw=1)
+        ax_xy.plot(u[0], v[0], "o", color="C0", ms=5, label="accretion")
+        ax_xy.plot(u[-1], v[-1], "s", color="C3", ms=5, label="end")
+        ax_xy.plot(0, 0, "*", color="k", ms=10)
+        circle = plt.Circle((0, 0), rvir[iz[-1]], fill=False, ls="--", color="0.5", lw=0.8)
+        ax_xy.add_patch(circle)
+        lim = 1.15 * np.abs(np.r_[u, v]).max()
+        ax_xy.set(xlim=(-lim, lim), ylim=(-lim, lim), aspect="equal",
+                  xlabel=r"in-plane $x$ [kpc/$h$]", ylabel=r"in-plane $y$ [kpc/$h$]")
 
-    # Same Pastel1/BoundaryNorm convention as draw()/animate_accretion()
-    # -- see draw()'s own comment for why ListedColormap+BoundaryNorm
-    # rather than cm.get_cmap(name, lut) (which resamples across the
-    # full 9-color range whenever lut != 9, breaking the fixed
-    # order->color mapping).
-    import matplotlib  # matplotlib.colormaps: cm.get_cmap was removed in matplotlib 3.9
-
-    base_colors = matplotlib.colormaps["Pastel1"].colors
-    n_colors = max_order_colored + 1
-    cmap = mcolors.ListedColormap([base_colors[i % len(base_colors)] for i in range(n_colors)])
-    norm = mcolors.BoundaryNorm(np.arange(-0.5, n_colors + 0.5, 1), cmap.N)
-
-    if ax is None:
-        fig = plt.figure(figsize=(8, 8))
-        ax = fig.add_subplot(projection="3d")
-
-    for sid, pts in lines.items():
-        order = min(order_by_id.get(sid, 0), max_order_colored)
-        color = cmap(norm(order))
-        xs, ys, zs = zip(*pts)
-        ax.plot(xs, ys, zs, color=color, lw=1.0, alpha=0.85)
-
-    ax.scatter([0], [0], [0], color="k", marker="*", s=200, zorder=5, label="host")
-
-    sm = cm.ScalarMappable(norm=norm, cmap=cmap)
-    sm.set_array([])
-    cbar = ax.figure.colorbar(sm, ax=ax, ticks=range(0, max_order_colored + 1),
-                               fraction=0.045, pad=0.08, aspect=28)
-    cbar.set_label("order (0 = host)")
-
-    ax.set_xlabel(r"$x$ [kpc/h]")
-    ax.set_ylabel(r"$y$ [kpc/h]")
-    ax.set_zlabel(r"$z$ [kpc/h]")
-    ax.set_title(f"{len(lines)} subhalo trajectories (host frame)")
-    return ax
+        ax_r.plot(t[iz], r, color="k", lw=1)
+        peri = np.flatnonzero((r[1:-1] < r[:-2]) & (r[1:-1] < r[2:])) + 1
+        ax_r.plot(t[iz][peri], r[peri], "v", color="C0", ms=6,
+                  label=f"pericentres ({len(peri)})")
+        ax_r.plot(t, rvir, ls="--", color="0.5", lw=0.8, label=r"$r_{\rm vir}$ of the host")
+        ax_r.set_xlim(t[iz[0]], t.max())
+        ax_r.set_ylim(0, 1.1 * max(r.max(), rvir[iz].max()))
+        ax_r.set(xlabel="cosmic time [Gyr]", ylabel=r"$r$ [kpc/$h$]")
+        ax_r.set_title(rf"$m_{{\rm acc}}={latex_sci(s.accretion_mass)}\,M_\odot/h$, "
+                       rf"$z_{{\rm acc}}={s.accretion_redshift:.2f}$, "
+                       f"{s.status.name.lower()}", fontsize=11)
+        ax_r.legend(loc="upper right", fontsize=10, frameon=False)
+    axes[0, 0].legend(loc="lower left", fontsize=9, frameon=False)
+    return axes
 
 
 def animate_accretion(tree, out_path: str = "accretion.gif",
@@ -262,7 +281,7 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
 
     # Raises RuntimeError with an animate_accretion-specific message if
     # no trajectory was recorded -- _stitched_trajectory's own message
-    # is generic (shared with plot_subhalo_properties), so translate it.
+    # is generic (shared with plot_subhalo_history), so translate it.
     try:
         stitched_frames = tree._stitched_trajectory()
     except RuntimeError:

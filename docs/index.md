@@ -18,8 +18,8 @@ from arborist import build_cosmology, grow_tree, ResolutionConfig, PhysicsConfig
 cosmology = build_cosmology(h=0.7, Om0=0.286, Ob0=0.048, sigma8=0.82, ns=0.96)
 resolution = ResolutionConfig(leaf_mass_resolution=1e8, disruption_mass_resolution=1e7)
 
-tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution, seed=42)
-tree.evolve(physics=PhysicsConfig(), seed=1)
+tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution)   # seed drawn and recorded
+tree.evolve(physics=PhysicsConfig())
 tree.save("tree.h5")
 ```
 

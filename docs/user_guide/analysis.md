@@ -11,7 +11,7 @@ tutorial runs every one of them.
 import arborist.visualization as viz
 from arborist import Status
 
-viz.use_style()
+viz.use_style()                     # the Arborist figure style (optional)
 alive = tree.canopy(status=Status.SURVIVING)
 viz.plot_mass_function(alive, mass="bound")
 ```
@@ -21,47 +21,33 @@ viz.plot_mass_function(alive, mass="bound")
 | merger tree | `plot_merger_tree` | tree |
 | host history | `plot_host_mah`, `plot_host_growth` | tree |
 | branches before infall | `plot_branch_growth` | tree |
-| one subhalo | `plot_subhalo_history` | tree, subhalo |
+| one subhalo | `plot_subhalo_history`, `example_subhalo` | evolved tree, subhalo |
 | mass functions | `plot_mass_function`, `plot_unevolved_shmf` | tree or canopy |
 | radial distribution | `plot_radial_distribution` | evolved tree or canopy |
 | surface density | `surface_density`, `plot_surface_density` | evolved tree |
-| orbits | `plot_orbits_3d` | evolved tree |
+| orbits | `plot_orbits` | evolved tree |
 | profiles | `plot_density_profile`, `plot_circular_velocity` | potential |
 | movies | `animate_accretion`, `animate_surface_density` | evolved tree |
+
+Every mass function in these docs is the same plot: the cumulative number
+$N(>m)$ against $m/M_{\rm host}$, of accretion mass for the unevolved
+function (every subhalo ever accreted) and of bound mass for the evolved
+one. Masses are inclusive (see {doc}`concepts`).
 
 The figures on this page show the docs' reference halo, a cluster with
 $M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ (Bolshoi-Planck,
 default physics). Population figures come from its run at a leaf mass and
 disruption floor of $10^{-6}M_{\rm vir}$ (156,039 subhalos). The tree
-diagram and the orbits would be unreadable at that resolution, so they show
-the same host at $10^{-3}M_{\rm vir}$ (223 subhalos).
+diagram would be unreadable at that resolution, so it shows the same host at
+$10^{-3}M_{\rm vir}$ (a couple of hundred subhalos).
 `docs/_scripts/analysis_figures.py` makes them all.
-
-## Plotting style
-
-Every figure in these docs uses the Arborist style: the style of the SatGen
-and StellarHalo papers (inward ticks on all four sides, 1.5 pt axes, 12 pt
-labels, a Times serif font with matching STIX math). Importing Arborist does
-not change your matplotlib settings; turn the style on yourself:
-
-```python
-viz.use_style()                     # every figure from now on
-
-with viz.style_context():           # one figure only
-    viz.plot_host_mah(tree)
-
-plt.style.use(viz.STYLE_PATH)       # or give matplotlib the file itself
-```
-
-`use_style`, `style_context` and `STYLE_PATH` are also importable from
-`arborist` directly.
 
 ## The merger tree
 
 ```python
 viz.plot_merger_tree(tree)          # every subhalo by accretion redshift, coloured by order
 viz.plot_merger_tree(tree, z=2)     # only what had been accreted by z = 2
-viz.plot_unevolved_shmf(tree)       # N(> accretion mass)
+viz.plot_unevolved_shmf(tree)       # N(>m_acc) against m_acc / M_host
 ```
 
 ```{image} ../_static/analysis/draw.png
@@ -77,7 +63,7 @@ viz.plot_unevolved_shmf(tree)       # N(> accretion mass)
 
 ```python
 viz.plot_host_mah(tree)             # host Vmax, mass and concentration over time
-viz.plot_branch_growth(tree)        # the host and every branch before infall
+viz.plot_branch_growth(tree)        # the host and its 5 largest branches before infall
 viz.plot_host_growth(tree)          # all accreted, inside R_vir only, and the smooth host (evolved trees)
 viz.plot_host_growth(tree, normalized=True)   # the same, as M_vir(z) / M_vir(z_final)
 
@@ -93,9 +79,16 @@ z_half = rings.formation_redshift(tree, fraction=0.5)
 :width: 45%
 ```
 ```{image} ../_static/analysis/growth.png
-:alt: Mass histories of the host and its subhalos before infall.
+:alt: Mass histories of the host and its five largest subhalos before infall.
 :width: 49%
 ```
+
+The host's concentration is a sawtooth: it rises between mergers and drops
+at each major merger. Zhao et al. (2009) tie $c$ to $t/t_{0.04}$, the age
+of the halo over the time it had 4% of its current mass, and a merger that
+raises the mass suddenly moves $t_{0.04}$ later. It is not a sampling
+artefact: finding $t_{0.04}$ by interpolation instead of from the nearest
+snapshot gives the same curve.
 
 ```{image} ../_static/analysis/host_growth.png
 :alt: Host mass history: everything accreted, only inside the virial radius, and the smooth host.
@@ -117,6 +110,7 @@ R_vir and in subhalos.
 ## One subhalo
 
 ```python
+subhalo = viz.example_subhalo(tree)       # fell in as a sub-subhalo, was released, stripped hard, alive
 viz.plot_subhalo_history(tree, subhalo)   # mass, stripping, distance and order over its life
 ```
 
@@ -140,19 +134,20 @@ from arborist import Canopy, Status
 
 alive = tree.canopy(status=Status.SURVIVING) # only those alive at z0
 alive["bound_mass"], alive["position"], alive["r"]
-alive.mass_function(np.logspace(9, 15, 30), mass="bound")   # N(>m), also "accretion", "peak"
+alive.mass_function(np.logspace(9, 15, 30), mass="bound")   # N(>m); or mass="accretion"
 inner = alive.select(alive["r"] < 100.0)     # any cut gives a smaller canopy
 tree.canopy(z=1.0)                           # the population at z = 1
 
 alive.save("tree_canopy.h5")                 # one flat, fast-loading file
 alive = Canopy.load("tree_canopy.h5")        # later, without the tree
 
-viz.plot_mass_function(alive, mass="bound")
+ax = viz.plot_mass_function(tree, mass="accretion", label="accretion mass (unevolved)")
+viz.plot_mass_function(alive, mass="bound", ax=ax, label="bound mass at z0 (evolved)")
 viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 ```
 
 ```{image} ../_static/analysis/mass_functions.png
-:alt: Accretion-, peak- and bound-mass functions of the subhalos alive at z0.
+:alt: Unevolved (accretion-mass) and evolved (bound-mass) subhalo mass functions.
 :width: 48%
 ```
 ```{image} ../_static/analysis/radial_distribution.png
@@ -162,14 +157,20 @@ viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 
 ## Orbits
 
-Positions in `position_history` are relative to each subhalo's current
-host; `plot_orbits_3d` puts every trajectory in the host's frame, from the
-moment its group falls in. `splashback=False` leaves out the parts outside
-the virial radius (also in `animate_accretion`):
+```python
+viz.plot_orbits(tree)                       # 4 survivors, spread from early to late accretion
+viz.plot_orbits(tree, subhalos=[s1, s2])    # your own choice
+```
 
-```{image} ../_static/analysis/plot3d.png
-:alt: Every subhalo trajectory in the host frame.
-:width: 60%
+Positions in `position_history` are relative to each subhalo's current
+host; `plot_orbits` puts each orbit in the host's frame. Each row shows one
+subhalo: its orbit projected onto its orbital plane, with the host's virial
+radius as a dashed circle, and its distance from the host against cosmic
+time, with the pericentres marked.
+
+```{image} ../_static/analysis/orbits.png
+:alt: Four orbits in the host frame, each projected on its plane and as r(t) with pericentres.
+:width: 80%
 ```
 
 ## Surface density maps

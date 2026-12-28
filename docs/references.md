@@ -2,7 +2,7 @@
 
 Each entry links to its NASA ADS record (and arXiv, where there is one).
 
-- Benson, A. J., Ludlow, A. D., & Cole, S. — recalibration of the Parkinson et al. (2008) merger-tree algorithm.
+- Benson, A. J., Ludlow, A., & Cole, S. 2019, MNRAS, 485, 5010 — recalibration of the Parkinson et al. (2008) merger-tree algorithm, with environment-dependent merger rates ($\gamma_3$); cited in SatGen and Arborist as "Benson+21". [ADS](https://ui.adsabs.harvard.edu/abs/2019MNRAS.485.5010B) · [arXiv:1812.06026](https://arxiv.org/abs/1812.06026)
 - Brent, R. P. 1973, *Algorithms for Minimization without Derivatives*, Prentice-Hall — root finding.
 - Chandrasekhar, S. 1943, ApJ, 97, 255 — dynamical friction. [ADS](https://ui.adsabs.harvard.edu/abs/1943ApJ....97..255C)
 - Correa, C. A., Wyithe, J. S. B., Schaye, J., & Duffy, A. R. 2015a, MNRAS, 450, 1514 — mean mass-accretion history. [ADS](https://ui.adsabs.harvard.edu/abs/2015MNRAS.450.1514C)

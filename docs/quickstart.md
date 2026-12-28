@@ -29,24 +29,30 @@ velocities are physical, in kpc/Gyr. See {doc}`user_guide/configuration`.
 ```python
 from arborist import grow_tree
 
-tree = grow_tree(cosmology, target_mass=MVIR, resolution=resolution, seed=20261220, z0=Z0)
-print(len(tree), "subhalos")          # 223
+tree = grow_tree(cosmology, target_mass=MVIR, resolution=resolution, z0=Z0)
+print(len(tree), "subhalos")          # a couple of hundred; each run differs
 ```
 
 The tree is a graph: `tree.host` is the central halo and `tree.subhalos`
 lists every branch with its accretion mass, concentration, redshift and
-initial orbit. The seed is stored, so `tree.regrow()` rebuilds exactly the
-same tree.
+initial orbit. No seed is needed: one is drawn at random and stored as
+`tree.seed`, so `tree.regrow()` rebuilds exactly the same tree. Pass
+`seed=` to choose it yourself.
+
+**Masses are inclusive.** A halo's mass contains every subhalo inside it:
+the host's mass includes all its subhalos, and a subhalo's mass includes
+its own sub-subhalos. Keep this in mind when adding masses up (see
+{doc}`user_guide/concepts`).
 
 ## 3. Evolve it
 
 ```python
 from arborist import PhysicsConfig, Status
 
-tree.evolve(physics=PhysicsConfig(), seed=20261221, ad_seed=20261222)
+tree.evolve(physics=PhysicsConfig())   # seeds drawn and stored, as for growth
 
 survivors = [s for s in tree.subhalos if s.status is Status.SURVIVING]
-print(len(survivors), "survive to z0")   # 34
+print(len(survivors), "survive to z0")
 ```
 
 Each subhalo now has its post-infall histories as NumPy arrays:
@@ -73,10 +79,10 @@ tree.save("my_tree.h5")
 tree = Tree.load("my_tree.h5")
 ```
 
-The file holds the tree, every history and every configuration value used
-to make it (see {doc}`user_guide/output`).
+This is the *rings file*: the whole tree, every history and every
+configuration value and seed used to make it (see {doc}`user_guide/output`).
 
-## 5. Look at it
+## 5. Inspect the tree
 
 ```python
 import numpy as np
@@ -91,14 +97,14 @@ import arborist.visualization as viz
 viz.use_style()                                # the Arborist figure style
 viz.plot_merger_tree(tree)                     # merger-tree diagram
 viz.plot_mass_function(alive, mass="bound")    # the survivors' mass function
-viz.plot_subhalo_history(tree, survivors[0])
+viz.plot_subhalo_history(tree, viz.example_subhalo(tree))
 ```
 
 ## Next
 
 - Every plot: {doc}`user_guide/analysis`.
 - Run many trees in parallel: {doc}`user_guide/many_trees`.
-- Change the physics, or reproduce SatGen exactly: {doc}`user_guide/configuration`.
+- Change the physics: {doc}`user_guide/configuration`.
 - What happens inside `evolve`: {doc}`user_guide/evolving`.
 
 The repository's `tutorial_notebooks/single_tree.py` is this page as a

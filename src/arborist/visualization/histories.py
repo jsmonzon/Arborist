@@ -19,6 +19,7 @@ import numpy as np
 
 from arborist.config import get_logger
 from arborist.core.subhalo import Status, Subhalo  # noqa: F401
+from arborist.visualization.style import latex_sci
 
 log = get_logger(__name__)
 
@@ -153,16 +154,17 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
     import matplotlib.pyplot as plt
 
     if ax is None:
-        fig, axes = plt.subplots(2, 2, figsize=(10, 7))
+        fig, axes = plt.subplots(2, 2, figsize=(11, 8))
         axes = axes.ravel()
     else:
         axes = np.asarray(ax).ravel()
         fig = axes[0].figure
 
     fig.suptitle(
-        f"{subhalo!r}\n"
-        f"z_acc={subhalo.z_acc:.2f}, z_acc_proper={subhalo.z_acc_proper:.2f}, "
-        f"n_jump={subhalo.n_jump}"
+        rf"$m_{{\rm acc}}={latex_sci(subhalo.accretion_mass)}\,M_\odot/h$, "
+        rf"$z_{{\rm acc}}={subhalo.z_acc:.2f}$, order {subhalo.order}, "
+        f"{subhalo.n_jump} release{'s' if subhalo.n_jump != 1 else ''}, "
+        f"{subhalo.status.name.lower()}"
     )
 
     # -- mass: the combined pre+post-infall trajectory.
@@ -177,7 +179,7 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
     axes[0].set_yscale("log")
     axes[0].set_ylabel(r"mass [$M_\odot/h$]")
     axes[0].set_title("mass history")
-    axes[0].legend(fontsize=7, loc="best")
+    axes[0].legend(loc="best")
 
     # -- bound fraction: post-infall only (pre-infall has no bound-mass concept).
     if subhalo.bound_redshift_history is not None and len(subhalo.bound_redshift_history):
@@ -211,23 +213,27 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
                 axes[2].axhline(r_peri, color="C0", ls="--", lw=0.8, label=r"$r_{\rm peri}$")
             if np.isfinite(r_apo):
                 axes[2].axhline(r_apo, color="C1", ls="--", lw=0.8, label=r"$r_{\rm apo}$")
-            axes[2].legend(fontsize=7, loc="best")
+            if np.isfinite(r_peri) or np.isfinite(r_apo):
+                axes[2].legend(loc="best")
         else:
             axes[2].text(0.5, 0.5, "never fell into the host", ha="center", va="center",
-                         transform=axes[2].transAxes, fontsize=8, color="0.5")
+                         transform=axes[2].transAxes, color="0.5")
         axes[3].step(np.log10(1.0 + np.asarray(subhalo.bound_redshift_history)),
                      subhalo.dynamical_order_history, where="post", color="k")
         axes[3].set_ylabel("dynamical order")
     else:
         for a in (axes[2], axes[3]):
             a.text(0.5, 0.5, "requires evolve() to have been run",
-                   ha="center", va="center", transform=a.transAxes, fontsize=8, color="0.5")
+                   ha="center", va="center", transform=a.transAxes, color="0.5")
 
-    axes[2].set_ylabel(r"$|\vec{r}|$ [kpc/h] (host frame)")
+    axes[2].set_ylabel(r"distance from the host [kpc/$h$]")
     axes[2].set_title("position")
-    axes[2].set_yscale("log")
+    axes[2].set_ylim(bottom=0)
 
     axes[3].set_title("structural order")
+    from matplotlib.ticker import MaxNLocator
+
+    axes[3].yaxis.set_major_locator(MaxNLocator(integer=True))
 
     for a in axes:
         a.set_xlabel(r"$\log_{10}(1+z)$")
@@ -235,8 +241,39 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
         # time reads early (left) -> present/z=0 (right).
         a.invert_xaxis()
 
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.93))
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.95))
     return axes
+
+
+def example_subhalo(tree) -> Subhalo:
+    """
+    The subhalo the docs use to show one history: one that fell in as a
+    sub-subhalo (order 2 or higher), was later released, was stripped
+    hard, and is still alive at the end. The most massive at accretion
+    among those that lost at least 90% of their mass; failing that, the
+    survivor with the most releases.
+
+    Parameters
+    ----------
+    tree : Tree
+        An evolved tree.
+
+    Returns
+    -------
+    Subhalo
+    """
+    alive = [s for s in tree.subhalos if s.status is Status.SURVIVING
+             and s.bound_mass_history is not None and len(s.bound_mass_history)]
+    if not alive:
+        raise ValueError("example_subhalo needs an evolved tree with survivors")
+
+    def fb(s):
+        return float(s.bound_mass_history[-1]) / float(s.accretion_mass)
+
+    picks = [s for s in alive if s.order >= 2 and s.n_jump >= 1 and fb(s) < 0.1]
+    if picks:
+        return max(picks, key=lambda s: s.accretion_mass)
+    return max(alive, key=lambda s: (s.n_jump, s.order, -fb(s), s.accretion_mass))
 
 
 def plot_host_growth(tree, ax=None, normalized: bool = False):
@@ -300,13 +337,10 @@ def plot_host_growth(tree, ax=None, normalized: bool = False):
     return ax
 
 
-def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 50):
+def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 5):
     """
     Plot the host's and every subhalo's mass-accretion track against
-    redshift -- literal growth rings, read outward from z=0 at the
-    center to the tree's earliest branches at the edge.
-
-    Requires matplotlib (the ``viz`` extra: ``pip install arborist[viz]``).
+    redshift.
 
     Parameters
     ----------
@@ -314,8 +348,9 @@ def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 50):
     ax : matplotlib.axes.Axes, optional
         Draw onto this axes; otherwise create a new figure.
     max_subhalos : int, optional
-        Only plot this many subhalos (chosen by descending accretion
-        mass), to keep large trees legible. None plots all of them.
+        Only plot this many subhalos, the most massive at accretion
+        (default 5, so each branch can be followed). None plots all.
+    
     """
     import matplotlib.pyplot as plt
 
@@ -339,7 +374,7 @@ def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 50):
     ax.set_yscale("log")
     ax.set_xlabel(r"$\log_{10}(1+z)$")
     ax.set_ylabel(r"mass [$M_\odot/h$]")
-    ax.legend(loc="upper right")
+    ax.legend(loc="upper left", frameon=False)
     # Time flows early (left) -> present/z=0 (right), matching the
     # reading direction used elsewhere for this same axis convention.
     ax.invert_xaxis()

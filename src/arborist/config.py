@@ -259,6 +259,20 @@ class PhysicsConfig:
         )
 
 
+def new_seed() -> int:
+    """
+    Draw a fresh random seed from the operating system's entropy.
+
+    Used wherever a seed is optional and not given (`grow_tree`,
+    `Tree.evolve`, `Forest`): the run is random, but the seed it used is
+    stored on the tree and in its files, so it can be repeated exactly.
+    The value is below 2**31, so `seed + i` offsets stay valid seeds.
+    """
+    import numpy as np
+
+    return int(np.random.SeedSequence().generate_state(1, dtype=np.uint32)[0] >> 1)
+
+
 def get_logger(name: str) -> logging.Logger:
     """
     Return a module-level logger configured the same way everywhere in

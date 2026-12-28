@@ -1,13 +1,12 @@
 # Evolving a tree
 
 ```python
-tree.evolve(physics=PhysicsConfig(), seed=1, ad_seed=2)
+tree.evolve(physics=PhysicsConfig())
 ```
 
 {func}`~arborist.evolve.evolve_tree` steps every subhalo from its accretion
 to the end of the host's time grid. It is a step-for-step port of SatGen's
-production loop (`jsm_SubEvo.py`), with a few physics changes that are
-switched on by default and can be switched off (`PhysicsConfig.satgen()`).
+production loop (`jsm_SubEvo.py`).
 
 ## One step
 
@@ -42,26 +41,17 @@ parent before child:
 6. **Record.** The new state is appended to its histories; merging and the
    artificial-disruption flag are checked.
 
-## Physics changes relative to SatGen
+## Speed
 
-| Change | `PhysicsConfig` field | SatGen |
-|---|---|---|
-| Disruption at a fixed absolute mass | `ResolutionConfig.disruption_mass_resolution` | relative: `relative_disruption_fraction=1e-4` |
-| Live merging check | `merger_crit=-2` | `-inf` (off) |
-| Coulomb log clamped at 0 | `coulomb_log_floor=0` | `None` |
-| Subhalos of a disrupted or merged host are released at once | `release_on_host_termination=True` | `False` |
-| Artificial-disruption flag (Green, van den Bosch & Jiang 2021) | always recorded; never changes the evolution | none |
+```{image} ../_static/validation/speed.png
+:alt: Time per tree for Arborist and SatGen, growing and evolving, against resolution.
+:width: 100%
+```
 
-## Speed: rounds and batching
-
-**Which subhalos are stepped.** Each step visits only the subhalos that
-still matter: those alive, those accreting at that step, and disrupted or
-merged subhalos that still host someone (their potential and release
-radius feed their children's release draws). A subhalo that has been
-terminated and hosts nothing is no longer visited; the results are
-bit-identical to visiting every subhalo, and the cost per step no longer
-grows with the number of subhalos that have ever fallen in. See
-{doc}`resolution` for how the total cost scales with resolution.
+Time per tree against resolution, measured on one core of the same machine
+for a $10^{12}\,M_\odot$ host, with the leaf mass equal to the disruption
+floor (Arborist with `PhysicsConfig.satgen()`; one tree per point). See
+{doc}`resolution` for the cost at finer resolution.
 
 All host potentials are frozen within a step, so the only dependency
 between subhalos in a step is parent → child. The loop therefore splits the
@@ -76,16 +66,12 @@ those orbiting round-1 subhalos, and so on. Within a round:
   each with its own adaptive step size, by the Dormand–Prince 5(4) method
   with the step control of the DOPRI5 code that SatGen calls through scipy;
 - the bookkeeping (stripping, releases, records) runs in parent-before-child
-  order exactly as in the sequential loop.
+  order, one subhalo at a time.
 
 ```{image} ../_static/evolution_step.svg
 :alt: One evolution step, split into rounds.
 :width: 100%
 ```
-
-There is one integrator; a single `Orbit.integrate` call is a batch of one.
-Until the 2026-12-21 restructure a pure-Python reference path existed, and the compiled path
-agreed with it to about $10^{-14}$ in mass and position.
 
 ### Why the orbit is integrated in its plane
 
@@ -113,9 +99,33 @@ and would need full 3D integration in the compiled kernel. A disc is
 planned together with the rest of the baryonic physics, not yet available.
 ```
 
-## Randomness
+## One history, different physics
 
-Two seeds control the only random parts: `seed` for the release draws (one
-uniform number per subhalo per step, so the outcome does not depend on the
-order subhalos are processed in) and `ad_seed` for the artificial-disruption
-masses. With both seeds fixed, a run is exactly reproducible.
+Because a grown tree can be rebuilt from its seed, the same merger history
+can be evolved with different physics:
+
+```python
+for beta in (0.5, 0.75, 1.0):
+    t = tree.regrow()
+    t.evolve(physics=PhysicsConfig(beta_DF=beta))
+    t.save(f"tree_beta{beta}.h5")
+```
+
+Seeds and reproducibility are described in {ref}`reproducibility`.
+
+## What an evolved tree looks like
+
+```{image} ../_static/analysis/mass_functions.png
+:alt: Accretion- and bound-mass functions of the reference cluster at 1e-6.
+:width: 49%
+```
+```{image} ../_static/analysis/subhalo_properties.png
+:alt: The history of one subhalo: mass, stripping, distance and order.
+:width: 49%
+```
+
+Left: the reference cluster's subhalo mass function at $10^{-6}M_{\rm vir}$,
+before (accretion mass, every subhalo ever accreted) and after evolution
+(bound mass of the survivors at $z_0$). Right: one subhalo that fell in as a
+sub-subhalo, was released to the host, and lost most of its mass
+({func}`~arborist.visualization.histories.example_subhalo`).

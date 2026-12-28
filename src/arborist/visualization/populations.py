@@ -4,8 +4,9 @@ arborist.visualization.populations
 
 The subhalo population at one snapshot, from a `Tree` or a `Canopy`:
 
-- `plot_mass_function`: cumulative N(>m) of accretion, peak or bound mass;
-- `plot_unevolved_shmf`: the same for accretion masses, in Msun/h;
+- `plot_mass_function`: cumulative N(>m) against m/M_host, of accretion
+  mass (the unevolved function) or bound mass (the evolved one);
+- `plot_unevolved_shmf`: shorthand for the accretion-mass version;
 - `plot_radial_distribution`: N(<r)/N(<r_vir) above mass cuts, with the
   host's own mass profile.
 """
@@ -44,9 +45,9 @@ def plot_mass_function(data, mass: str = "accretion", bins=None, relative: bool 
     ----------
     data : Tree or Canopy
         A tree is read at its final snapshot (`tree.canopy()`).
-    mass : {"accretion", "peak", "bound"}
-        Which mass to count. "accretion" on an unevolved tree is the
-        unevolved mass function; "bound" needs an evolved tree.
+    mass : {"accretion", "bound"}
+        "accretion": the unevolved mass function (every subhalo ever
+        accreted). "bound": the evolved one, which needs an evolved tree.
     bins : None, int or array_like, optional
         None (default) steps at every subhalo's own mass; an int or edges
         bin it (see `Canopy.mass_function`).
@@ -66,7 +67,7 @@ def plot_mass_function(data, mass: str = "accretion", bins=None, relative: bool 
     ------
         plot_mass_function(tree)                                   # unevolved
         alive = tree.canopy(status=Status.SURVIVING)
-        ax = plot_mass_function(alive, mass="peak", label="peak")
+        ax = plot_mass_function(tree, mass="accretion", label="accretion")
         plot_mass_function(alive, mass="bound", ax=ax, label="bound")
     """
     import matplotlib.pyplot as plt
@@ -87,9 +88,9 @@ def plot_mass_function(data, mass: str = "accretion", bins=None, relative: bool 
 
 def plot_unevolved_shmf(tree, bins=None, ax=None, **kwargs):
     """The unevolved subhalo mass function: `plot_mass_function` of
-    accretion masses, in Msun/h."""
-    ax = plot_mass_function(tree, mass="accretion", bins=bins, relative=False, ax=ax, **kwargs)
-    ax.set_xlabel(r"accretion mass $[M_\odot/h]$")
+    accretion masses, N(>m_acc) against m_acc/M_host."""
+    ax = plot_mass_function(tree, mass="accretion", bins=bins, ax=ax, **kwargs)
+    ax.set_xlabel(r"$m_{\rm acc}/M_{\rm host}$")
     return ax
 
 
@@ -106,7 +107,7 @@ def plot_radial_distribution(data, mass_cuts=(1e-6, 1e-5, 1e-4), mass: str = "bo
         snapshot columns. Only surviving subhalos are counted.
     mass_cuts : sequence of float
         Minimum masses as fractions of the host mass.
-    mass : {"bound", "peak", "accretion"}
+    mass : {"bound", "accretion"}
         The mass the cuts apply to.
     host_profile : bool
         Also draw M_host(<r)/M_host(<r_vir) for an NFW with the host's
@@ -140,8 +141,8 @@ def plot_radial_distribution(data, mass_cuts=(1e-6, 1e-5, 1e-4), mass: str = "bo
         mu = lambda y: np.log1p(y) - y / (1 + y)  # noqa: E731
         xx = np.linspace(0, 1.5, 200)
         ax.plot(xx, mu(c * xx) / mu(c), "k:", label=f"host mass (NFW, $c={c:.1f}$)")
-    ax.axvline(1, color="0.6", lw=0.8)
+    ax.axvline(1, color="0.5", lw=1, ls="--", label=r"$r_{\rm vir}$")
     ax.set(xlim=(0, 1.5), ylim=(0, None), xlabel=r"$r/r_{\rm vir}$",
            ylabel=r"$N(<r)\,/\,N(<r_{\rm vir})$")
-    ax.legend(frameon=False, loc="lower right", fontsize=10)
+    ax.legend(frameon=False, loc="upper left", fontsize=10)
     return ax

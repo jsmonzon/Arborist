@@ -30,7 +30,9 @@ forest = Forest.load("output/", ncpus=8)       # later, for analysis
 ```
 
 Tree `i` uses seeds `base_seed + i` (and likewise for evolution), so any one
-tree can be regrown or re-evolved on its own later.
+tree can be regrown or re-evolved on its own later. The base seeds are
+optional: left out, they are drawn at random, and every tree still records
+its own seeds.
 
 ## Any per-tree job in parallel: `run_in_parallel`
 

@@ -258,7 +258,7 @@ class Potential(ABC):
 # orbit equations need (gravitational acceleration, density and velocity
 # dispersion) can be evaluated for a whole batch of orbits in one
 # vectorized call (`PackedPotentials.radial_terms`) or inside the compiled
-# kernel of `arborist.core.orbit_batch`.
+# kernel of `arborist.core.orbit.integrate_orbits`.
 #
 # Why this is exact, not an approximation
 # ---------------------------------------
@@ -274,7 +274,7 @@ class Potential(ABC):
 # (enclosed mass and dispersion) share one knot grid, so a row is computed
 # for every profile at once as a tensor-product B-spline contraction
 # (`dash_rows`), identical to evaluating each `RectBivariateSpline` (to
-# ~1e-16, see `tests/test_packed.py`).
+# ~1e-16, checked in the physics tests).
 #
 # Units
 # -----
@@ -412,7 +412,7 @@ class PackedPotentials:
     ----------
     potentials : sequence of NFW or Green
         The distinct host potentials of the batch. Repeated objects are
-        allowed but wasteful; `arborist.core.orbit_batch` de-duplicates
+        allowed but wasteful; `arborist.core.orbit.integrate_orbits` de-duplicates
         them before packing.
     h : float
         Dimensionless Hubble parameter, for the native <-> physical

@@ -468,8 +468,9 @@ def grow_tree(
         Required -- `leaf_mass_resolution` and `disruption_mass_resolution`
         are absolute masses in Msun/h with no sane package-wide default.
     seed : int, optional
-        Random seed. Stored on the returned `Tree` so `Tree.regrow()`
-        can reproduce the same tree later.
+        Random seed. If omitted, a random seed is drawn. Either way it is
+        stored on the returned `Tree` (and in its files), so
+        `Tree.regrow()` can reproduce the same tree later.
     z0 : float
         The redshift the host's `target_mass` is defined at (default 0).
     zmax : float
@@ -509,8 +510,11 @@ def grow_tree(
 
     _use(cosmology)  # Colossus functions read the current cosmology (needed in spawned workers)
     params = params or ParkinsonParams()
-    if seed is not None:
-        np.random.seed(seed)
+    if seed is None:
+        from arborist.config import new_seed
+
+        seed = new_seed()  # random, but recorded on the tree
+    np.random.seed(seed)
 
     Mres = resolution.leaf_mass_resolution
     Mmin = 0.04 * Mres
@@ -615,7 +619,7 @@ def grow_tree(
                         f"(accretion_mass={M_sample[0]:.4e}, accretion_redshift="
                         f"{z_sample[0]:.4f}, len(M_fine)={len(M_fine)}) -- this "
                         "should be impossible after the 2026-09-24 _finalize_branch "
-                        "fix; please report this tree's grow_seed."
+                        "fix; please report this tree's seed (`tree.seed`)."
                     )
                 sub.accretion_concentration = float(c_sample[0])
                 if not np.isfinite(sub.accretion_concentration):
@@ -640,7 +644,7 @@ def grow_tree(
 
     # pass 3: infall orbits, parent before child, in the parent's NFW
     # potential at the moment of accretion
-    rng = np.random.default_rng(None if seed is None else [seed, 1])
+    rng = np.random.default_rng([seed, 1])
     for sub in tree.subhalos:
         sub.phase_space_coords = _sample_infall_orbit(
             _parent_potential_at_accretion(sub, cosmology), sub.accretion_mass,

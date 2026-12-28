@@ -1,7 +1,7 @@
 """
 Make the figures on the Analysis and plotting page.
 
-    python docs/_scripts/analysis_figures.py [path/to/cluster_evolved.h5]
+    python docs/_scripts/analysis_figures.py [path/to/cluster_evolved.h5] [--no-map]
 
 Every figure uses the Arborist style (``viz.use_style()``) and the docs'
 reference halo: the cluster host of the cluster-lensing project,
@@ -10,9 +10,12 @@ Mvir = 1.8e15 Msun/h at z0 = 0.439 in Bolshoi-Planck, default physics.
 * Population figures (host growth, mass functions, radial distribution, one
   subhalo's history, the surface-density map) come from the saved 1e-6 run
   (156,039 subhalos). Loading it takes ~4 minutes and ~2 GB of memory.
-* Figures that draw every branch or orbit (``plot_merger_tree``, ``plot_orbits_3d``)
-  would be unreadable at 1e-6, so they use the same host grown here at
-  psi = 1e-3 (a few hundred subhalos, seconds).
+* The merger-tree diagram (``plot_merger_tree``) would be unreadable at
+  1e-6, so it uses the same host grown here at psi = 1e-3 (a few hundred
+  subhalos, seconds).
+
+A pickle of the loaded 1e-6 tree (``.pkl``) is accepted too, to skip the
+slow load when remaking figures.
 """
 import os
 import sys
@@ -52,7 +55,7 @@ m_floor = 1e-3 * MVIR
 small = grow_tree(cosmology, MVIR, ResolutionConfig(leaf_mass_resolution=m_floor,
                                                      disruption_mass_resolution=m_floor),
                   seed=SEED, z0=Z0)
-small.evolve(physics=PhysicsConfig(), seed=SEED + 1, ad_seed=SEED + 2)
+small.evolve(physics=PhysicsConfig(), seed=SEED + 1, ad_seed=SEED + 2)  # fixed: the same figure every time
 print(f"psi=1e-3 tree: {len(small)} subhalos", flush=True)
 
 fig, ax = plt.subplots(figsize=(6, 5))
@@ -60,13 +63,18 @@ viz.plot_merger_tree(small, ax=ax)
 ax.set_title(r"cluster host, leaf mass $10^{-3}\,M_{\rm vir}$")
 save(fig, "draw.png")
 
-ax = viz.plot_orbits_3d(small)
-save(ax.figure, "plot3d.png")
-
 # ---- the 1e-6 run: population figures -------------------------------------
-path = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_RUN
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+path = args[0] if args else DEFAULT_RUN
 t0 = time.perf_counter()
-tree = Tree.load(path)
+if path.endswith(".pkl"):
+    import pickle
+
+    sys.setrecursionlimit(100000)
+    with open(path, "rb") as f:
+        tree = pickle.load(f)
+else:
+    tree = Tree.load(path)
 print(f"loaded {len(tree)} subhalos in {time.perf_counter() - t0:.0f} s", flush=True)
 M = tree.host.z0_mass
 
@@ -77,7 +85,7 @@ save(fig, "unevolved_shmf.png")
 axes = viz.plot_host_mah(tree)
 save(np.atleast_1d(axes).ravel()[0].figure, "host_properties.png")
 
-ax = viz.plot_branch_growth(tree, max_subhalos=40)
+ax = viz.plot_branch_growth(tree)
 save(ax.figure, "growth.png")
 
 axes = viz.plot_host_growth(tree)
@@ -85,24 +93,26 @@ save(np.atleast_1d(axes).ravel()[0].figure, "host_growth.png")
 axes = viz.plot_host_growth(tree, normalized=True)
 save(np.atleast_1d(axes).ravel()[0].figure, "host_growth_normalized.png")
 
-# one long-lived, massive survivor: a direct subhalo accreted before z = 1.5
-survivors = [s for s in tree.subhalos
-             if s.status is Status.SURVIVING and s.order == 1 and s.accretion_redshift > 1.5]
-axes = viz.plot_subhalo_history(tree, max(survivors, key=lambda s: s.accretion_mass))
+# fell in as a sub-subhalo, was released, stripped hard, still alive
+axes = viz.plot_subhalo_history(tree, viz.example_subhalo(tree))
 save(np.atleast_1d(axes).ravel()[0].figure, "subhalo_properties.png")
 
 alive = tree.canopy(status=Status.SURVIVING)
-ax = None
-for mass, label in (("accretion", "accretion mass"), ("peak", "peak mass"),
-                    ("bound", rf"bound mass at $z={Z0}$")):
-    ax = viz.plot_mass_function(alive, mass=mass, ax=ax, label=label)
-ax.set_title(f"{len(alive):,} surviving subhalos")
-ax.legend(frameon=False)
+ax = viz.plot_mass_function(tree, mass="accretion", color="k",
+                            label=f"accretion mass, all {len(tree):,} (unevolved)")
+viz.plot_mass_function(alive, mass="bound", ax=ax, color="C3",
+                       label=rf"bound mass, {len(alive):,} alive at $z={Z0}$")
+ax.legend(frameon=False, loc="lower left")
 save(ax.figure, "mass_functions.png")
 
 ax = viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 save(ax.figure, "radial_distribution.png")
 
+axes = viz.plot_orbits(tree)
+save(axes[0, 0].figure, "orbits.png")
+
+if "--no-map" in sys.argv:  # keep the existing map (it takes a while)
+    sys.exit(0)
 t0 = time.perf_counter()
 ax = viz.plot_surface_density(tree)
 save(ax.figure, "surface_density.png")

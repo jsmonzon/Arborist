@@ -192,9 +192,11 @@ def evolve_tree(
         floor is SatGen's r_res = min(0.1 kpc, 1e-4 r_vir,host(z_max)),
         stored as `tree.tidal_radius_floor_kpc_h`.
     seed : int, optional
-        Seed for the release draws.
+        Seed for the release draws. If omitted, a random seed is drawn
+        and stored as `tree.evolve_seed`, so the run can be repeated.
     ad_seed : int, optional
-        Seed for the artificial-disruption mass draws.
+        Seed for the artificial-disruption mass draws. If omitted, a
+        random seed is drawn and stored as `tree.ad_seed`.
     release : bool
         False switches releases to the grandparent off (the only random
         step), e.g. for a deterministic comparison with SatGen.
@@ -223,6 +225,10 @@ def evolve_tree(
 
         _use(tree.cosmology)  # Colossus functions read the current cosmology
     tree.physics_config = physics
+    from arborist.config import new_seed
+
+    seed = new_seed() if seed is None else seed          # random, but recorded
+    ad_seed = new_seed() if ad_seed is None else ad_seed
     tree.evolve_seed = seed
     tree.ad_seed = ad_seed
     rng = np.random.default_rng(seed)

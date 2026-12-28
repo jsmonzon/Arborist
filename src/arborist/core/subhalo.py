@@ -265,7 +265,7 @@ class Subhalo(object):
         step) -- NOT the host's own frame for an order>1 subhalo
         currently (or formerly) orbiting another, still-alive, subhalo.
         `Tree._stitched_trajectory` (used by `animate_accretion`/
-        `plot_subhalo_properties`/`plot3d`) is what stitches these,
+        `plot_subhalo_history`/`plot_orbits`) is what stitches these,
         together with `current_host_history`, into an absolute host-
         frame trajectory -- see its docstring. `None` before
         `Tree.evolve()` has been run. Saved to HDF5 (see

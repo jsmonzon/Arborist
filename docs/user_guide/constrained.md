@@ -7,7 +7,7 @@ branch at a given redshift**, for example an LMC-like accretion.
 ```python
 from arborist import grow_tree, MergerConstraint
 
-tree = grow_tree(cosmology, 1e12, resolution=resolution, seed=1,
+tree = grow_tree(cosmology, 1e12, resolution=resolution,
                  constraint=MergerConstraint(satellite_mass=1e11, redshift=0.5))
 
 tree.constrained_subhalo                 # the forced satellite (an order-1 subhalo)
@@ -55,17 +55,23 @@ acted in 8% of trees and a final merger was needed in 6%.
 
 ## Validation
 
-Brute force: grow thousands of unconstrained $10^{12}\,M_\odot/h$ host main
-branches, keep those in which a satellite of 0.8–1.25 × $10^{11}\,M_\odot/h$
-merged at $0.4<z<0.6$, and compare their host mass-accretion histories with
-trees constrained to a $10^{11}$ satellite at $z=0.5$. The constrained trees
-reproduce the brute-force selection, and both differ from the unconstrained
-population: the constraint carries real information about the host's history.
+Brute force: grow unconstrained $10^{12}\,M_\odot/h$ hosts, keep those in
+which a satellite of 0.8–1.25 × $10^{11}\,M_\odot/h$ fell in at
+$0.4<z<0.6$ (the grey box, left), and compare them with trees constrained
+to a $10^{11}\,M_\odot/h$ satellite at $z=0.5$ (the star). The host mass
+just after the infall, which step 1 draws, matches the brute-force selection
+(middle; 435 events in 6,000 unconstrained main branches against 220
+constrained trees), and so does the rest of the host's history, here its
+half-mass redshift (right; 151 selected whole trees out of 2,140). Other
+properties (the other accretions, the satellite's own subhalos and
+concentration) agree as well.
 
-```{image} ../_static/validation/constrained_mah.png
-:alt: Host mass-accretion histories of constrained and brute-force-selected trees.
-:width: 80%
+```{image} ../_static/validation/constrained_vs_bruteforce.png
+:alt: The forced satellite against the brute-force selection, and the host mass at infall and half-mass redshift of both.
+:width: 100%
 ```
+
+`docs/_scripts/constrained_figure.py` makes this figure from the saved runs.
 
 ## Limits
 

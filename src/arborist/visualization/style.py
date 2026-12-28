@@ -46,3 +46,17 @@ def style_context():
 
 
 __all__ = ["STYLE_PATH", "use_style", "style_context"]
+
+
+def latex_sci(x: float, digits: int = 1) -> str:
+    """`x` as LaTeX scientific notation, e.g. ``2.1\\times10^{13}``
+    (for figure labels and titles, inside ``$...$``)."""
+    import numpy as np
+
+    if not np.isfinite(x) or x == 0:
+        return f"{x:g}"
+    e = int(np.floor(np.log10(abs(x))))
+    m = x / 10.0 ** e
+    if round(m, digits) >= 10:
+        m, e = m / 10, e + 1
+    return rf"{m:.{digits}f}\times10^{{{e}}}"

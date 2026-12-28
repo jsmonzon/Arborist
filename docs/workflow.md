@@ -14,8 +14,9 @@ easy to reproduce.
 | Object | Module | Holds |
 |---|---|---|
 | Colossus `Cosmology` | {mod}`arborist.cosmology` | $h$, $\Omega_m$, $\Omega_b$, $\sigma_8$, $n_s$; built with {func}`~arborist.cosmology.build_cosmology` |
-| {class}`~arborist.config.ResolutionConfig` | {mod}`arborist.config` | the three resolution limits: leaf mass, disruption mass, spatial resolution |
+| {class}`~arborist.config.ResolutionConfig` | {mod}`arborist.config` | the resolution limits: leaf mass and disruption mass |
 | {class}`~arborist.grow.ParkinsonParams` | {mod}`arborist.grow` | calibration of the merger-tree algorithm |
+| {class}`~arborist.concentration.ConcentrationConfig` | {mod}`arborist.concentration` | which concentration model (Zhao+09 by default) |
 | {class}`~arborist.config.PhysicsConfig` | {mod}`arborist.config` | every free parameter of the orbit and stripping physics |
 
 None of these has hidden global state. Each is stored with the tree and
@@ -37,13 +38,10 @@ in parallel.
 
 {meth}`Tree.evolve <arborist.core.tree.Tree.evolve>` (a wrapper around
 {func}`~arborist.evolve.evolve_tree`) steps every subhalo forward from its
-accretion to $z=0$ on the host's time grid. At each step it computes the
-tidal radius, strips mass, updates the stripped density profile, moves the
-subhalo along its orbit, and decides whether it is released to its
-grandparent, disrupted or merged.
-
-Subhalos are processed in dependency rounds, so all orbits that do not
-depend on each other in a step are integrated together:
+accretion to the end of the host's time grid. Each step runs six steps for
+every subhalo (accretion, profile update, tidal stripping, orbit, release,
+record), in rounds, parents before children; the tidal radii and orbits of
+one round are computed together in compiled code:
 
 ```{image} _static/evolution_step.svg
 :alt: One evolution step, split into rounds.
@@ -54,16 +52,17 @@ See {doc}`user_guide/evolving` for the details.
 
 ## 4. Save and analyze
 
-{meth}`Tree.save <arborist.core.tree.Tree.save>` writes one HDF5 file per
-tree, and {meth}`Tree.load <arborist.core.tree.Tree.load>` reads it back.
+{meth}`Tree.save <arborist.core.tree.Tree.save>` writes the tree's *rings
+file* (one HDF5 file per tree, {mod}`arborist.io.rings`), and
+{meth}`Tree.load <arborist.core.tree.Tree.load>` reads it back.
 For analysis:
 
 - {class}`~arborist.io.canopy.Canopy` (`tree.canopy()`): the subhalo population
   at one snapshot as flat arrays (status, bound mass, host-frame position,
   accretion properties, ...), with its own fast-loading file
   (`Canopy.save` / `Canopy.load`);
-- {mod}`arborist.io.rings`: the full tree's file, growth histories and
-  formation redshift;
+- {mod}`arborist.io.rings`: the rings file, and growth histories, smooth
+  host and formation redshift read from a loaded tree;
 - {mod}`arborist.visualization`: every figure and movie (merger tree,
   histories, mass functions, radial distribution, surface-density maps,
   orbits, profiles); see {doc}`user_guide/analysis`.
@@ -73,7 +72,7 @@ For analysis:
 ```text
 src/arborist/
 ├── __init__.py          public API (Tree, grow_tree, configs, …)
-├── config.py            ResolutionConfig, PhysicsConfig, G
+├── config.py            ResolutionConfig, PhysicsConfig, G, new_seed
 ├── cosmology.py         build_cosmology, collapse barrier
 ├── concentration.py     Zhao+09, Correa+15 and Ludlow+16 concentrations
 ├── grow.py              grow_tree: Parkinson+08 trees, Li+20 orbits

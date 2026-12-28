@@ -49,7 +49,7 @@ Cole (2021) recalibration; you rarely need to change them.
 ## Concentrations: `ConcentrationConfig`
 
 ```python
-tree = grow_tree(cosmology, 1e12, resolution=resolution, seed=42,
+tree = grow_tree(cosmology, 1e12, resolution=resolution,
                  concentration="ludlow16")      # or "zhao09" (default), "correa15"
 ```
 
@@ -102,20 +102,7 @@ physics = PhysicsConfig.satgen()          # SatGen's choices
 | `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). |
 | `tidal_radius_choice` | `"King62"` | Only King (1962) is implemented. |
 
-### Reproducing SatGen
-
-```python
-resolution = ResolutionConfig(leaf_mass_resolution=..., disruption_mass_resolution=...,
-                              relative_disruption_fraction=1e-4)
-tree.evolve(physics=PhysicsConfig.satgen())
-```
-
-This is the configuration validated against SatGen's own code in
-{doc}`../validation`.
-
 ## Seeds
 
-| Argument of `Tree.evolve` | Default | Meaning |
-|---|---|---|
-| `seed` | `None` | Seed for the stochastic release draws. |
-| `ad_seed` | `None` | Seed for the artificial-disruption draws. |
+Seeds are optional everywhere; see
+{ref}`Reproducibility <reproducibility>` in {doc}`growing`.

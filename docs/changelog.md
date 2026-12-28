@@ -6,6 +6,53 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Docs review (2026-12-28)
+
+Changes from Sebastian's review of the docs (45 comments).
+
+**Code**
+- **Seeds are optional everywhere.** `grow_tree`, `Tree.evolve` and
+  `Forest.grow` / `Forest.evolve` draw a random seed from the operating
+  system when none is given (`arborist.config.new_seed`), and record it as
+  before (`tree.seed`, `tree.evolve_seed`, `tree.ad_seed`, and in the
+  files). Runs are random by default and every run can be repeated.
+- **No peak mass.** Arborist's peak mass equalled the accretion mass for
+  every subhalo (all 156,039 in the 1e-6 cluster), so the canopy's
+  `peak_mass` column and `mass="peak"` are gone. Older canopy files still
+  load (the column is just carried along).
+- **One mass function.** `plot_unevolved_shmf` now plots N(>m_acc) against
+  m_acc/M_host, like `plot_mass_function`: accretion mass for the unevolved
+  function, bound mass for the evolved one.
+- **Orbits:** `plot_orbits` replaces `plot_orbits_3d`: a few orbits (by
+  default 4 survivors spread in accretion time), each projected onto its
+  orbital plane and as r(t) with the pericentres and the host's r_vir.
+- `example_subhalo(tree)`: the subhalo the docs show (fell in as a
+  sub-subhalo, was released, lost at least 90% of its mass, still alive).
+- `plot_subhalo_history`: readable fonts, a short title, distance on a
+  linear axis, integer order ticks.
+- `plot_branch_growth` draws the 5 largest branches by default (was 50).
+- `plot_radial_distribution`: legend top left; r_vir drawn dashed and
+  labelled.
+- `arborist.visualization.style.latex_sci` formats numbers for figure labels.
+- Packaging: no optional extras; pytest and Sphinx install with Arborist.
+
+**Docs**
+- New figures: Arborist vs SatGen time per tree (Evolving a tree,
+  Validation), constrained trees against brute force (Constrained merger
+  trees), the orbits figure, and a figure on Growing a tree and on
+  Evolving a tree. The workflow and evolution-step diagrams are redrawn in
+  one style (`docs/_scripts/diagrams.py`); the step diagram follows the six
+  steps of "One step".
+- Inclusive masses and splashback subhalos explained in the Quickstart and
+  Core concepts. The full-tree file is called the *rings file* everywhere.
+  Seeds and reproducibility are in one place (Growing a tree). The output
+  tables explain n (steps before infall) and N (steps after).
+- Removed: "Reproducing SatGen", "Physics changes relative to SatGen",
+  "Plotting style", the single-integrator note, the extrapolated rows of
+  the cost table, and "Optional extras".
+- References in the physics table link to NASA ADS. "Using Arborist in a
+  paper" asks for the Arborist paper only.
+
 ### Smooth host in the host growth plot (2026-12-24)
 
 - `arborist.io.rings.direct_subhalo_mass(tree)`: bound mass in subhalos

@@ -62,7 +62,7 @@ def plot_merger_tree(tree, z: Optional[float] = None, ax=None, max_order_colored
         fixed default of 5 previously kept showing an order-5 band
         even for a tree whose deepest branch only reached order 2).
         Pass an explicit value to force a shared color scale across
-        multiple `draw()` calls (e.g. comparing different `z`
+        multiple `plot_merger_tree` calls (e.g. comparing different `z`
         slices of the same tree, or different trees).
 
     Returns

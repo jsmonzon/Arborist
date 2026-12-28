@@ -125,7 +125,8 @@ def test_every_plot(tree, tmp_path):
         viz.plot_host_growth(tree, normalized=True)
         viz.plot_branch_growth(tree)
         viz.plot_subhalo_history(tree, sub)
-        viz.plot_orbits_3d(tree)
+        viz.plot_orbits(tree)
+        viz.plot_subhalo_history(tree, viz.example_subhalo(tree))
         viz.plot_surface_density(tree, npix=100)
         viz.plot_density_profile(host)
         viz.plot_circular_velocity(host)
@@ -135,3 +136,28 @@ def test_every_plot(tree, tmp_path):
 def test_movie(tree, tmp_path):
     path = viz.animate_accretion(tree, out_path=str(tmp_path / "movie.gif"), start_z=0.6)
     assert (tmp_path / "movie.gif").stat().st_size > 0 and path
+
+
+def test_seeds_are_drawn_and_recorded():
+    """With no seeds given, the run is random but every seed is stored."""
+    cosmology = build_cosmology(**BOLSHOIP)
+    resolution = ResolutionConfig(leaf_mass_resolution=1e-2 * MVIR,
+                                  disruption_mass_resolution=1e-2 * MVIR)
+    t = grow_tree(cosmology, MVIR, resolution, z0=Z0)
+    assert isinstance(t.seed, int)
+    assert len(t.regrow()) == len(t)
+    t.evolve(physics=PhysicsConfig())
+    assert isinstance(t.evolve_seed, int) and isinstance(t.ad_seed, int)
+
+
+def test_forest():
+    """Two small trees grown and evolved through a Forest, seeds recorded."""
+    from arborist import Forest
+
+    cosmology = build_cosmology(**BOLSHOIP)
+    resolution = ResolutionConfig(leaf_mass_resolution=1e-2 * MVIR,
+                                  disruption_mass_resolution=1e-2 * MVIR)
+    forest = Forest.grow(cosmology, MVIR, n_trees=2, resolution=resolution, z0=Z0)
+    forest.evolve()
+    a, b = forest.trees
+    assert b.seed == a.seed + 1 and b.evolve_seed == a.evolve_seed + 1

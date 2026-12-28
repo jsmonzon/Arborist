@@ -61,7 +61,8 @@ class Tree:
         is self-documenting about what was cut and why.
     seed : int, optional
         The random seed used to grow this tree's mass-accretion
-        histories. Storing this (rather than the realized tree) is
+        histories (`grow_tree` always sets it, drawing one if none is
+        given). Storing this (rather than the realized tree) is
         what lets `regrow()` deterministically reproduce the *same*
         unevolved skeleton on demand, instead of persisting both an
         unevolved and an evolved copy of every tree on disk.
@@ -74,11 +75,11 @@ class Tree:
         The tree-growth seed (`arborist.grow.grow_tree`) -- reproduces
         the unevolved skeleton via `regrow()`.
     evolve_seed : int or None
-        The seed passed to the most recent `evolve()` call, if any --
-        together with `seed`, fully documents how to reproduce this
-        tree end to end (unevolved skeleton + the stochastic pieces of
-        evolution, e.g. order-release ejection draws). `None` if
-        `evolve()` hasn't been called, or was called without a seed.
+        The release seed of the most recent `evolve()` call (given, or
+        drawn at random). Together with `seed` and `ad_seed` it
+        reproduces this tree end to end. `None` until `evolve()` runs.
+    ad_seed : int or None
+        The artificial-disruption seed of the most recent `evolve()`.
     graph : networkx.DiGraph
         Nodes are `Subhalo` instances (plus the `Host` as the root
         node); edges point from parent to child.
@@ -262,9 +263,11 @@ class Tree:
         physics : PhysicsConfig, optional
             Evolution physics parameters (defaults to `PhysicsConfig()`).
         seed : int, optional
-            Seed for the stochastic release draws.
+            Seed for the stochastic release draws. If omitted, a random
+            seed is drawn and stored as `evolve_seed`.
         ad_seed : int, optional
-            Seed for the artificial-disruption mass draws.
+            Seed for the artificial-disruption mass draws. If omitted, a
+            random seed is drawn and stored as `ad_seed`.
         """
         from arborist.evolve import evolve_tree
 
@@ -275,7 +278,7 @@ class Tree:
         Build, then stitch into the HOST's own frame, every recorded
         subhalo's `current_host`-relative cartesian trajectory --
         shared by `animate_accretion`, `plot_subhalo_history` and
-        `plot_orbits_3d` (arborist.visualization), so the stitching logic (and
+        `plot_orbits` (arborist.visualization), so the stitching logic (and
         its frozen-ancestor fallback for a since-disrupted
         `current_host`) lives in exactly one place. See `Tree.
         animate_accretion`'s docstring for the full explanation of why

@@ -2,7 +2,7 @@
 
 ```python
 tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution,
-                 seed=42, z0=0.0, zmax=20.0)
+                 z0=0.0, zmax=20.0)
 ```
 
 {func}`~arborist.grow.grow_tree` builds the tree in three parts.
@@ -26,20 +26,42 @@ distributions of Li et al. (2020). These draws use their own random
 stream, so the merger history for a given seed does not depend on the
 concentration model.
 
+(reproducibility)=
 ## Reproducibility
 
-The seed, cosmology, target mass, `z0`, `zmax`, resolution and
-calibration are stored on the tree. `tree.regrow()` rebuilds the same
-unevolved tree, so a tree never needs to be saved twice (unevolved and
-evolved), and the same merger history can be evolved with different
-physics:
+Three seeds control every random part of a run, and none has to be given:
 
-```python
-for beta in (0.5, 0.75, 1.0):
-    t = tree.regrow()
-    t.evolve(physics=PhysicsConfig(beta_DF=beta), seed=1)
-    t.save(f"tree_beta{beta}.h5")
+| Seed | Set by | Controls | Stored as |
+|---|---|---|---|
+| `seed` | `grow_tree(seed=...)` | the merger history and the orbits at infall | `tree.seed` |
+| `seed` | `tree.evolve(seed=...)` | the release draws (one uniform number per subhalo per step, so the outcome does not depend on the order subhalos are processed in) | `tree.evolve_seed` |
+| `ad_seed` | `tree.evolve(ad_seed=...)` | the artificial-disruption masses | `tree.ad_seed` |
+
+A seed you leave out is drawn at random and stored on the tree and in its
+files, so every run is different by default and every run can be repeated
+exactly. A {class}`~arborist.forest.Forest` gives tree `i` the seeds
+`base + i`, drawing the bases at random if you don't give them.
+
+The seed, cosmology, target mass, `z0`, `zmax`, resolution and calibration
+are all stored on the tree, so `tree.regrow()` rebuilds the same unevolved
+tree and a tree never needs to be saved twice (unevolved and evolved). See
+{doc}`evolving` for evolving one merger history with different physics.
+
+## What a grown tree looks like
+
+```{image} ../_static/analysis/draw.png
+:alt: The merger tree of the reference cluster at a leaf mass of 1e-3 of the host.
+:width: 49%
 ```
+```{image} ../_static/analysis/unevolved_shmf.png
+:alt: The unevolved subhalo mass function of the reference cluster at 1e-6.
+:width: 49%
+```
+
+Left: the reference cluster's merger tree at a leaf mass of
+$10^{-3}M_{\rm vir}$ (each subhalo at its accretion redshift, coloured by
+order). Right: its unevolved subhalo mass function at $10^{-6}M_{\rm vir}$,
+the cumulative number of subhalos above each accretion mass.
 
 ## Inspecting an unevolved tree
 
