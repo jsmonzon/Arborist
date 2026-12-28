@@ -15,6 +15,15 @@ at 0.0.1. The entries below record the development so far, newest first.
 - `extract_targets.py` takes n_s = 0.96 from `params.yaml` (symlib lists
   0.95 for this suite), and the fallback particle mass is now in Msun/h
   (2.82e5).
+- `compare.py` compares the infall mass function and the stripped fraction
+  for direct infall only (order 1 against Symphony subhalos that were not
+  preprocessed). Counting every order compared different populations.
+- Stage 1 now varies `G0` and `gamma1` with evolution at its defaults, and
+  is scored on the z=0 bound mass function and radial distribution. The
+  z=0 subhalos come from Symfind. Leaf and disruption mass are one limit,
+  100 Symphony particles, and the same cut defines survival in Symphony.
+- `run_grid.py --all` runs a whole stage on one node (16 trees per host on
+  16 cores by default) and continues where it stopped.
 
 ### Forests in the workflow figure and the output docs (2026-12-28)
 

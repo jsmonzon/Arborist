@@ -2,7 +2,7 @@
 #SBATCH --job-name=symcal
 #SBATCH --partition=day
 #SBATCH --time=12:00:00
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=16
 #SBATCH --mem-per-cpu=3G
 #SBATCH --output=logs/%x_%A_%a.out
 # One (grid point, host) task per array element. Submit with submit.sh, which

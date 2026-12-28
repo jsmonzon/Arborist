@@ -11,7 +11,7 @@ output_dir: local_data/projects/symphony_calibration
 
 suite: SymphonyMilkyWay
 n_hosts: 45
-finder: rockstar          # "rockstar" (symlib.read_subhalos) or "symfind" (symlib.read_symfind)
+finder: symfind           # z=0 subhalos from "symfind" or "rockstar"; rerun extract_targets.py after changing it
 
 # --- Cosmology ------------------------------------------------------------
 # Stage 0 reads the real values from symlib.simulation_parameters and
@@ -24,30 +24,33 @@ fallback_cosmology: {h: 0.7, Om0: 0.286, Ob0: 0.048, sigma8: 0.82, ns: 0.96}
 # All masses in units of the Symphony particle mass m_p, so the cuts follow
 # the simulation's resolution. m_p comes from symlib (stage 0); this is the
 # fallback [Msun/h] (Nadler et al. 2023, Symphony-MW).
+# Raising either cut later only needs compare.py; going below
+# resolution.min_particles needs new trees.
 fallback_particle_mass_msun_h: 2.82e+5   # = 4.0e5 Msun
 analysis:
-  mpeak_min_particles: 300      # sample: subhalos with peak mass above this
-  mz0_min_particles: 50         # z=0 bound-mass SHMF is plotted above this
+  mpeak_min_particles: 300      # peak mass; Symphony's catalogue has nothing below 300
+  mz0_min_particles: 100        # bound mass at z=0; below this a subhalo does not count as surviving
   r_max_rvir: 1.0               # subhalos within this many host R_vir at z=0
   z_grid: {start: 0.0, stop: 4.0, num: 81}            # host MAH grid
-  mass_ratio_bins: {start: -6.0, stop: -1.0, num: 26}  # log10(m / M_host)
+  mass_ratio_bins: {start: -4.4, stop: -1.0, num: 18}  # log10(m / M_host); starts just above 100 particles
   radius_bins: {start: 0.0, stop: 1.0, num: 21}        # r / R_vir
 
 # --- Arborist resolution ----------------------------------------------------
-# Branches are grown down to leaf_factor x the peak-mass cut, so every
-# subhalo that can enter the sample is in the tree.
+# One limit for both: branches are grown down to this mass, and an evolved
+# subhalo is disrupted when its bound mass falls below it.
 resolution:
-  leaf_factor: 0.25
+  min_particles: 100            # 2.82e7 Msun/h, about 3e-5 of the host mass
   spatial_resolution_kpc_h: 1.0e-3
 
-n_realizations: 20            # trees per host per grid point
+n_realizations: 16            # trees per host per grid point, one Forest
+ncpus: 16                     # cores on the node `min`; one tree per core
 seeds:                        # common random numbers: the same seeds at every grid point
   grow_base: 1000000          # tree j of host i: grow_base + 1000 * i + j
   evolve_base: 2000000
   ad_base: 3000000
 
-# --- Stage 1: trees only (host MAH, peak-mass SHMF) -------------------------
-# Every combination of the lists below is one grid point.
+# --- Stage 1: the merger-tree (EPS) parameters, with evolution at its defaults ---
+# Every combination of the lists under `grid` is one grid point.
 stage1:
   grid:
     G0: [0.70, 0.80, 0.943, 1.05, 1.15]
@@ -56,13 +59,16 @@ stage1:
     gamma2: 0.0488
     gamma3: 0.202
     concentration: zhao09
+    A_tidal: 0.55
+    beta_DF: 0.75
+    alpha_mode: conc
+    merger_crit: -2.0
 
-# --- Stage 2: evolution (bound SHMF, radial distribution, stripped mass) ----
+# --- Stage 2: the evolution parameters, at the best stage-1 point (later) -----
 stage2:
   grid:
     A_tidal: [0.35, 0.45, 0.55, 0.65, 0.75]
     beta_DF: [0.5, 0.75, 1.0]
-    disruption_particles: [10, 30, 100]     # disruption floor, in particles
   fixed:                                    # take the stage-1 best fit here
     G0: 0.943
     gamma1: -0.158

@@ -8,25 +8,36 @@ The same cuts are applied to both (params.yaml `analysis`):
 
 - sample: subhalos that fell into the host with peak mass above
   `mpeak_min_particles` particles;
-- z=0 population: members of the sample still bound at z=0 and within
-  `r_max_rvir` host virial radii.
+- direct infall: members of the sample that fell in on their own, not
+  inside a larger subhalo (Arborist order 1; Symphony subhalos not flagged
+  as preprocessed). Arborist's higher orders include every halo that ever
+  merged into a group, many gone before the group reached the host, while
+  Symphony lists only objects that still existed when they crossed the
+  host's virial radius. So "everything that fell in" is compared for
+  direct infall only;
+- z=0 population: members of the sample (every order) with a bound mass
+  above `mz0_min_particles` particles at z=0 and within `r_max_rvir` host
+  virial radii.
 
 Statistics, each averaged over hosts (Symphony) or over hosts and trees
-(Arborist):
+(Arborist). The score of a grid point uses only the first two; the others
+are printed next to it as checks:
 
-- `mah`: log10 M(z)/M(0) of the host;
-- `shmf_infall`: N(> m_peak / M_host) of the whole sample, surviving or
-  not (the only subhalo statistic stage 1 can test);
-- `shmf_peak`: N(> m_peak / M_host) of the z=0 population;
-- `shmf_z0`: N(> m_z0 / M_host) of the z=0 population, above
-  `mz0_min_particles`;
+- `shmf_z0`: N(> m_z0 / M_host) of the z=0 population;
 - `radial`: N(< r / R_vir) / N of the z=0 population;
-- `f_stripped`: 1 - sum(m_z0) / sum(m_peak) over the sample (disrupted and
-  merged subhalos count with m_z0 = 0).
+- `mah`: log10 M(z)/M(0) of the host;
+- `shmf_infall`: N(> m_peak / M_host) of direct infall, surviving or
+  not;
+- `n_infall`, `m_infall`: number of direct infalls, and their summed peak
+  mass in units of M_host;
+- `shmf_peak`: N(> m_peak / M_host) of the z=0 population;
+- `n_z0`: number of subhalos in the z=0 population;
+- `f_stripped`: 1 - sum(m_z0) / sum(m_peak) over direct infall (disrupted
+  and merged subhalos count with m_z0 = 0).
 
 Each statistic gets a chi-square per bin, using the host-to-host scatter
 of both sides divided by their sample sizes. The score of a point is the
-sum of the per-bin-averaged chi-squares. Stage 2 is scored twice: raw
+sum of the per-bin-averaged chi-squares of `shmf_z0` and `radial`. Stage 2 is scored twice: raw
 Arborist, and with subhalos flagged as artificially disrupted (Green, van
 den Bosch & Jiang 2021) counted as disrupted, the way an N-body
 simulation would lose them.
@@ -45,26 +56,33 @@ import numpy as np
 
 from common import grid_points, linspace, load_params, mpeak_cut, stage_dir, targets_path
 
-STATS = ("mah", "shmf_infall", "shmf_peak", "shmf_z0", "radial", "f_stripped")
-STAGE_STATS = {1: ("mah", "shmf_infall"), 2: STATS}
+STATS = ("shmf_z0", "radial", "mah", "shmf_infall", "shmf_peak", "f_stripped",
+         "n_infall", "m_infall", "n_z0")
+FIT_STATS = ("shmf_z0", "radial")                    # the score of a grid point
+CHECKS = ("n_infall", "m_infall", "n_z0", "f_stripped")  # printed as values
 
 
-def host_stats(m_peak, m_z0, r_z0, m_host, r_host, mah, cuts) -> dict:
-    """All statistics for one host (or one tree)."""
+def host_stats(m_peak, m_z0, r_z0, direct, m_host, r_host, mah, cuts) -> dict:
+    """All statistics for one host (or one tree). `direct` marks the subhalos
+    that fell in on their own rather than inside a larger subhalo."""
     sample = m_peak > cuts["mpeak"]
-    alive = sample & (m_z0 > 0) & (r_z0 < cuts["r_max"] * r_host)
+    infall = sample & direct
+    alive = sample & (m_z0 > cuts["mz0"]) & (r_z0 < cuts["r_max"] * r_host)
     x_bins = 10.0 ** cuts["mass_ratio_bins"]
     cum = lambda v: (v[:, None] > x_bins[None, :]).sum(axis=0)  # noqa: E731
     r = np.sort(r_z0[alive] / r_host)
     radial = np.searchsorted(r, cuts["radius_bins"], side="right") / max(len(r), 1)
-    total = m_peak[sample].sum()
+    total = m_peak[infall].sum()
     return dict(
         mah=mah,
-        shmf_infall=cum(m_peak[sample] / m_host),
+        shmf_infall=cum(m_peak[infall] / m_host),
         shmf_peak=cum(m_peak[alive] / m_host),
-        shmf_z0=cum(m_z0[alive & (m_z0 > cuts["mz0"])] / m_host),
+        shmf_z0=cum(m_z0[alive] / m_host),
         radial=radial if len(r) else np.full(len(cuts["radius_bins"]), np.nan),
-        f_stripped=np.array([1.0 - m_z0[sample].sum() / total if total > 0 else np.nan]),
+        n_infall=np.array([infall.sum()]),
+        m_infall=np.array([total / m_host]),
+        n_z0=np.array([alive.sum()]),
+        f_stripped=np.array([1.0 - m_z0[infall].sum() / total if total > 0 else np.nan]),
     )
 
 
@@ -77,11 +95,14 @@ def cuts_for(params, particle_mass) -> dict:
 
 def symphony_stats(params) -> tuple:
     with h5py.File(targets_path(params), "r") as f:
+        if f.attrs["finder"] != params["finder"]:
+            raise SystemExit(f"targets.h5 was made with {f.attrs['finder']}, params.yaml says "
+                             f"{params['finder']}: rerun extract_targets.py")
         cuts = cuts_for(params, float(f.attrs["particle_mass_msun_h"]))
         per_host = []
         for i, mah in enumerate(f["hosts/mah"][:]):
             g = f[f"subhalos/{i:02d}"]
-            per_host.append(host_stats(g["m_peak"][:], g["m_z0"][:], g["r_z0"][:],
+            per_host.append(host_stats(g["m_peak"][:], g["m_z0"][:], g["r_z0"][:], ~g["preprocessed"][:],
                                        float(f["hosts/mvir_z0"][i]), float(f["hosts/rvir_z0"][i]), mah, cuts))
     return per_host, cuts
 
@@ -97,6 +118,7 @@ def arborist_stats(files, cuts, artificial: bool) -> list:
             if artificial:
                 m_z0 = np.where(d["sub_artificially_disrupted"][sel], 0.0, m_z0)
             per_tree.append(host_stats(d["sub_m_peak"][sel], m_z0, d["sub_r_z0"][sel],
+                                       d["sub_order"][sel] == 1,
                                        float(d["host_mvir_z0"][t]), float(d["host_rvir_z0"][t]),
                                        d["mah"][t], cuts))
     return per_tree
@@ -110,7 +132,7 @@ def summarize(per_unit) -> dict:
     return out
 
 
-def score(sym, arb, stages=STATS) -> dict:
+def score(sym, arb, stages=FIT_STATS) -> dict:
     """Per-bin-averaged chi-square of each statistic."""
     result = {}
     for name in stages:
@@ -134,7 +156,7 @@ def plot(params, stage, point, sym, arb, arb_ad, cuts, out):
     z = linspace(params["analysis"]["z_grid"])
     x = cuts["mass_ratio_bins"]
     panels = [("mah", z, "redshift $z$", r"$\log_{10} M(z)/M_0$", False),
-              ("shmf_infall", x, r"$\log_{10} m_{\rm peak}/M_{\rm host}$, all infall", r"$N(>)$", True),
+              ("shmf_infall", x, r"$\log_{10} m_{\rm peak}/M_{\rm host}$, direct infall", r"$N(>)$", True),
               ("shmf_peak", x, r"$\log_{10} m_{\rm peak}/M_{\rm host}$", r"$N(>)$", True),
               ("shmf_z0", x, r"$\log_{10} m_{z=0}/M_{\rm host}$", r"$N(>)$", True),
               ("radial", cuts["radius_bins"], r"$r/R_{\rm vir}$", r"$N(<r)/N$", False)]
@@ -173,7 +195,7 @@ def main(argv=None):
     params = load_params(os.environ.get('SYMCAL_PARAMS'))
     sym_units, cuts = symphony_stats(params)
     sym = summarize(sym_units)
-    stats = STAGE_STATS[args.stage]
+    stats = FIT_STATS
     points = grid_points(params, args.stage)
     rows = []
     for k, point in enumerate(points):
@@ -181,7 +203,9 @@ def main(argv=None):
         if not files:
             continue
         arb = summarize(arborist_stats(files, cuts, artificial=False))
-        row = dict(point=k, n_hosts=len(files), **point, **score(sym, arb, stats))
+        varied = {name: point[name] for name in sorted(params[f"stage{args.stage}"]["grid"])}
+        row = dict(point=k, n_hosts=len(files), **varied, **score(sym, arb, stats),
+                   **{name: float(arb[name][0][0]) for name in CHECKS})
         if args.stage == 2:
             arb_ad = summarize(arborist_stats(files, cuts, artificial=True))
             row.update({f"{n}_ad": v for n, v in score(sym, arb_ad, stats).items()})
@@ -196,9 +220,12 @@ def main(argv=None):
     key = "total_ad" if args.stage == 2 else "total"
     rows.sort(key=lambda r: r[key])
     (out_dir / "scores.json").write_text(json.dumps(rows, indent=1))
-    print(f"{len(rows)} points scored (sorted by {key}); best:")
-    for r in rows[:5]:
-        print("  ", {k: (round(v, 3) if isinstance(v, float) else v) for k, v in r.items()})
+    print(f"{len(rows)} points scored, best first (score: {key}, from {' + '.join(FIT_STATS)})")
+    columns = list(rows[0])
+    print("".join(f"{c:>11s}" for c in columns))
+    values = {name: float(sym[name][0][0]) for name in CHECKS}
+    for r in [dict(values, point="Symphony", n_hosts=len(sym_units))] + rows:
+        print("".join(f"{r[c]:11.3f}" if isinstance(r.get(c), float) else f"{r.get(c, ''):>11}" for c in columns))
 
     if args.plot is not None:
         files = sorted(glob.glob(str(stage_dir(params, args.stage, args.plot) / "host_*.npz")))
