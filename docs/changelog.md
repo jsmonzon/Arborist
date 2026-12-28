@@ -6,10 +6,14 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
-### Workflow figure shows `Forest.evolve` (2026-12-28)
+### Forests in the workflow figure and the output docs (2026-12-28)
 
 - The landing-page workflow figure now has `forest.evolve(physics, ncpus)`
   in the Evolve column, next to `Forest.grow` in the Grow column.
+- Output files: a new section says trees and forests share one format (a
+  forest on disk is a folder of rings files, one per tree); also on Many
+  trees and in the `Forest.save` / `Forest.load` docstrings. Fixed a
+  sentence that read "there is no separate rings file" (it meant "tree file").
 
 ### Docs review (2026-12-28)
 

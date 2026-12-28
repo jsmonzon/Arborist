@@ -433,10 +433,12 @@ class Forest:
         prefix: str = "tree",
     ) -> List[str]:
         """
-        Write each tree to its own HDF5 file in `directory`.
+        Write each tree to its own rings file in `directory`.
 
         Files are named `{prefix}_{i:05d}.h5` for tree `i`; the directory is
-        created if needed.
+        created if needed. Each file is exactly what `Tree.save` writes for
+        that tree (there is no separate forest format), so any one tree can
+        be opened on its own with `Tree.load`.
 
         Parameters
         ----------
@@ -464,7 +466,9 @@ class Forest:
         pattern: str = "*.h5",
     ) -> "Forest":
         """
-        Read trees saved with `Forest.save` or `Tree.save`.
+        Read trees saved with `Forest.save` or `Tree.save` (the same rings
+        file either way). The files are not checked for belonging together
+        (host mass, cosmology, settings); each tree keeps its own settings.
 
         Parameters
         ----------

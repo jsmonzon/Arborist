@@ -18,7 +18,7 @@ There are two kinds of file:
 There is one full-tree format, the rings file, written and read by
 {mod}`arborist.io.rings` (`save_tree`, `load_tree`, and functions that read
 histories from a loaded tree). `Tree.save` and `Tree.load` are shortcuts for
-`rings.save_tree` and `rings.load_tree`; there is no separate "rings file".
+`rings.save_tree` and `rings.load_tree`; there is no separate "tree file".
 
 For large trees, start with the canopy file. A rings file stores one HDF5
 group per subhalo, which is slow to read in full beyond ~$10^4$ subhalos; a
@@ -26,6 +26,26 @@ canopy file stores one dataset per column and loads in well under a second
 even for ~$10^5$ subhalos. Both carry the run settings, and a canopy at any
 other redshift can be made later from the rings file
 (`Tree.load(path).canopy(z=...)`).
+
+## Trees and forests share one format
+
+There is no forest file. A {class}`~arborist.forest.Forest` on disk is a
+folder of ordinary rings files, one per tree, each exactly what `Tree.save`
+writes for that tree (with its own seeds and settings):
+
+| | Write | Read |
+|---|---|---|
+| one tree | `tree.save("t.h5")` | `Tree.load("t.h5")` |
+| a forest | `forest.save("dir/")` → `dir/tree_00000.h5`, `dir/tree_00001.h5`, … | `Forest.load("dir/")` (every `*.h5`, in sorted order, or a list of paths) |
+
+So any one tree of a forest opens on its own with
+`Tree.load("dir/tree_00003.h5")`, and rings files from separate runs can be
+gathered into one forest with `Forest.load([path, ...])`. `Forest.load` does
+not check that the files belong together (same host mass, cosmology or
+settings); each tree's own settings are in its file.
+
+Canopies are per tree too: there is no forest canopy. Make one for each tree
+with `forest[i].canopy()` (or `tree.canopy()` after `Tree.load`).
 
 ## The rings file
 

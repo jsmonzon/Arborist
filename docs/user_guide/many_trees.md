@@ -29,6 +29,11 @@ paths = forest.save("output/", ncpus=8)        # output/tree_00000.h5, ...
 forest = Forest.load("output/", ncpus=8)       # later, for analysis
 ```
 
+`forest.save` writes one ordinary rings file per tree, the same file
+`Tree.save` writes; there is no separate forest format (see
+{doc}`output`). Any one tree opens on its own with `Tree.load`, and
+`Forest.load` also takes a list of rings files from separate runs.
+
 Tree `i` uses seeds `base_seed + i` (and likewise for evolution), so any one
 tree can be regrown or re-evolved on its own later. The base seeds are
 optional: left out, they are drawn at random, and every tree still records
