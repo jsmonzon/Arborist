@@ -94,12 +94,12 @@ def top(b):
 
 
 def workflow():
-    W, H = 1400, 790
+    W, H = 1400, 880
     s = SVG(W, H)
     s.text(W / 2, 42, "How an Arborist run fits together", "ttl", "middle")
     s.text(W / 2, 66, "configure → grow → evolve → save and analyze; one tree per call, "
            "many trees with Forest (one tree per core)", "sub", "middle")
-    cw, gap, x0, y0, ch = 320, 24, 26, 92, 680
+    cw, gap, x0, y0, ch = 320, 24, 26, 92, 770
     xs = [x0 + i * (cw + gap) for i in range(4)]
     for x, lab in zip(xs, ["1 · CONFIGURE", "2 · GROW", "3 · EVOLVE", "4 · SAVE & ANALYZE"]):
         s.column(x, y0, cw, ch, lab)
@@ -149,6 +149,13 @@ def workflow():
                ("s", "surviving / disrupted / merged")])
     s.arrow([bottom(e1), top(e2)])
     s.arrow([bottom(e2), top(e3)])
+    e4 = s.box(x, e3[1] + e3[3] + 50, bw, "run", [("c", "forest.evolve(physics, ncpus)"),
+               ("t", "every tree of the forest,"), ("t", "one tree per core; seeds base + i"),
+               ("s", "arborist.forest")])
+    s.arrow([top(e4), bottom(e3)], "dash")
+    yf = max(g3[1] + g3[3] / 2, e4[1] + 30)
+    s.arrow([(g3[0] + g3[2], g3[1] + g3[3] / 2), (xs[2] + 4, g3[1] + g3[3] / 2), (xs[2] + 4, yf),
+             (e4[0] - 2, yf)], "dash")
     s.arrow([(g2[0] + g2[2], g2[1] + 40), (xs[2] + 4, g2[1] + 40), (xs[2] + 4, e1[1] + 30),
              (e1[0] - 2, e1[1] + 30)])
     yp = c5[1] + c5[3] - 20

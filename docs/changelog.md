@@ -6,6 +6,11 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Workflow figure shows `Forest.evolve` (2026-12-28)
+
+- The landing-page workflow figure now has `forest.evolve(physics, ncpus)`
+  in the Evolve column, next to `Forest.grow` in the Grow column.
+
 ### Docs review (2026-12-28)
 
 Changes from Sebastian's review of the docs (45 comments).
