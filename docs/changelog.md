@@ -6,6 +6,16 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Symphony calibration scripts tracked in the repo (2026-12-28)
+
+- `projects/symphony_calibration` is tracked again, scripts only. The rest
+  of `projects/`, and all data, stay out of the repo.
+- New `download_symphony_mw.py`: resumable download and check of the
+  Symphony Milky Way catalogues.
+- `extract_targets.py` takes n_s = 0.96 from `params.yaml` (symlib lists
+  0.95 for this suite), and the fallback particle mass is now in Msun/h
+  (2.82e5).
+
 ### Forests in the workflow figure and the output docs (2026-12-28)
 
 - The landing-page workflow figure now has `forest.evolve(physics, ncpus)`

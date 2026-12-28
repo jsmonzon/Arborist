@@ -21,8 +21,14 @@ outputs/
 # Copied from tutorial_notebooks/ at docs build time (docs/conf.py)
 /docs/tutorials/
 
-# Sebastian's own production runs and their data: private, not in the repo
-/projects/
+# Sebastian's own production runs and their data: private, not in the repo,
+# except the Symphony calibration scripts (scripts only, never its data)
+/projects/*
+!/projects/symphony_calibration/
+/projects/symphony_calibration/data/
+/projects/symphony_calibration/logs/
+/projects/symphony_calibration/stage*/
+/projects/symphony_calibration/*.h5
 local_data/
 
 # Files the tutorials write when run
