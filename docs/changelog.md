@@ -25,6 +25,16 @@ at 0.0.1. The entries below record the development so far, newest first.
 - `run_grid.py --all` runs a whole stage on one node (16 trees per host on
   16 cores by default) and continues where it stopped.
 
+### Fix: `grow_tree` could hang forever (2026-12-28)
+
+- A subhalo falling onto the host at the host's earliest snapshot (near
+  `zmax`) met a host without a concentration, and the infall-velocity draw
+  never ended. The host's concentration is now frozen at its earliest value
+  there, as it already was for subhalos (`Host.concentration_at_index`,
+  also used by `Host.potential_at`). Trees that grew before are unchanged.
+- A non-finite parent potential now raises an error instead of looping.
+- `run_grid.py --all` skips a task after `task_timeout_minutes`.
+
 ### Forests in the workflow figure and the output docs (2026-12-28)
 
 - The landing-page workflow figure now has `forest.evolve(physics, ncpus)`

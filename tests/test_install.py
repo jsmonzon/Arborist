@@ -161,3 +161,17 @@ def test_forest():
     forest.evolve()
     a, b = forest.trees
     assert b.seed == a.seed + 1 and b.evolve_seed == a.evolve_seed + 1
+
+
+def test_host_concentration_is_frozen_at_its_earliest_value(tree):
+    """The host's concentration history stops before its mass history; an
+    infall there used to get NaN and `grow_tree` never returned."""
+    host = tree.host
+    last = np.flatnonzero(np.isfinite(host.concentration)).max()
+    saved = host.concentration[last]
+    host.concentration[last] = np.nan
+    try:
+        assert host.concentration_at_index(last) == host.concentration[last - 1]
+        assert np.isfinite(host.potential_at(float(host.redshift[last])).concentration)
+    finally:
+        host.concentration[last] = saved

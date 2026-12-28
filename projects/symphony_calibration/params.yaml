@@ -44,6 +44,7 @@ resolution:
 
 n_realizations: 16            # trees per host per grid point, one Forest
 ncpus: 16                     # cores on the node `min`; one tree per core
+task_timeout_minutes: 20      # run_grid.py --all gives up on a task after this and moves on
 seeds:                        # common random numbers: the same seeds at every grid point
   grow_base: 1000000          # tree j of host i: grow_base + 1000 * i + j
   evolve_base: 2000000

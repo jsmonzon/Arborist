@@ -71,6 +71,20 @@ class Host(object):
         is stored ascending from the tree's starting redshift)."""
         return float(self.mass[0])
 
+    def concentration_at_index(self, idx: int) -> float:
+        """
+        Concentration at snapshot `idx`. The concentration history stops
+        at the host's earliest resolved point, up to one snapshot before
+        the mass history does; beyond it the concentration is frozen at
+        its earliest value, as for a subhalo's history.
+        """
+        c = float(self.concentration[idx])
+        if not np.isfinite(c):
+            known = np.flatnonzero(np.isfinite(self.concentration))
+            if known.size:
+                c = float(self.concentration[known[np.argmin(np.abs(known - idx))]])
+        return c
+
     def potential_at(self, z: float):
         """
         Return a FRESH `NFW` built directly from `mass`/`concentration`
@@ -94,7 +108,7 @@ class Host(object):
         z_snap = float(self.redshift[idx])
         return NFW(
             mass=float(self.mass[idx]),
-            concentration=float(self.concentration[idx]),
+            concentration=self.concentration_at_index(idx),
             delta=mass_so.deltaVir(z_snap),
             z=z_snap,
             cosmology=self.cosmology,

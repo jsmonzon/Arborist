@@ -298,6 +298,9 @@ def _sample_infall_orbit(host_potential: NFW, subhalo_mass, z, cosmology, rng=No
     r0 = host_potential.halo_radius
     if not sample_unbound:
         v_by_vvir_max = np.sqrt(2.0 * np.abs(host_potential.potential(r0))) / host_potential.circular_velocity(r0)
+        if not np.isfinite(v_by_vvir_max):  # no draw could ever pass: fail instead of looping forever
+            raise RuntimeError(f"infall orbit at z={z:.3f}: the parent's potential is not finite "
+                               f"(mass={Mhost:.4e} Msun/h, subhalo mass={subhalo_mass:.4e})")
         while True:
             v_by_vvir = lognorm.rvs(s=0.22, scale=1.2, random_state=rng)
             if v_by_vvir < v_by_vvir_max:
@@ -699,7 +702,7 @@ def _parent_potential_at_accretion(sub, cosmology) -> NFW:
     if isinstance(parent_node, Host):
         p_idx = _find_nearest_index(parent_node.redshift, sub.accretion_redshift)
         Mp = parent_node.mass[p_idx]
-        cp = parent_node.concentration[p_idx]
+        cp = parent_node.concentration_at_index(p_idx)
     else:
         # A parent's concentration history stops at its own leaf point,
         # while its mass history continues; a subhalo that accretes after

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import time
 import traceback
@@ -93,19 +94,29 @@ def run_task(params: dict, stage: int, task: int, ncpus: int) -> None:
 
 
 def run_all(params: dict, stage: int, ncpus: int) -> None:
-    """Every task of a stage, host by host. A failed task is reported and
-    skipped, so one bad tree does not end an overnight run."""
+    """Every task of a stage, host by host. A task that fails, or takes
+    longer than `task_timeout_minutes`, is reported and skipped, so one bad
+    tree cannot end or stall an overnight run."""
+    limit = int(60 * params["task_timeout_minutes"])
+
+    def give_up(signum, frame):
+        raise TimeoutError(f"no result after {limit} s")
+
+    signal.signal(signal.SIGALRM, give_up)
     n_points, n_hosts = len(grid_points(params, stage)), params["n_hosts"]
     tasks = [p * n_hosts + h for h in range(n_hosts) for p in range(n_points)]
     failed = []
     for i, task in enumerate(tasks):
         print(f"[{time.strftime('%m-%d %H:%M:%S')}] {i + 1}/{len(tasks)}: ", end="", flush=True)
         try:
+            signal.alarm(limit)
             run_task(params, stage, task, ncpus)
         except Exception:
             failed.append(task)
             print(f"task {task} FAILED", flush=True)
             traceback.print_exc()
+        finally:
+            signal.alarm(0)
     print(f"done: {len(tasks) - len(failed)} tasks finished, {len(failed)} failed {failed or ''}")
 
 
