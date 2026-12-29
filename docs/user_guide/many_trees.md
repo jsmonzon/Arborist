@@ -71,10 +71,26 @@ so no extra setup is needed.
 ## Production runs
 
 For a long run, write a short script around `grow_tree`, `Tree.evolve`,
-`Tree.save` and `Tree.canopy().save` (see `tutorial_notebooks/single_tree.py`
-for the plain version). Two habits make a long run safe to restart: write
-each output under a temporary name and rename it when it is complete, and
-have a rerun make only the outputs that are missing. Record the settings,
-timings and peak memory next to the outputs, and leave movies off unless you
-want them: at fine resolution they cost more than the run itself (see
-{doc}`resolution`).
+`Tree.save` and `Tree.canopy().save`. `projects/symphony_calibration` is a complete
+example: 100 trees for each of 45 hosts and several merger-tree calibrations, with
+every setting in one `params.yaml`. What it does that is worth copying:
+
+- **One job per tree**, handed to `run_in_parallel` with `catch_exceptions=True`,
+  so a tree that fails is reported and the rest go on. Do not grow a whole
+  `Forest` and then save it: nothing is on disk until the end, and every tree
+  stays in memory.
+- **Safe to stop.** Each file is written under a temporary name and renamed when it is
+  complete, and a rerun makes only the files that are missing.
+- **Fixed seeds** made from the host and tree number, so tree 12 of host 7 has the
+  same seed in every parameter set.
+- **The same absolute leaf mass and disruption mass** for every host.
+- **A dry run** that prints the number of trees and the disk space before
+  anything is grown: about 1.5 kB per subhalo in single precision, 3 kB in double.
+- **Every full tree is saved**, with its canopy. Whatever is measured from them goes in
+  a separate file that can always be made again.
+
+Leave movies off unless you want them: at fine resolution they cost more than the
+run itself.
+
+To try other evolution physics afterwards, load the saved trees and evolve them
+again; they do not have to be grown again (see {doc}`evolving`).

@@ -262,9 +262,9 @@ class SurfaceDensity:
         im = ax.imshow(image, origin="lower", extent=[-L, L, -L, L], cmap=cmap, vmin=vmin, vmax=vmax)
         ax.add_patch(plt.Circle((0, 0), self.r_vir, fill=False, ls="--", lw=0.8, color="w"))
         horizontal, vertical = (("x", "y", "z")[a] for a in _MAP_AXES[self.line_of_sight])
-        ax.set_xlabel(rf"${horizontal}$ [kpc/h]")
-        ax.set_ylabel(rf"${vertical}$ [kpc/h]")
-        ax.figure.colorbar(im, ax=ax, label=r"$\log_{10}\,\Sigma\ [h\,M_\odot\,{\rm kpc}^{-2}]$")
+        ax.set_xlabel(rf"${horizontal}$ [$h^{{-1}}{{\rm kpc}}$]")
+        ax.set_ylabel(rf"${vertical}$ [$h^{{-1}}{{\rm kpc}}$]")
+        ax.figure.colorbar(im, ax=ax, label=r"$\log\,\Sigma\ [h\,M_\odot\,{\rm kpc}^{-2}]$")
         return ax
 
 

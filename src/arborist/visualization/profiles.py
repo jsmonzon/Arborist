@@ -64,8 +64,8 @@ def plot_density_profile(potential, r_range=None, ax=None):
     ax.plot(r, rho, color="k")
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_xlabel(r"$r$ [kpc/h]")
-    ax.set_ylabel(r"$\rho(r)$ [$M_\odot/h$ / (kpc/h)$^3$]")
+    ax.set_xlabel(r"$r$ [$h^{-1}{\rm kpc}$]")
+    ax.set_ylabel(r"$\rho(r)$ [$h^2\,{\rm M}_\odot\,{\rm kpc}^{-3}$]")
     ax.set_title(repr(potential))
     return ax
 
@@ -92,7 +92,7 @@ def plot_circular_velocity(potential, r_range=None, ax=None):
         _, ax = plt.subplots(figsize=(5, 4))
     ax.plot(r, v, color="k")
     ax.set_xscale("log")
-    ax.set_xlabel(r"$r$ [kpc/h]")
+    ax.set_xlabel(r"$r$ [$h^{-1}{\rm kpc}$]")
     ax.set_ylabel(r"$V_{\rm circ}(r)$ [kpc/Gyr]")
     ax.set_title(repr(potential))
     return ax

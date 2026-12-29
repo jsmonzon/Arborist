@@ -165,15 +165,16 @@ class PhysicsConfig:
     beta_DF : float
         Dynamical-friction Coulomb-log prefactor -- multiplies
         ln(M_host/m_satellite) in the Chandrasekhar drag formula
-        (`arborist.core.orbit`). 0.75 is the value of Green et al.,
-        which SatGen's production runs (`jsm_SubEvo.py`) also use.
+        (`arborist.core.orbit`). 0.75 is the calibration of Green, van
+        den Bosch & Jiang (2021), against the Bolshoi simulation.
     A_tidal : float
         Tidal-stripping normalization -- `GvdBTidalTrack`'s own
         constructor argument (used when `alpha_mode == "conc"` to set
         the per-step stripping efficiency from the instantaneous
         host/subhalo concentration ratio, see
-        `arborist.tidal.gvdb.alpha_from_concentration`). SatGen's own
-        `evolve.alpha_from_c2` hardcodes this same constant to 0.55.
+        `arborist.tidal.gvdb.alpha_from_concentration`). 0.55 is the
+        calibration of Green, van den Bosch & Jiang (2021), against the
+        DASH simulations.
     alpha_mode : {"conc", "fixed"}
         See `GvdBTidalTrack`. "conc" (default) matches SatGen's own
         production runs.

@@ -29,6 +29,21 @@ times in Gyr. A potential's native methods use these units; its
 variable after its units when it is ambiguous (`r_phys`, `r_nat`,
 `spatial_resolution_kpc_h`).
 
+## Words, symbols and figures
+
+{doc}`user_guide/concepts` defines the terms; use them in code, docs and figures
+alike. In figures:
+
+- subhalo mass functions are ${\rm d}N/{\rm d}\log m$ against $\log m$ (or
+  $\log(m/M_{\rm host})$);
+- radial distributions are $N(<r/R_{\rm vir})$ against $r/R_{\rm vir}$;
+- mass-accretion histories, and anything else against redshift, are drawn against
+  $\log(1+z)$ with the present on the left;
+- $\log$ is base 10, lowercase $m$ is a subhalo's mass and uppercase $M$ a host's,
+  without a "sub" subscript.
+
+Cite the paper a value or a formula comes from, and check that the paper has it.
+
 ## Docstrings
 
 NumPy style, so they render on this site:
@@ -61,20 +76,19 @@ def king62_tidal_radii(xv, hosts, subhalos, prev_lt, r_min, h):
   with a **References** section listing the papers its models come from.
 - Give units in square brackets for every physical quantity.
 - Docstrings describe the code as it is. Development history (dates,
-  decisions, earlier bugs) belongs in commit messages and `CHANGELOG.md`.
+  decisions, earlier bugs) belongs in commit messages and `docs/changelog.md`.
 - Compare with SatGen only where it helps a user, e.g. "matches SatGen's
   `evolve.msub`" in a function that ports it.
 
 ## Tests
 
-Every change comes with a test in `tests/`, in the file for that part of
-the package (see the table on the Validation page). Mark a test that grows
-or evolves whole trees with `@pytest.mark.slow`. Run the suite with
+`tests/test_install.py` is a quick check (under a minute) that the package
+installs and that growing, evolving, saving, loading and plotting work. Add to it
+when a change could break one of those, or fixes a bug that a small tree can show.
+Run it before pushing:
 
 ```bash
-pip install -e ".[dev]"
-pytest -m "not slow"      # ~10 s, while working
-pytest                    # everything, before pushing
+pytest tests
 ```
 
 Comparisons with SatGen's own code, which need a SatGen checkout, live in
@@ -94,17 +108,13 @@ thing. In the same commit:
 ## Building the documentation
 
 ```bash
-pip install -e ".[docs]"
 sphinx-build -W --keep-going -b html docs docs/_build/html
 ```
 
-Pushing to `main` does two things:
+Sphinx installs with Arborist.
 
-- **GitHub Actions** (`.github/workflows/docs.yml`) builds the docs the
-  same strict way and runs `pytest -m "not slow"`, so a broken page or test
-  shows up as a red check on the commit.
-- **Read the Docs** rebuilds the site from `.readthedocs.yaml`. This needs
-  the Read the Docs project connected to GitHub: on readthedocs.org,
-  *Admin → Integrations* must list a GitHub integration (or a GitHub
-  webhook under the repository's *Settings → Webhooks*). If the site stops
-  following `main`, check that first, then the build log under *Builds*.
+**Read the Docs** rebuilds the site from `.readthedocs.yaml` whenever `main` is
+pushed. This needs the Read the Docs project connected to GitHub: on readthedocs.org,
+*Admin → Integrations* must list a GitHub integration (or a GitHub
+webhook under the repository's *Settings → Webhooks*). If the site stops
+following `main`, check that first, then the build log under *Builds*.

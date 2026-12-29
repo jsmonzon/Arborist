@@ -1,7 +1,6 @@
 # Configuration
 
-Every number that controls a run lives in one of four objects. All of
-them are saved with the tree. {doc}`../parameters` lists every setting and
+Every number that controls a run lives in the objects below. All of them are saved with the tree. {doc}`../parameters` lists every setting and
 its default in one table.
 
 ## Cosmology
@@ -43,26 +42,38 @@ usually set them as fractions $\psi$ of the host mass (see {doc}`resolution`).
 ## Merger-tree calibration: `ParkinsonParams`
 
 The four constants $(G_0, \gamma_1, \gamma_2, \gamma_3)$ of the Parkinson,
-Cole & Helly (2008) algorithm. The defaults are the Benson, Ludlow &
-Cole (2021) recalibration; you rarely need to change them.
-
-They multiply the extended Press–Schechter merger rate by
+Cole & Helly (2008) algorithm. They multiply the extended Press–Schechter merger
+rate by
 
 $$G = G_0 \left(\frac{\sigma_1}{\sigma_2}\right)^{\gamma_1}
 \left(\frac{\delta_2}{\sigma_2}\right)^{\gamma_2}
 \left(1-\frac{\sigma_2^2}{\sigma_1^2}\right)^{\gamma_3},$$
 
-where 1 is the progenitor and 2 the parent. The $\gamma_3$ factor is the
-extension of Nadler et al. (2023); $\gamma_3=0$ is the original algorithm.
+where $\sigma$ is the rms density fluctuation at a halo's mass, 1 is the
+progenitor and 2 the parent, and $\delta_2$ is the collapse threshold at the
+parent's redshift. The $\gamma_3$ factor is the extension of Nadler et al. (2023);
+$\gamma_3=0$ is the original algorithm.
 $G$ applies to the resolved mergers and to the smooth accretion below the
 leaf mass alike, so a halo's average growth does not depend on the leaf
-mass. Published values, for example:
+mass.
 
 | Reference | $G_0$ | $\gamma_1$ | $\gamma_2$ | $\gamma_3$ |
 |---|---|---|---|---|
 | Parkinson, Cole & Helly (2008) | 0.57 | 0.38 | −0.01 | 0 |
 | Benson (2017) | 0.6353 | 0.1761 | 0.0411 | 0 |
 | Delos, Ahvazi & Benson (2026) | 1.14 | −0.33 | 0.059 | 0.65 |
+| Arborist's default | 0.943 | −0.158 | 0.0488 | 0.202 |
+
+```python
+from arborist import ParkinsonParams
+benson17 = ParkinsonParams(G0=0.6353, gamma1=0.1761, gamma2=0.0411, gamma3=0.0)
+tree = grow_tree(cosmology, 1e12, resolution=resolution, params=benson17)
+```
+
+The defaults are the values in SatGen's code, where they are labelled
+"Benson+21". No publication with them has been found (the SatGen papers use the
+Benson 2017 values), so name a published set in a paper. {doc}`resolution` says
+what each was fitted to.
 
 ## Concentrations: `ConcentrationConfig`
 
@@ -93,12 +104,12 @@ same set of subhalos**; only the concentrations (and the infall orbits,
 which depend on the parent's concentration) differ. That isolates the
 effect of the concentration model, e.g. for assembly-bias studies.
 
-Arborist uses Bryan & Norman virial masses throughout. Correa+15 is solved
+Arborist uses Bryan & Norman (1998) virial masses throughout. Correa+15 is solved
 in $M_{200c}$ and converted with the NFW profile of the solution; Ludlow+16
 is solved directly with $\Delta_{\rm vir}$, as SatGen did. Against
 Correa's own code (COMMAH) Arborist agrees to about 1 %, and against
 Colossus's implementation of Ludlow+16 to about 1–2 % when both use
-$M_{200c}$ (see `tests/test_concentration.py`).
+$M_{200c}$.
 
 ## Evolution physics: `PhysicsConfig`
 
@@ -111,13 +122,13 @@ physics = PhysicsConfig.satgen()          # SatGen's choices
 
 | Field | Default | Meaning |
 |---|---|---|
-| `beta_DF` | 0.75 | Prefactor of the Coulomb logarithm in dynamical friction; 0.75 is the value SatGen (Jiang et al. 2021) uses in production. |
-| `A_tidal` | 0.55 | Normalization of the stripping rate $\alpha$ when `alpha_mode="conc"`. |
+| `beta_DF` | 0.75 | Prefactor $\beta_{\rm DF}$ of the Coulomb logarithm in dynamical friction. 0.75 is the calibration of Green, van den Bosch & Jiang (2021); 1 is the standard Chandrasekhar value. |
+| `A_tidal` | 0.55 | Normalization of the stripping efficiency $\alpha$ when `alpha_mode="conc"`: its value for $c_{\rm sub}=2\,c_{\rm host}$. 0.55 is the calibration of Green, van den Bosch & Jiang (2021). |
 | `alpha_mode` | `"conc"` | `"conc"`: $\alpha$ from the host and subhalo concentrations; `"fixed"`: use `alpha_fixed`. |
-| `alpha_fixed` | 0.55 | Stripping rate when `alpha_mode="fixed"`. |
+| `alpha_fixed` | 0.55 | Stripping efficiency when `alpha_mode="fixed"`. |
 | `merger_crit` | −2 | A subhalo merges when its distance and relative speed are both below $10^{\rm merger\_crit}$ of its host's $r_{\max}$ and $V_{\max}$. `-inf` switches merging off. |
 | `coulomb_log_floor` | 0 | Lower bound on $\ln(M_{\rm host}/m)$, so a subhalo heavier than its host is not *accelerated* by friction. `None` leaves it unclamped (SatGen). |
-| `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). |
+| `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). The random release of subhalos outside their host's tidal radius ({doc}`evolving`) happens either way. |
 | `tidal_radius_choice` | `"King62"` | Only King (1962) is implemented. |
 
 ## Seeds

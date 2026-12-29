@@ -133,17 +133,17 @@ def plot_orbits(tree, subhalos=None, n: int = 4, axes=None):
         ax_xy.add_patch(circle)
         lim = 1.15 * np.abs(np.r_[u, v]).max()
         ax_xy.set(xlim=(-lim, lim), ylim=(-lim, lim), aspect="equal",
-                  xlabel=r"in-plane $x$ [kpc/$h$]", ylabel=r"in-plane $y$ [kpc/$h$]")
+                  xlabel=r"in-plane $x$ [$h^{-1}{\rm kpc}$]", ylabel=r"in-plane $y$ [$h^{-1}{\rm kpc}$]")
 
         ax_r.plot(t[iz], r, color="k", lw=1)
         peri = np.flatnonzero((r[1:-1] < r[:-2]) & (r[1:-1] < r[2:])) + 1
         ax_r.plot(t[iz][peri], r[peri], "v", color="C0", ms=6,
                   label=f"pericentres ({len(peri)})")
-        ax_r.plot(t, rvir, ls="--", color="0.5", lw=0.8, label=r"$r_{\rm vir}$ of the host")
+        ax_r.plot(t, rvir, ls="--", color="0.5", lw=0.8, label=r"$R_{\rm vir}$ of the host")
         ax_r.set_xlim(t[iz[0]], t.max())
         ax_r.set_ylim(0, 1.1 * max(r.max(), rvir[iz].max()))
-        ax_r.set(xlabel="cosmic time [Gyr]", ylabel=r"$r$ [kpc/$h$]")
-        ax_r.set_title(rf"$m_{{\rm acc}}={latex_sci(s.accretion_mass)}\,M_\odot/h$, "
+        ax_r.set(xlabel="cosmic time [Gyr]", ylabel=r"$r$ [$h^{-1}{\rm kpc}$]")
+        ax_r.set_title(rf"$m_{{\rm acc}}={latex_sci(s.accretion_mass)}\,h^{{-1}}{{\rm M}}_\odot$, "
                        rf"$z_{{\rm acc}}={s.accretion_redshift:.2f}$, "
                        f"{s.status.name.lower()}", fontsize=11)
         ax_r.legend(loc="upper right", fontsize=10, frameon=False)
@@ -423,12 +423,12 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
             ax.set_xlim(-scale, scale)
             ax.set_ylim(-scale, scale)
             ax.set_aspect("equal")
-            ax.set_xlabel("X [kpc/h] (host frame)")
-            ax.set_ylabel("Y [kpc/h] (host frame)")
+            ax.set_xlabel(r"X [$h^{-1}{\rm kpc}$] (host frame)")
+            ax.set_ylabel(r"Y [$h^{-1}{\rm kpc}$] (host frame)")
             z_here = float(z_grid[iz])
             t_here = float(t_grid[iz])
             ax.set_title(
-                f"z={z_here:.2f}  (log$_{{10}}$(1+z)={np.log10(1 + z_here):.2f}),  "
+                f"z={z_here:.2f}  (log(1+z)={np.log10(1 + z_here):.2f}),  "
                 f"t={t_here:.2f} Gyr" + "\n" + f"{len(entries)} subhalos in the host"
             )
             ax.legend(loc="upper right", fontsize=8)

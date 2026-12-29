@@ -33,7 +33,7 @@
 <rect x="46" y="370" width="280" height="92" rx="10" fill="#eef3fb" stroke="#3b6db3" stroke-width="1.8"/>
 <text x="62" y="398" class="h" text-anchor="start">ParkinsonParams</text>
 <text x="62" y="419" class="t" text-anchor="start">G0, γ1, γ2, γ3</text>
-<text x="62" y="438" class="s" text-anchor="start">Benson+21 calibration (default)</text>
+<text x="62" y="438" class="s" text-anchor="start">merger-tree calibration</text>
 <rect x="46" y="480" width="280" height="94" rx="10" fill="#eef3fb" stroke="#3b6db3" stroke-width="1.8"/>
 <text x="62" y="508" class="h" text-anchor="start">ConcentrationConfig</text>
 <text x="62" y="529" class="t" text-anchor="start">Zhao+09 (default), Correa+15,</text>

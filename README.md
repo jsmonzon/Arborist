@@ -22,11 +22,11 @@ same physics.
 git clone https://github.com/jsmonzon/Arborist.git
 cd Arborist
 pip install -e .
-pytest tests                 # optional install check (~1 min): pip install -e ".[dev]" first
+pytest tests                 # optional install check (~1 min)
 ```
 
-Plotting and movies (matplotlib, imageio, ffmpeg) come with the standard
-install. Extras: `docs` (Sphinx), `dev` (tests).
+Everything comes with the standard install, including plotting, movies, tests and
+the docs tools.
 
 ## Quickstart
 
@@ -58,17 +58,20 @@ visualizing, constrained trees, movies) and `tutorial_notebooks/single_tree.py`.
 Implemented, tested and validated against SatGen's own code:
 
 - cosmology (Colossus), NFW and Green & van den Bosch (2019) profiles;
-- tree growth (Parkinson+08 with the Benson+21 calibration, Zhao+09
-  concentrations, Li+20 infall orbits);
+- tree growth (Parkinson+08 with any published calibration of its constants,
+  Zhao+09, Correa+15 or Ludlow+16 concentrations, Li+20 infall orbits);
 - evolution: King (1962) tidal stripping, dynamical friction, releases,
   merging, disruption, artificial-disruption flags; batched and compiled,
   stepping only the subhalos that still matter; a Milky-Way tree at a leaf
-  mass of 1e-4 of the host takes ~8 s on one core, and the 1e-6 reference
+  mass of 1e-4 of the host takes ~5 s on one core, and the 1e-6 reference
   cluster (156,039 subhalos) about an hour (see the "Resolution and cost"
   page); hosts are spherical (no disc yet);
-- HDF5 output (the full tree, and the flat `Canopy` file of the population
-  at one snapshot), multiprocessing, plotting, surface-density maps and
+- compressed HDF5 output in single or double precision (the full tree, and the
+  flat `Canopy` file of the population at one snapshot), multiprocessing, plotting, surface-density maps and
   movies.
+
+In progress: a comparison with the Symphony Milky-Way simulations
+(`projects/symphony_calibration`), to choose the default merger-tree calibration.
 
 Not yet implemented: baryons (`arborist.baryons.BaryonModel` is an
 interface only) and non-spherical host potentials. Planned: the

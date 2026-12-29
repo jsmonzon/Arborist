@@ -108,9 +108,7 @@ def plot_merger_tree(tree, z: Optional[float] = None, ax=None, max_order_colored
 
     def assign_pos(node, x):
         if node in included_set:
-            # log10(1+z), not raw z, per this project's convention that
-            # any plot with redshift as an axis uses log10(1+z) unless
-            # told otherwise -- host sits at log10(1+0) = 0.
+            # log(1+z), as in every plot against redshift; the host sits at 0.
             y = 0.0 if node is tree.host else np.log10(1.0 + node.accretion_redshift)
             pos[node] = (x, y)
         children = [c for c in tree.graph.successors(node) if c in path_relevant]
@@ -180,7 +178,8 @@ def plot_merger_tree(tree, z: Optional[float] = None, ax=None, max_order_colored
     cbar.set_label("order (0 = host)")
 
     ax.set_xlabel("(arbitrary horizontal spacing)")
-    ax.set_ylabel(r"$\log_{10}(1+z_{\rm acc})$")
+    ax.set_ylabel(r"$\log(1+z_{\rm acc})$")
+    ax.tick_params(left=True, labelleft=True)      # networkx hides the labels
     ax.set_title(
         f"{len(nodes) - 1} subhalos accreted by z={z_cut:.2f}"
         if z is not None else f"{len(nodes) - 1} subhalos (full tree)"

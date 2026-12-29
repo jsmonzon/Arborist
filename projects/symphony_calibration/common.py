@@ -13,10 +13,14 @@ of every tree next to it:
     <output_dir>/<set>/canopy/host_07_tree_00012.h5     its z=0 canopy
 
     Forest.load("<output_dir>/parkinson08", pattern="host_07_*.h5")
+
+The runs with other evolution parameters are forests too, for example
+<output_dir>/evolution/parkinson08/A_tidal_0.45/.
 """
 
 from __future__ import annotations
 
+import itertools
 import os
 from pathlib import Path
 
@@ -42,6 +46,37 @@ def linspace(spec: dict) -> np.ndarray:
 
 def targets_path(params: dict) -> Path:
     return Path(params["output_dir"]) / "targets.h5"
+
+
+def evolution_runs(params: dict) -> dict:
+    """{run name: evolution settings} for the `evolution_runs` section of
+    params.yaml. A run with the settings of the set itself is left out:
+    those trees exist already."""
+    spec = params["evolution_runs"]
+    if not spec["trees_from"]:
+        return {}
+    grid = spec.get("grid") or {}
+    changes = [{key: value} for key, values in (spec.get("vary") or {}).items() for value in values]
+    changes += [dict(zip(grid, values)) for values in itertools.product(*grid.values())] if grid else []
+    runs = {}
+    for change in changes:
+        settings = {**params["evolution"], **change}
+        if settings != params["evolution"]:
+            name = "_".join(f"{key}_{value}" for key, value in change.items())
+            runs[f"evolution/{spec['trees_from']}/{name}"] = settings
+    return runs
+
+
+def save_tree(tree, path: Path, precision: str):
+    """Save a full tree and its z=0 canopy; returns the canopy. Each file
+    gets its name only once it is complete, the tree last."""
+    canopy = tree.canopy()
+    for item, target in ((canopy, canopy_path(path)), (tree, path)):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        part = target.with_suffix(".part")
+        item.save(str(part), precision=precision)
+        os.replace(part, target)
+    return canopy
 
 
 def tree_path(params: dict, name: str, host: int, j: int) -> Path:

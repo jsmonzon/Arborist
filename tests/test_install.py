@@ -119,6 +119,35 @@ def test_save_load_and_canopy(tree, tmp_path, precision, rtol):
     np.testing.assert_array_equal(loaded["dynamical_order"], alive["dynamical_order"])
 
 
+def test_evolving_a_loaded_tree_again(tree, tmp_path):
+    """A tree read from a file can be evolved again, with other physics and
+    then with the original settings; the second gives the original back."""
+    h5py = pytest.importorskip("h5py")
+    tree.save(tmp_path / "a.h5", precision="double")
+    again = Tree.load(tmp_path / "a.h5")
+    again.evolve(PhysicsConfig(A_tidal=0.8, merger_crit=-1.0), seed=1, ad_seed=2)
+    again.evolve(tree.physics_config, seed=tree.evolve_seed, ad_seed=tree.ad_seed)
+    again.save(tmp_path / "b.h5", precision="double")
+    with h5py.File(tmp_path / "a.h5") as a, h5py.File(tmp_path / "b.h5") as b:
+        names = []
+        a.visititems(lambda name, item: names.append(name) if isinstance(item, h5py.Dataset) else None)
+        assert len(names) > 30
+        for name in names:
+            np.testing.assert_array_equal(a[name][()], b[name][()], err_msg=name)
+
+
+def test_mass_function(tree):
+    """dN/dlog m adds up to the number of subhalos, and agrees with N(>m)."""
+    canopy = tree.canopy()
+    m, dn = canopy.mass_function()
+    np.testing.assert_allclose(np.sum(dn) * np.log10(m[1] / m[0]), len(tree))
+    edges = np.logspace(12, 15, 13)
+    m, dn = canopy.mass_function(edges)
+    _, above = canopy.mass_function(edges, cumulative=True)
+    np.testing.assert_allclose(dn * np.diff(np.log10(edges)), -np.diff(above))
+    assert len(canopy.mass_function(8)[0]) == 8
+
+
 def test_every_plot(tree, tmp_path):
     alive = tree.canopy(status=Status.SURVIVING)
     sub = max((s for s in tree.subhalos if s.status is Status.SURVIVING),
@@ -129,6 +158,8 @@ def test_every_plot(tree, tmp_path):
         viz.plot_unevolved_shmf(tree)
         viz.plot_mass_function(alive, mass="bound")
         viz.plot_radial_distribution(alive)
+        viz.plot_radial_distribution(alive, normalized=True)
+        viz.plot_mass_function(alive, relative=False, cumulative=True)
         viz.plot_host_mah(tree)
         viz.plot_host_growth(tree)
         viz.plot_host_growth(tree, normalized=True)

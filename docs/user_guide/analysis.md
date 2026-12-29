@@ -29,10 +29,19 @@ viz.plot_mass_function(alive, mass="bound")
 | profiles | `plot_density_profile`, `plot_circular_velocity` | potential |
 | movies | `animate_accretion`, `animate_surface_density` | evolved tree |
 
-Every mass function in these docs is the same plot: the cumulative number
-$N(>m)$ against $m/M_{\rm host}$, of accretion mass for the unevolved
-function (every subhalo ever accreted) and of bound mass for the evolved
-one. Masses are inclusive (see {doc}`concepts`).
+The plots share three conventions (defined in {doc}`concepts`; $\log$ is base 10):
+
+- **Mass functions** are ${\rm d}N/{\rm d}\log m$ against $\log(m/M_{\rm host})$: of
+  accretion mass for the unevolved function (every subhalo ever accreted), and of
+  bound mass for the evolved one (the survivors). `relative=False` puts
+  $m$ in $h^{-1}M_\odot$ on the axis, `cumulative=True` gives $N(>m)$.
+- **Radial distributions** are $N(<r/R_{\rm vir})$, the number of survivors within
+  each radius. `normalized=True` divides by the number within $R_{\rm vir}$ and
+  adds the host's own mass profile.
+- **Histories** are drawn against $\log(1+z)$, from the tree's final redshift on the
+  left back in time.
+
+Masses are inclusive (see {doc}`concepts`).
 
 The figures on this page show the docs' reference halo, a cluster with
 $M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ (Bolshoi-Planck,
@@ -47,7 +56,7 @@ $10^{-3}M_{\rm vir}$ (a couple of hundred subhalos).
 ```python
 viz.plot_merger_tree(tree)          # every subhalo by accretion redshift, coloured by order
 viz.plot_merger_tree(tree, z=2)     # only what had been accreted by z = 2
-viz.plot_unevolved_shmf(tree)       # N(>m_acc) against m_acc / M_host
+viz.plot_unevolved_shmf(tree)       # dN/dlog m_acc against log(m_acc / M_host)
 ```
 
 ```{image} ../_static/analysis/draw.png
@@ -62,10 +71,10 @@ viz.plot_unevolved_shmf(tree)       # N(>m_acc) against m_acc / M_host
 ## Histories
 
 ```python
-viz.plot_host_mah(tree)             # host Vmax, mass and concentration over time
+viz.plot_host_mah(tree)             # host Vmax, mass and concentration
 viz.plot_branch_growth(tree)        # the host and its 5 largest branches before infall
 viz.plot_host_growth(tree)          # all accreted, inside R_vir only, and the smooth host (evolved trees)
-viz.plot_host_growth(tree, normalized=True)   # the same, as M_vir(z) / M_vir(z_final)
+viz.plot_host_growth(tree, normalized=True)   # the same, as M(z) / M_0
 
 from arborist.io import rings       # the numbers behind them
 z, m = rings.host_growth_track(tree)
@@ -95,7 +104,7 @@ snapshot gives the same curve.
 :width: 49%
 ```
 ```{image} ../_static/analysis/host_growth_normalized.png
-:alt: The same histories divided by the host's final mass.
+:alt: The same histories as M(z)/M_0.
 :width: 49%
 ```
 
@@ -105,7 +114,7 @@ substructure, is the host's mass minus the bound masses of the subhalos
 orbiting it directly at each snapshot; their own subhalos are already in
 those masses. A subhalo released from its host counts as direct from then
 on. The bottom panel shows the fractions of the host's mass outside
-R_vir and in subhalos.
+$R_{\rm vir}$ and in subhalos.
 
 ## One subhalo
 
@@ -134,15 +143,15 @@ from arborist import Canopy, Status
 
 alive = tree.canopy(status=Status.SURVIVING) # only those alive at z0
 alive["bound_mass"], alive["position"], alive["r"]
-alive.mass_function(np.logspace(9, 15, 30), mass="bound")   # N(>m); or mass="accretion"
+m, dn = alive.mass_function(np.logspace(9.5, 15, 23), mass="bound")   # dN/dlog m, or cumulative=True
 inner = alive.select(alive["r"] < 100.0)     # any cut gives a smaller canopy
 tree.canopy(z=1.0)                           # the population at z = 1
 
 alive.save("tree_canopy.h5")                 # one flat, fast-loading file
 alive = Canopy.load("tree_canopy.h5")        # later, without the tree
 
-ax = viz.plot_mass_function(tree, mass="accretion", label="accretion mass (unevolved)")
-viz.plot_mass_function(alive, mass="bound", ax=ax, label="bound mass at z0 (evolved)")
+ax = viz.plot_mass_function(tree, mass="accretion", label="unevolved")
+viz.plot_mass_function(alive, mass="bound", ax=ax, label="evolved")
 viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 ```
 
@@ -151,7 +160,7 @@ viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 :width: 48%
 ```
 ```{image} ../_static/analysis/radial_distribution.png
-:alt: Cumulative radial distribution of surviving subhalos above three mass cuts.
+:alt: Number of surviving subhalos within each radius, above three mass cuts.
 :width: 48%
 ```
 

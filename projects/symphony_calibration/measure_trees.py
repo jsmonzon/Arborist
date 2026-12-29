@@ -3,8 +3,8 @@ Measure the curves of the comparison figures from the full trees.
 
     python measure_trees.py       # every tree that is not measured yet
 
-Writes one file, <output_dir>/measurements.h5: for each parameter set, one
-row per tree. It does for Arborist what targets.h5 does for Symphony, and
+Writes one file, <output_dir>/measurements.h5: for each parameter set, and each
+run of run_evolution.py, one row per tree. It does for Arborist what targets.h5 does for Symphony, and
 can always be remade from the trees. Per tree:
 
 - `shmf` (region, k, mass bin): number of subhalos at z=0, inside R_vir
@@ -35,7 +35,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from common import finished_trees, linspace, load_params, read_hosts
+from common import evolution_runs, finished_trees, linspace, load_params, read_hosts
 
 N_K = 3                                                     # k = 1, 2, 3+
 
@@ -121,9 +121,11 @@ def main():
         for name, value in (("mass_edges", mass_edges(m_p)), ("radii", RADII), ("z_grid", linspace(params["analysis"]["z_grid"]))):
             if name not in f:
                 f[name] = value
-        for name in params["sets"]:
+        for name in [*params["sets"], *evolution_runs(params)]:
             done = set(f[name]["tree"].asstr()[()]) if name in f else set()
             paths = [p for ps in finished_trees(params, name).values() for p in ps if p.name not in done]
+            if not done and not paths:
+                continue
             print(f"{name}: {len(done)} trees measured, {len(paths)} to do", flush=True)
             for start in range(0, len(paths), 320):          # written every 320 trees, so a stop loses little
                 batch, t0 = paths[start:start + 320], time.time()

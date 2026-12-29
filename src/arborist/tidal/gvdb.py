@@ -75,8 +75,9 @@ def alpha_from_concentration(host_concentration, subhalo_concentration, A_tidal=
     Green & van den Bosch (2019) density model already accounts for
     the stripped profile's evolution starting from that initial NFW.
 
-    `A_tidal` is the normalization (SatGen's hardcoded 0.55; see
-    `arborist.config.PhysicsConfig.A_tidal`).
+    `A_tidal` is the normalization, the value of alpha for
+    c_sub = 2 c_host; 0.55 is the calibration of Green, van den Bosch &
+    Jiang (2021), Eq. 11 (see `arborist.config.PhysicsConfig.A_tidal`).
     """
     return A_tidal * ((subhalo_concentration / host_concentration) / 2.0) ** (-1.0 / 3.0)
 

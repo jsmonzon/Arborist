@@ -17,7 +17,7 @@ Keep the disruption floor tied to the leaf mass (equal, or a fixed fraction
 of it) when you change resolution. A floor that does not move with the leaf
 mass makes the surviving population incomplete at the low-mass end, or
 evolves subhalos far below the mass at which branches were still being
-grown. Both are written as a fraction $\psi$ of the host mass below.
+grown. Both are written as a fraction $\psi$ of the host mass below ($\psi_{\rm res}$ in the SatGen papers).
 
 ## Cost
 
@@ -28,55 +28,71 @@ and 30 evolution steps per branch), so time follows the branch count:
 growth costs about 1.3 ms per branch on the reference machine, the same
 from $10^{-4}$ to $3\times10^{-6}$ (measured on a cluster host).
 
-| $\psi$ | branches | grow | evolve | save | total |
-|---|---|---|---|---|---|
-| $10^{-3}$ | ~180 | 0.25 s | 0.5 s | 0.25 s | ~1 s |
-| $10^{-4}$ | ~1 500 | 1.9 s | 3.1 s | 2.1 s | ~7 s |
+| $\psi$ | branches | grow | evolve |
+|---|---|---|---|
+| $10^{-3}$ | ~180 | 0.25 s | 0.5 s |
+| $10^{-4}$ | ~1 500 | 1.9 s | 3.1 s |
 
-for a $10^{12}\,M_\odot$ host (measured). A $1.8\times10^{15}\,M_\odot/h$
-cluster at the same $\psi$ has about the same number of branches. At
-$\psi=10^{-6}$ the reference cluster has 156,039 branches; on an older
-compute node it took 1,528 s to grow, 1,191 s to evolve and 760 s to save.
-Timings on a faster machine will be added here. Memory is
-about 65 kB per branch at peak (≈ 12 GB at $\psi = 10^{-6}$), and the tree
-file about 1.5 kB per branch (3 kB in double precision). The save times above
-were measured with an earlier file format; saving is now about 15 times faster. Run many trees as one tree per core
-({doc}`many_trees`); a single tree never uses more than one core.
+for a $10^{12}\,M_\odot$ host (measured); saving adds well under a second. A
+$1.8\times10^{15}\,M_\odot/h$ cluster at the same $\psi$ has about the same
+number of branches. On an older compute node, a Milky-Way host at a leaf mass of
+$2.8\times10^{7}\,M_\odot/h$ (about 4,200 branches) took 29 s to grow and 41 s
+to evolve, and the reference cluster at $\psi=10^{-6}$ (156,039 branches) 1,528 s
+and 1,191 s.
+
+Memory is about 65 kB per branch at peak (≈ 12 GB at $\psi = 10^{-6}$), and the
+tree file about 1.5 kB per branch (3 kB in double precision). Run many trees as
+one tree per core ({doc}`many_trees`); a single tree never uses more than one
+core.
 
 `ResolutionConfig.max_branches` (default $2\times10^{6}$) is a safety cap;
 raise it for hosts or resolutions beyond this table.
 
-The remaining costs, in order: the pericentre/apocentre integrals at
-termination and the
-per-subhalo bookkeeping inside each evolution step. For analysis of large
-trees, read the canopy file rather than the rings file ({doc}`output`).
+The remaining costs, in order: the pericentre and apocentre integrals at the end
+of each subhalo's life, and the per-subhalo bookkeeping inside each evolution
+step. For analysis of large trees, read the canopy file rather than the rings file
+({doc}`output`).
 
 ## Where the method is calibrated
 
 Arborist grows trees with the Parkinson, Cole & Helly (2008) algorithm, an
-extended Press–Schechter scheme whose progenitor mass function carries an
-empirical correction tuned to simulations. The original parameters were
-fitted to Millennium Simulation merger trees, whose smallest halos are
-around $10^{10}\,M_\odot$: for a Milky-Way-mass host that tests mass ratios
-only down to about $10^{-2}$. Arborist's default
-{class}`~arborist.config.ParkinsonParams` use the recalibration of Benson,
-Ludlow & Cole (2021), $(G_0,\gamma_1,\gamma_2,\gamma_3) = (0.943, -0.158,
-0.0488, 0.202)$, which adds the $\gamma_3$ term; check what mass ratios it
-was fitted to before relying on $\psi \ll 10^{-4}$.
+extended Press–Schechter scheme with an empirical correction to the merger rate,
+fitted to simulations. How far down in mass that fit is tested depends on
+which published calibration you use (values in {doc}`configuration`):
+
+- **Parkinson, Cole & Helly (2008)** fitted trees from the Millennium
+  Simulation, whose smallest halos are around $10^{10}\,M_\odot$. For a
+  Milky-Way-mass host that tests mass ratios only down to about $10^{-2}$.
+  Compared with higher-resolution simulations these values give too few low-mass
+  progenitors (Newton et al. 2025).
+- **Benson (2017)** refitted them to the MultiDark Planck simulation, using halos
+  above 300 particles and leaving out splashback halos.
+- **Delos, Ahvazi & Benson (2026)** fitted the form with $\gamma_3$ to MultiDark
+  Planck and the Caterpillar Milky-Way zoom-ins.
+- **Arborist's defaults**, $(0.943, -0.158, 0.0488, 0.202)$, are the values in
+  SatGen's code. We have not found a publication that gives them, so we cannot
+  say what they were fitted to. A comparison of the published sets with the
+  Symphony simulations (`projects/symphony_calibration`) will decide the default.
 
 At finer resolution:
 
 - **The tree.** Below the calibrated range the progenitor mass function is
-  an extrapolation. Studies that pushed the original parameters to low
-  masses found too few low-mass progenitors compared with simulations, and
-  refitted the parameters to higher-resolution simulations; the fitted
-  values differ substantially from the original ones.
+  an extrapolation.
 - **Concentrations.** Zhao+09, Correa+15 and Ludlow+16 diverge when
   extrapolated many decades below the host mass; at $\psi = 10^{-6}$ the
   choice of model sets the low-mass subhalos' stripping.
-- **Comparison with simulations.** A simulation resolves subhalos only
-  down to a few hundred particles. Compare above a common mass cut, in
-  peak or bound mass, never at the leaf mass.
+
+## Comparing with a simulation
+
+- **Compare above a common mass**, never at the leaf mass. Simulated subhalos
+  need more particles than it takes to find them: the mass functions of the
+  Symphony simulations are converged above about 300 particles in present-day
+  mass, and about 1,000 in peak mass (Nadler et al. 2023).
+- **Use the same absolute leaf mass for every tree**, whatever its host mass, for
+  example a fixed number of the simulation's particles. A leaf mass set as a
+  fraction of the host mass makes the completeness limit differ from host to host.
+- **Apply the same cuts to both**, in bound mass and in accretion (peak) mass,
+  and count the same splashback subhalos (see {doc}`concepts`).
 
 A resolution ladder (the same host at $\psi = 10^{-3}, 10^{-4}, 10^{-5},
 10^{-6}$) shows which statistics are converged for a given question.

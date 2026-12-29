@@ -89,14 +89,15 @@ import numpy as np
 
 alive = tree.canopy(status=Status.SURVIVING)   # the subhalos alive at z0, as arrays
 alive["bound_mass"], alive["r"]                # bound mass [Msun/h], distance [kpc/h]
-bins = np.logspace(12, 15, 30)
-M, N = alive.mass_function(bins, mass="bound") # cumulative N(>m) of the survivors
+bins = np.logspace(12, 15, 13)                 # 4 bins per dex
+m, dn = alive.mass_function(bins, mass="bound") # dN/dlog m of the survivors
 alive.save("my_tree_canopy.h5")                # flat file, loads in a blink
 
 import arborist.visualization as viz
 viz.use_style()                                # the Arborist figure style
 viz.plot_merger_tree(tree)                     # merger-tree diagram
-viz.plot_mass_function(alive, mass="bound")    # the survivors' mass function
+viz.plot_mass_function(alive, mass="bound")    # the same, as a figure
+viz.plot_radial_distribution(alive)            # N(<r/R_vir)
 viz.plot_subhalo_history(tree, viz.example_subhalo(tree))
 ```
 

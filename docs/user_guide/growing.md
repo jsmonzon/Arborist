@@ -8,9 +8,9 @@ tree = grow_tree(cosmology, target_mass=1e12, resolution=resolution,
 {func}`~arborist.grow.grow_tree` builds the tree in three parts.
 
 **Merger history.** Starting from the host's mass at `z0`, the extended
-Press–Schechter algorithm of Parkinson, Cole & Helly (2008), with the
-Benson, Ludlow & Cole (2021) calibration, splits each branch into
-progenitors going back in time. A branch stops when it drops below
+Press–Schechter algorithm of Parkinson, Cole & Helly (2008) splits each
+branch into progenitors going back in time. Its four constants are fitted to
+simulations; {doc}`configuration` lists the published values. A branch stops when it drops below
 `leaf_mass_resolution` or reaches `zmax`. Each progenitor that merges
 into a larger one becomes a {class}`~arborist.core.subhalo.Subhalo`.
 
@@ -61,7 +61,7 @@ tree and a tree never needs to be saved twice (unevolved and evolved). See
 Left: the reference cluster's merger tree at a leaf mass of
 $10^{-3}M_{\rm vir}$ (each subhalo at its accretion redshift, coloured by
 order). Right: its unevolved subhalo mass function at $10^{-6}M_{\rm vir}$,
-the cumulative number of subhalos above each accretion mass.
+the number of subhalos per dex in accretion mass.
 
 ## Inspecting an unevolved tree
 

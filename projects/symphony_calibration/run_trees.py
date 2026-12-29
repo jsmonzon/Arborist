@@ -20,7 +20,6 @@ import argparse
 import functools
 import gc
 import logging
-import os
 import shutil
 import signal
 import time
@@ -29,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from common import canopy_path, load_params, read_hosts, tree_path
+from common import load_params, read_hosts, save_tree, tree_path
 
 GB_PER_TREE = {"single": 0.0067, "double": 0.014}      # rings file and canopy, at 100 particles
 
@@ -77,12 +76,7 @@ def run_tree(job: Job) -> tuple:
             concentration=ConcentrationConfig(model=p["concentration"]))
         tree.evolve(PhysicsConfig(**p["evolution"]), seed=seeds["evolve"] + offset,
                     ad_seed=seeds["artificial_disruption"] + offset)
-        canopy = tree.canopy()
-        for item, path in ((canopy, canopy_path(job.path)), (tree, job.path)):   # the tree last
-            path.parent.mkdir(parents=True, exist_ok=True)
-            part = path.with_suffix(".part")
-            item.save(str(part), precision=p["precision"])
-            os.replace(part, path)
+        canopy = save_tree(tree, job.path, p["precision"])
     finally:
         signal.alarm(0)
     result = len(tree), float(np.nanmax(canopy["r"], initial=0.0) / canopy.host_rvir)

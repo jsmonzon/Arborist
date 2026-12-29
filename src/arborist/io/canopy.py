@@ -188,38 +188,54 @@ class Canopy:
         """Tree order (1 = direct host accretion) of every subhalo."""
         return self._data["order"]
 
-    def mass_function(self, bins=None, mass: str = "accretion"):
+    def mass_function(self, bins=None, mass: str = "accretion", cumulative: bool = False):
         """
-        The cumulative subhalo mass function N(>M).
+        The subhalo mass function: dN/dlog m, the number of subhalos per
+        dex in mass, or the cumulative N(>m).
 
         Parameters
         ----------
         bins : None, int, or array-like, optional
-            `None` (default): every subhalo's own mass, sorted ascending,
-            as the M values (the full empirical distribution). An int:
-            that many log-spaced edges. An array: your own edges.
+            Bin edges [Msun/h], or their number (log-spaced between the
+            smallest and largest mass). None (default): bins of 0.25 dex;
+            for the cumulative function, every subhalo's own mass.
         mass : {"accretion", "bound"}
-            Which mass to count. "bound" needs an evolved tree; subhalos
-            not alive at the snapshot have no bound mass and are skipped.
+            Which mass to count. "accretion" gives the unevolved mass
+            function, "bound" the evolved one, which needs an evolved tree;
+            subhalos not alive at the snapshot have no bound mass and are
+            skipped.
+        cumulative : bool
+            Return N(>m) instead of dN/dlog m.
 
         Returns
         -------
-        (M, N) : ndarray, ndarray
-            `N[i]` is the number of subhalos with mass greater than `M[i]`.
+        (m, dn) : ndarray, ndarray
+            Bin centres [Msun/h] (the middle in log m) and dN/dlog10 m; or,
+            if `cumulative`, masses and the number of subhalos above each.
         """
         key = {"accretion": "accretion_mass", "bound": "bound_mass"}[mass]
         if key not in self._data:
             raise RuntimeError(f"mass={mass!r} needs an evolved tree")
         masses = self._data[key]
-        masses = masses[np.isfinite(masses) & (masses > 0)]
-        if bins is None:
-            M = np.sort(masses)
+        masses = np.sort(masses[np.isfinite(masses) & (masses > 0)])
+        if bins is None and cumulative:
+            edges = masses
+        elif bins is None:
+            low, high = np.log10(masses[0]), np.log10(masses[-1])
+            edges = 10 ** (low + 0.25 * np.arange(int((high - low) / 0.25) + 2))
         elif np.ndim(bins) == 0:
-            M = np.logspace(np.log10(masses.min()), np.log10(masses.max()), int(bins))
+            edges = np.logspace(np.log10(masses[0]), np.log10(masses[-1]), int(bins) + (not cumulative))
         else:
-            M = np.asarray(bins, dtype=float)
-        N = np.array([(masses > m).sum() for m in M])
-        return M, N
+            edges = np.asarray(bins, dtype=float)
+        if bins is None or np.ndim(bins) == 0:            # no subhalo lost to rounding of the end edges
+            edges[0], edges[-1] = masses[0], max(edges[-1], masses[-1])
+        above = len(masses) - np.searchsorted(masses, edges, side="right")
+        if cumulative:
+            return edges, above
+        # searchsorted on the left, so that a mass on an edge is in the bin above it
+        counts = np.diff(np.searchsorted(masses, edges, side="left"))
+        counts[-1] += np.sum(masses == edges[-1])
+        return np.sqrt(edges[1:] * edges[:-1]), counts / np.diff(np.log10(edges))
 
     def table(self) -> List[CanopyRow]:
         """One `CanopyRow` per subhalo (the main columns, as objects)."""

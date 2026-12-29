@@ -9,13 +9,10 @@ Mvir = 1.8e15 Msun/h at z0 = 0.439 in Bolshoi-Planck, default physics.
 
 * Population figures (host growth, mass functions, radial distribution, one
   subhalo's history, the surface-density map) come from the saved 1e-6 run
-  (156,039 subhalos). Loading it takes ~4 minutes and ~2 GB of memory.
+  (156,039 subhalos). Loading it takes about 10 s and 2 GB of memory.
 * The merger-tree diagram (``plot_merger_tree``) would be unreadable at
   1e-6, so it uses the same host grown here at psi = 1e-3 (a few hundred
   subhalos, seconds).
-
-A pickle of the loaded 1e-6 tree (``.pkl``) is accepted too, to skip the
-slow load when remaking figures.
 """
 import os
 import sys
@@ -67,14 +64,7 @@ save(fig, "draw.png")
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 path = args[0] if args else DEFAULT_RUN
 t0 = time.perf_counter()
-if path.endswith(".pkl"):
-    import pickle
-
-    sys.setrecursionlimit(100000)
-    with open(path, "rb") as f:
-        tree = pickle.load(f)
-else:
-    tree = Tree.load(path)
+tree = Tree.load(path)
 print(f"loaded {len(tree)} subhalos in {time.perf_counter() - t0:.0f} s", flush=True)
 M = tree.host.z0_mass
 
@@ -99,10 +89,11 @@ save(np.atleast_1d(axes).ravel()[0].figure, "subhalo_properties.png")
 
 alive = tree.canopy(status=Status.SURVIVING)
 ax = viz.plot_mass_function(tree, mass="accretion", color="k",
-                            label=f"accretion mass, all {len(tree):,} (unevolved)")
+                            label=f"unevolved: accretion mass, all {len(tree):,}")
 viz.plot_mass_function(alive, mass="bound", ax=ax, color="C3",
-                       label=rf"bound mass, {len(alive):,} alive at $z={Z0}$")
-ax.legend(frameon=False, loc="lower left")
+                       label=rf"evolved: bound mass, {len(alive):,} at $z={Z0}$")
+ax.set_ylim(top=3e6)
+ax.legend(frameon=False, loc="upper right", fontsize=10)
 save(ax.figure, "mass_functions.png")
 
 ax = viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))

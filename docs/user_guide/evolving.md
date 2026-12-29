@@ -5,8 +5,8 @@ tree.evolve(physics=PhysicsConfig())
 ```
 
 {func}`~arborist.evolve.evolve_tree` steps every subhalo from its accretion
-to the end of the host's time grid. It is a step-for-step port of SatGen's
-production loop (`jsm_SubEvo.py`).
+to the end of the host's time grid. The steps are those of SatGen (Jiang et
+al. 2021; Green, van den Bosch & Jiang 2021).
 
 ## One step
 
@@ -23,15 +23,29 @@ parent before child:
    the start of the step.
 3. **Tidal stripping.** The King (1962) tidal radius $l_t$ is found at the
    subhalo's position, and the bound mass drops by
-   $$\Delta m = \alpha\,[m - m(<l_t)]\,\frac{\Delta t}{t_{\rm dyn}}$$
-   where $t_{\rm dyn}$ is the host's dynamical time at that radius and
-   $\alpha$ depends on the host and subhalo concentrations (as in SatGen,
-   Jiang et al. 2021). The new mass is floored at the disruption
-   mass.
+
+   $$
+   \Delta m = \alpha\,[m - m(<l_t)]\,\frac{\Delta t}{t_{\rm dyn}(r)},\qquad
+   t_{\rm dyn}(r) = \sqrt{\frac{3\pi}{16\,G\,\bar\rho_{\rm host}(<r)}},
+   $$
+
+   with the stripping efficiency (Green, van den Bosch & Jiang 2021)
+
+   $$
+   \alpha = A_{\rm tidal}
+   \left(\frac{c_{\rm sub}/c_{\rm host}}{2}\right)^{-1/3},
+   $$
+
+   where $c_{\rm sub}$ is the subhalo's concentration at accretion and
+   $c_{\rm host}$ the current one of its host. $A_{\rm tidal}=0.55$ was
+   calibrated on the DASH simulations. The new mass is floored at the
+   disruption mass.
 4. **Orbit.** If the subhalo survives, its orbit is integrated over
    $\Delta t$ in the host potential, frozen for the step, under gravity and
    Chandrasekhar (1943) dynamical friction computed with the mass from the
-   start of the step. If it is disrupted, its orbit stops (internally it is
+   start of the step. The Coulomb logarithm is
+   $\beta_{\rm DF}\ln(M_{\rm host}/m)$; $\beta_{\rm DF}=0.75$ was calibrated on
+   the Bolshoi simulation (Green, van den Bosch & Jiang 2021). If it is disrupted, its orbit stops (internally it is
    parked at SatGen's placeholder position, so everything downstream
    behaves as in SatGen), and the saved row of that step has NaN position
    and velocity.
@@ -102,15 +116,20 @@ planned together with the rest of the baryonic physics, not yet available.
 
 ## One history, different physics
 
-Because a grown tree can be rebuilt from its seed, the same merger history
-can be evolved with different physics:
+`evolve` always starts again from accretion, so one merger history can be
+evolved any number of times, also when the tree is read from a file. There is
+no need to grow it again:
 
 ```python
+tree = Tree.load("tree.h5")
 for beta in (0.5, 0.75, 1.0):
-    t = tree.regrow()
-    t.evolve(physics=PhysicsConfig(beta_DF=beta))
-    t.save(f"tree_beta{beta}.h5")
+    tree.evolve(physics=PhysicsConfig(beta_DF=beta), seed=1, ad_seed=2)
+    tree.save(f"tree_beta{beta}.h5")
 ```
+
+The same seeds in every run leave the physics as the only difference. From a
+double-precision file the result is identical to evolving the original tree;
+from a single-precision file, masses differ by a few parts in $10^{6}$.
 
 Seeds and reproducibility are described in {ref}`reproducibility`.
 
@@ -126,7 +145,7 @@ Seeds and reproducibility are described in {ref}`reproducibility`.
 ```
 
 Left: the reference cluster's subhalo mass function at $10^{-6}M_{\rm vir}$,
-before (accretion mass, every subhalo ever accreted) and after evolution
+unevolved (accretion mass, every subhalo ever accreted) and evolved
 (bound mass of the survivors at $z_0$). Right: one subhalo that fell in as a
 sub-subhalo, was released to the host, and lost most of its mass
 ({func}`~arborist.visualization.histories.example_subhalo`).

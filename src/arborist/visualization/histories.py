@@ -2,7 +2,7 @@
 arborist.visualization.histories
 =================================
 
-Histories against log10(1+z), present on the right:
+Histories against log(1+z), base 10, from the present (left) back in time:
 
 - `plot_host_mah`: the host's V_max, mass and concentration;
 - `plot_host_growth`: the host's mass with and without the subhalos
@@ -29,8 +29,7 @@ from arborist.io.rings import (direct_subhalo_mass, host_growth_track, splashbac
 def plot_host_mah(tree, ax=None):
     """
     Plot the host's own mass-accretion history: two panels sharing
-    a log10(1+z) x-axis (this project's convention for any plot
-    with redshift as an axis -- see `plot_merger_tree`). Top panel:
+    a log(1+z) x-axis, the present on the left. Top panel:
     Vmax(z), rebuilt fresh from `Host.potential_at(z)` at every
     sampled redshift (not cached -- matches that method's own
     "no persistent state" design). Bottom panel: host virial mass,
@@ -88,9 +87,9 @@ def plot_host_mah(tree, ax=None):
 
     axes[1].plot(log1pz, mass, color="k", label=r"$M_{\rm h}$")
     axes[1].axhline(tree.host.z0_mass, color="grey", ls="-.", lw=0.8, alpha=0.5)
-    axes[1].set_ylabel(r"$M_{\rm h}$ [$M_\odot/h$]")
+    axes[1].set_ylabel(r"$M_{\rm h}$ [$h^{-1}{\rm M}_\odot$]")
     axes[1].set_yscale("log")
-    axes[1].set_xlabel(r"$\log_{10}(1+z)$")
+    axes[1].set_xlabel(r"$\log(1+z)$")
 
     if conc is not None and len(conc):
         ax_c = axes[1].twinx()
@@ -105,17 +104,12 @@ def plot_host_mah(tree, ax=None):
         # that, so it has to be done here instead).
         lines = [ln for ln in (axes[1].get_lines() + ax_c.get_lines())
                  if not ln.get_label().startswith("_")]
-        axes[1].legend(lines, [ln.get_label() for ln in lines], loc="upper left", frameon=False)
+        axes[1].legend(lines, [ln.get_label() for ln in lines], loc="upper right", frameon=False)
     else:
-        axes[1].legend(loc="upper left", frameon=False)
+        axes[1].legend(loc="upper right", frameon=False)
 
-    # log10(1+z) increases going BACK in time, so a plain axis would
-    # read right-to-left chronologically -- invert so time flows
-    # left (early) -> right (z=0, present), matching the reading
-    # direction `plot_merger_tree` already establishes for this same
-    # axis convention (there: host/present at the bottom).
-    for a in axes:  # set, not toggled: the axes may share x
-        a.set_xlim(log1pz.max(), log1pz.min())
+    for a in axes:
+        a.set_xlim(log1pz.min(), log1pz.max())
 
     return axes
 
@@ -123,14 +117,12 @@ def plot_host_mah(tree, ax=None):
 def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
     """
     Plot one subhalo's own history across four panels sharing a
-    log10(1+z) x-axis (this project's redshift-axis convention --
-    see `plot_merger_tree`): mass (the combined `full_mass_history`, host
+    log(1+z) x-axis, the present on the left: mass (the combined `full_mass_history`, host
     mass shown for scale), bound fraction, ``|r|`` from the host
     center from its group's infall on (STITCHED into the host's own frame -- see
     `animate_accretion`'s docstring for why; needs
     `evolve()` to have been run, silently skipped otherwise),
-    and structural order over time (stepping down at every
-    `n_jump` release event). Adapted from SatGen's `jsm_visualize.
+    and the order k at each step (stepping down at every release). Adapted from SatGen's `jsm_visualize.
     Tree_Vis.plot_subhalo_properties` -- collapsed from 6 panels
     to 4 since Arborist doesn't (yet) model stellar mass, and
     combines pre-/post-infall mass into one panel via
@@ -161,7 +153,7 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
         fig = axes[0].figure
 
     fig.suptitle(
-        rf"$m_{{\rm acc}}={latex_sci(subhalo.accretion_mass)}\,M_\odot/h$, "
+        rf"$m_{{\rm acc}}={latex_sci(subhalo.accretion_mass)}\,h^{{-1}}{{\rm M}}_\odot$, "
         rf"$z_{{\rm acc}}={subhalo.z_acc:.2f}$, order {subhalo.order}, "
         f"{subhalo.n_jump} release{'s' if subhalo.n_jump != 1 else ''}, "
         f"{subhalo.status.name.lower()}"
@@ -177,7 +169,7 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
     axes[0].axvline(np.log10(1.0 + subhalo.accretion_redshift), color="grey",
                      lw=0.6, ls="--")
     axes[0].set_yscale("log")
-    axes[0].set_ylabel(r"mass [$M_\odot/h$]")
+    axes[0].set_ylabel(r"mass [$h^{-1}{\rm M}_\odot$]")
     axes[0].set_title("mass history")
     axes[0].legend(loc="best")
 
@@ -220,26 +212,26 @@ def plot_subhalo_history(tree, subhalo: Subhalo, ax=None):
                          transform=axes[2].transAxes, color="0.5")
         axes[3].step(np.log10(1.0 + np.asarray(subhalo.bound_redshift_history)),
                      subhalo.dynamical_order_history, where="post", color="k")
-        axes[3].set_ylabel("dynamical order")
+        axes[3].set_ylabel("order $k$")
     else:
         for a in (axes[2], axes[3]):
             a.text(0.5, 0.5, "requires evolve() to have been run",
                    ha="center", va="center", transform=a.transAxes, color="0.5")
 
-    axes[2].set_ylabel(r"distance from the host [kpc/$h$]")
+    axes[2].set_ylabel(r"distance from the host [$h^{-1}{\rm kpc}$]")
     axes[2].set_title("position")
     axes[2].set_ylim(bottom=0)
 
-    axes[3].set_title("structural order")
+    axes[3].set_title("order in the hierarchy")
     from matplotlib.ticker import MaxNLocator
 
     axes[3].yaxis.set_major_locator(MaxNLocator(integer=True))
+    if has_traj:
+        axes[3].set_ylim(0.5, max(subhalo.dynamical_order_history) + 0.5)
 
     for a in axes:
-        a.set_xlabel(r"$\log_{10}(1+z)$")
-        # Same rationale as `plot_host_mah`: invert so
-        # time reads early (left) -> present/z=0 (right).
-        a.invert_xaxis()
+        a.set_xlabel(r"$\log(1+z)$")
+        a.set_xlim(left=np.log10(1.0 + tree.host.redshift[0]))
 
     fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.95))
     return axes
@@ -289,7 +281,7 @@ def plot_host_growth(tree, ax=None, normalized: bool = False):
       removing the direct subhalos removes everything nested in them too.
 
     The bottom panel shows the fraction of the host's mass outside R_vir
-    and the fraction in subhalos (1 - smooth/host). The x-axis ends at the
+    and the fraction in subhalos (1 - smooth/host). The x-axis starts at the
     tree's final redshift.
 
     Parameters
@@ -298,7 +290,7 @@ def plot_host_growth(tree, ax=None, normalized: bool = False):
         Must have been evolved.
     normalized : bool
         Plot every mass history divided by the host's final mass,
-        M/M_vir(z_final), so the top panel ends at 1.
+        M/M_0, so the top panel starts at 1.
     ax : (matplotlib.axes.Axes, matplotlib.axes.Axes), optional
         A (top, bottom) pair to draw onto; otherwise a new figure.
 
@@ -322,18 +314,17 @@ def plot_host_growth(tree, ax=None, normalized: bool = False):
     ax[0].set_yscale("log")
     if normalized:
         ax[0].set_ylim(top=1.0)
-        ax[0].set_ylabel(r"$M_{\rm vir}(z)\,/\,M_{\rm vir}(z_{\rm final})$")
+        ax[0].set_ylabel(r"$M(z)\,/\,M_0$")
     else:
-        ax[0].set_ylabel(r"host mass [$M_\odot/h$]")
-    ax[0].legend(loc="lower right")
+        ax[0].set_ylabel(r"host mass [$h^{-1}{\rm M}_\odot$]")
+    ax[0].legend(loc="lower left")
     ax[1].plot(x, outside / total, color="C3", lw=1.5, label=r"outside $R_{\rm vir}$")
     ax[1].plot(x, 1.0 - smooth / total, color="C0", lw=1.5, ls="--", label="in subhalos")
     ax[1].set_ylim(bottom=0)
     ax[1].set_ylabel("fraction of host mass")
-    ax[1].legend(loc="upper left", fontsize=10, frameon=False)
-    ax[1].set_xlabel(r"$\log_{10}(1+z)$")
-    # time runs left to right, ending at the tree's final redshift
-    ax[1].set_xlim(np.nanmax(x[np.isfinite(total)]), x[0])
+    ax[1].legend(loc="upper right", fontsize=10, frameon=False)
+    ax[1].set_xlabel(r"$\log(1+z)$")
+    ax[1].set_xlim(x[0], np.nanmax(x[np.isfinite(total)]))
     return ax
 
 
@@ -357,8 +348,6 @@ def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 5):
     if ax is None:
         _, ax = plt.subplots(figsize=(6, 4.5))
 
-    # log10(1+z), not raw z -- this project's standing convention for
-    # any plot with redshift as an axis.
     z_host, m_host = host_growth_track(tree)
     ax.plot(np.log10(1.0 + z_host), m_host, color="black", lw=2, label="host")
 
@@ -372,10 +361,8 @@ def plot_branch_growth(tree, ax=None, max_subhalos: Optional[int] = 5):
         ax.plot(np.log10(1.0 + z), m, alpha=0.5, lw=0.8, color=f"C{s.order % 10}")
 
     ax.set_yscale("log")
-    ax.set_xlabel(r"$\log_{10}(1+z)$")
-    ax.set_ylabel(r"mass [$M_\odot/h$]")
-    ax.legend(loc="upper left", frameon=False)
-    # Time flows early (left) -> present/z=0 (right), matching the
-    # reading direction used elsewhere for this same axis convention.
-    ax.invert_xaxis()
+    ax.set_xlabel(r"$\log(1+z)$")
+    ax.set_ylabel(r"mass [$h^{-1}{\rm M}_\odot$]")
+    ax.legend(loc="upper right", frameon=False)
+    ax.set_xlim(left=np.log10(1.0 + z_host[0]))
     return ax

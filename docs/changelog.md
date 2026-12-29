@@ -6,6 +6,34 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Standard plots and definitions, and evolution runs for the calibration (2026-12-29)
+
+- **Mass functions are now dN/dlog m** instead of the cumulative N(>m):
+  `Canopy.mass_function` returns bin centres and dN/dlog m, and
+  `plot_mass_function` and `plot_unevolved_shmf` draw it against
+  log(m/M_host). `cumulative=True` gives the old N(>m).
+- **Radial distributions are now N(<r/R_vir)**, a number of subhalos, on
+  logarithmic axes. `normalized=True` divides by the number within R_vir and
+  adds the host's mass profile, as before.
+- **Histories** are drawn against log(1+z) with the present on the left (it was on
+  the right).
+- Concepts page: definitions of accretion and peak mass, order and order k at a
+  given time, unevolved and evolved mass functions, mass-accretion history, virial
+  radius, and which subhalos count as splashback, checked against the papers they
+  come from.
+- **The default merger-tree constants have no published source.** The docs cited
+  "Benson, Ludlow & Cole (2021)", but no such paper was found. They now say that the values
+  come from SatGen's code and list the published sets. The values are unchanged.
+- The stripping efficiency, the friction prefactor and the release rule are now
+  attributed to Green, van den Bosch & Jiang (2021), where they were calibrated.
+- A tree read from a file can be evolved again (`Tree.load(path).evolve(...)`)
+  without growing it; now documented and tested.
+- Symphony calibration: `run_evolution.py` evolves the saved trees of one set with other
+  evolution parameters, `plot_evolution.py` shows the effect of each.
+  `plot_comparison.py` makes one figure per merger-tree calibration, with means and
+  Arborist's host-to-host scatter.
+- All documentation figures and tutorials remade.
+
 ### Smaller output files, in single or double precision (2026-12-29)
 
 - The rings file now stores one compressed array per quantity for the whole

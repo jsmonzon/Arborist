@@ -1,7 +1,6 @@
 # All parameters
 
-Every setting a user can choose, with its default (fiducial) value. The
-`Parkinson` defaults are the calibration Arborist ships with. Every
+Every setting a user can choose, with its default (fiducial) value. Every
 value used is also saved in the output file (see {doc}`user_guide/output`).
 {doc}`user_guide/configuration` explains how to choose them.
 
@@ -21,7 +20,7 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 |---|---|---|---|
 | `target_mass` | required | $M_\odot/h$ | host virial mass at `z0` |
 | `resolution` | required | — | a `ResolutionConfig` (below) |
-| `seed` | `None` | — | merger-tree seed; `None` is not reproducible |
+| `seed` | `None` | — | merger-tree seed; `None` draws one at random and records it |
 | `z0` | 0.0 | — | redshift of the host's `target_mass` |
 | `zmax` | 20.0 | — | earliest redshift grown |
 | `params` | `ParkinsonParams()` | — | merger-tree calibration (below) |
@@ -47,7 +46,9 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 | `gamma2` | 0.0488 | power of the parent's peak height $\delta/\sigma$ in $G$ |
 | `gamma3` | 0.202 | power of $1-\sigma_{\rm parent}^2/\sigma_{\rm progenitor}^2$ in $G$ (Nadler et al. 2023); 0 gives the original algorithm |
 
-$G$ multiplies both the resolved mergers and the smooth accretion.
+$G$ multiplies both the resolved mergers and the smooth accretion. The defaults are
+the values in SatGen's code, which have no published reference;
+{doc}`user_guide/configuration` lists the published sets.
 
 ## Concentrations: `ConcentrationConfig(...)`
 
@@ -74,9 +75,9 @@ $G$ multiplies both the resolved mergers and the smooth accretion.
 | Parameter | Default | `PhysicsConfig.satgen()` | Meaning |
 |---|---|---|---|
 | `beta_DF` | 0.75 | 0.75 | prefactor of the Coulomb logarithm in dynamical friction |
-| `A_tidal` | 0.55 | 0.55 | normalization of the stripping rate when `alpha_mode="conc"` |
-| `alpha_mode` | `"conc"` | `"conc"` | stripping rate from the concentrations (`"conc"`) or fixed (`"fixed"`) |
-| `alpha_fixed` | 0.55 | 0.55 | stripping rate when `alpha_mode="fixed"` |
+| `A_tidal` | 0.55 | 0.55 | normalization of the stripping efficiency $\alpha$ when `alpha_mode="conc"` |
+| `alpha_mode` | `"conc"` | `"conc"` | stripping efficiency $\alpha$ from the concentrations (`"conc"`) or fixed (`"fixed"`) |
+| `alpha_fixed` | 0.55 | 0.55 | stripping efficiency when `alpha_mode="fixed"` |
 | `merger_crit` | −2.0 | $-\infty$ (off) | merge when distance and speed are below $10^{\rm merger\_crit}$ of the host's $r_{\max}$, $V_{\max}$ |
 | `coulomb_log_floor` | 0.0 | `None` | lower bound on $\ln(M_{\rm host}/m)$ |
 | `release_on_host_termination` | `True` | `False` | release a dead subhalo's own subhalos to its host |
@@ -87,8 +88,14 @@ $G$ multiplies both the resolved mergers and the smooth accretion.
 | Parameter | Default | Meaning |
 |---|---|---|
 | `physics` | `PhysicsConfig()` | evolution physics (above) |
-| `seed` | `None` | seed of the release draws |
-| `ad_seed` | `None` | seed of the artificial-disruption draws |
+| `seed` | `None` | seed of the release draws; `None` draws one and records it |
+| `ad_seed` | `None` | seed of the artificial-disruption draws, likewise |
+
+## Saving: `Tree.save(...)`, `Canopy.save(...)`
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `precision` | `"single"` | precision of the saved histories (all columns of a canopy): `"single"` or `"double"` (see {doc}`user_guide/output`) |
 
 ## Many trees: `Forest`
 
@@ -98,5 +105,6 @@ $G$ multiplies both the resolved mergers and the smooth accretion.
 | | `base_seed` | `None` | tree `i` is grown with `base_seed + i` |
 | `Forest.evolve` | `base_seed`, `base_ad_seed` | `None` | tree `i` uses `base_seed + i`, `base_ad_seed + i` |
 | `Forest.save` | `prefix` | `"tree"` | files are `{prefix}_{i:05d}.h5` |
+| | `precision` | `"single"` | as in `Tree.save` |
 | `Forest.load` | `pattern` | `"*.h5"` | files read from a directory |
 | all | `ncpus` | 1 | worker processes, one tree per core |

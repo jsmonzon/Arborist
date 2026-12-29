@@ -4,7 +4,7 @@ arborist.grow
 
 Grows a `Tree`: draws a stochastic dark-matter merger history using
 the extended Press-Schechter algorithm of Parkinson, Cole & Helly
-(2008), with the Benson et al. (2021) recalibration, and initializes
+(2008) (its constants: `ParkinsonParams`), and initializes
 each subhalo's orbit at accretion using the Li et al. (2020) infall
 velocity/angle model. This is a from-scratch reimplementation of
 SatGen's ``treegen.py`` against Colossus's own cosmology object and the
@@ -23,9 +23,9 @@ representable.
 References
 ----------
 - Parkinson, Cole & Helly (2008), MNRAS 383, 557 -- the core algorithm.
-- Benson, Ludlow & Cole (2021), MNRAS -- the (G0, gamma1, gamma2, gamma3)
-  recalibration used here.
 - Nadler et al. (2023), MNRAS 521, 3201 -- the gamma3 factor (Eq. 22).
+- Benson (2017), MNRAS 467, 3454; Delos, Ahvazi & Benson (2026), ApJ 1006,
+  125 -- published recalibrations of (G0, gamma1, gamma2, gamma3).
 - Li, Zhao, Jing, Han & Dong (2020), ApJ 905, 177 -- the infall
   velocity/angle model used for orbit initialization at accretion
   (`_sample_infall_orbit`).
@@ -77,7 +77,9 @@ class ParkinsonParams:
     Eq. 22); gamma3 = 0 is the original algorithm. G multiplies both the
     resolved mergers and the smooth accretion.
 
-    Defaults are the Benson, Ludlow & Cole (2021) recalibration.
+    The defaults are the values in SatGen's code, labelled "Benson+21"
+    there; no publication with them has been found. Published sets are
+    listed on the Configuration page of the documentation.
     """
 
     G0: float = 0.943
@@ -500,7 +502,7 @@ def grow_tree(
         Stop growing branches once they'd be older than this redshift.
     params : ParkinsonParams, optional
         The Parkinson+08 algorithm's own calibration constants.
-        Defaults to the Benson+21 recalibration.
+        See `ParkinsonParams` for the defaults.
     concentration : str or ConcentrationConfig, optional
         Concentration model: "zhao09" (default), "correa15" or
         "ludlow16", or a `arborist.concentration.ConcentrationConfig`

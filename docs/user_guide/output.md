@@ -150,11 +150,11 @@ A value that does not exist (never evolved, no root found) is NaN.
 
 | Name | Units | Set by | Meaning |
 |---|---|---|---|
-| `order` | — | grow | depth in the tree at accretion |
+| `order` | — | grow | order at accretion (1 = fell straight into the host) |
 | `parent_index` | — | grow | the halo it fell into (`-1`: host) |
 | `accretion_redshift` | — | grow | when it fell into its parent |
 | `accretion_redshift_proper` | — | grow | when its lineage fell into the host |
-| `accretion_mass` | $M_\odot/h$ | grow | virial mass at accretion |
+| `accretion_mass` | $M_\odot/h$ | grow | virial mass at accretion, also its peak mass |
 | `accretion_concentration` | — | grow | NFW concentration at accretion |
 | `status` | — | evolve | `SURVIVING`, `DISRUPTED`, `MERGED` or `UNBORN` |
 | `termination_reason` | — | evolve | the rule that ended its evolution, if any |
@@ -188,17 +188,18 @@ post-infall history); they differ from subhalo to subhalo.
 | `position_history` | (N, 3) | kpc/$h$ | evolve | position relative to the current host at each step |
 | `velocity_history` | (N, 3) | kpc/Gyr | evolve | velocity relative to the current host |
 | `current_host_history` | (N,) | — | evolve | index of the halo it orbits at each step (`-1`: host) |
-| `dynamical_order_history` | (N,) | — | evolve | its order at each step, after releases |
+| `dynamical_order_history` | (N,) | — | evolve | its order $k$ at each step (1 = orbits the host) |
 | `rmax_history`, `vmax_history` | (N,) | kpc/$h$, kpc/Gyr | evolve | stripped-profile $r_{\max}$ and $V_{\max}$ |
 | `tidal_radius_history` | (N,) | kpc/$h$ | evolve | tidal radius |
 
 ### What loading gives you
 
-A loaded tree has every recorded quantity, but no live orbits or potentials:
-it is for analysis, not for continuing an evolution. To get a subhalo's
+A loaded tree has every recorded quantity, but no live orbits or potentials,
+so an evolution cannot be continued from where it stopped. To get a subhalo's
 stripped density profile at a recorded step, use
 {meth}`Tree.reconstruct_potential <arborist.core.tree.Tree.reconstruct_potential>`.
-To evolve the same tree again, use `tree.regrow()` and `evolve`.
+To evolve the same merger history again, with the same or other physics, call
+`tree.evolve(...)` on it: that starts from accretion (see {doc}`evolving`).
 
 ### Positions
 
@@ -221,7 +222,7 @@ tree_canopy.h5
 ├── (attributes)    the rings file's run settings, plus redshift, snapshot_index,
 │                   host_mass, host_rvir, host_concentration, evolved, n_subhalos
 └── subhalos/       one dataset per column, all index-aligned over subhalos
-    ├── index           row's subhalo index (row) in the rings file
+    ├── index           the subhalo's row in the rings file
     ├── status          SURVIVING, DISRUPTED or MERGED at this snapshot
     ├── bound_mass
     ├── position        (n_subhalos, 3), host frame
@@ -235,13 +236,13 @@ then (`status` is not `SURVIVING`), the state columns are NaN (or `-1`, or
 | Column | Units | Meaning |
 |---|---|---|
 | `index`, `parent_index` | — | its index in the rings file; its tree parent's (`-1`: host) |
-| `order` | — | tree order (1 = fell straight into the host) |
+| `order` | — | order at accretion (1 = fell straight into the host) |
 | `status` | — | `SURVIVING`, `DISRUPTED` or `MERGED` at this snapshot |
 | `accretion_mass`, `accretion_redshift`, `accretion_concentration` | $M_\odot/h$, —, — | at accretion onto its own parent |
 | `accretion_redshift_proper` | — | when its order-1 ancestor fell into the host |
 | `in_host` | — | its group has fallen into the host by this snapshot |
-| `current_host_index`, `dynamical_order` | — | what it orbits now (`-1`: host), and the order of that |
-| `position`, `r`, `outside_rvir` | kpc/$h$ | host-frame position (one row of 3 per subhalo), distance from the centre, beyond $r_{\rm vir}$ (splashback) |
+| `current_host_index`, `dynamical_order` | — | what it orbits now (`-1`: host), and its order $k$ now (1 = orbits the host) |
+| `position`, `r`, `outside_rvir` | kpc/$h$ | host-frame position (one row of 3 per subhalo), distance from the centre, whether that is beyond $R_{\rm vir}$ (see {doc}`concepts`) |
 | `position_rel`, `velocity_rel` | kpc/$h$, kpc/Gyr | relative to its current host |
 | `bound_mass` | $M_\odot/h$ | bound mass at this snapshot |
 | `rmax`, `vmax`, `tidal_radius` | kpc/$h$, kpc/Gyr, kpc/$h$ | stripped-profile state |

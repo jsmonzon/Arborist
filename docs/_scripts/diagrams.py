@@ -112,7 +112,7 @@ def workflow():
     c2 = s.box(x, c1[1] + c1[3] + 18, bw, "config", [("h", "ResolutionConfig"),
                ("t", "leaf mass · disruption mass"), ("s", "absolute masses, Msun/h")])
     c3 = s.box(x, c2[1] + c2[3] + 18, bw, "config", [("h", "ParkinsonParams"),
-               ("t", "G0, γ1, γ2, γ3"), ("s", "Benson+21 calibration (default)")])
+               ("t", "G0, γ1, γ2, γ3"), ("s", "merger-tree calibration")])
     c4 = s.box(x, c3[1] + c3[3] + 18, bw, "config", [("h", "ConcentrationConfig"),
                ("t", "Zhao+09 (default), Correa+15,"), ("t", "Ludlow+16")])
     c5 = s.box(x, c4[1] + c4[3] + 18, bw, "config", [("h", "PhysicsConfig"),

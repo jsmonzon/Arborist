@@ -5,9 +5,9 @@ is taken from. Full citations are on the {doc}`references` page.
 
 | Model | Implemented in | Reference |
 |---|---|---|
-| Cosmology, growth factor, $\sigma(M)$, virial overdensity | Colossus, via {mod}`arborist.cosmology` | [Diemer (2018)](https://ui.adsabs.harvard.edu/abs/2018ApJS..239...35D) |
+| Cosmology, growth factor, $\sigma(M)$, virial overdensity | Colossus, via {mod}`arborist.cosmology` | [Diemer (2018)](https://ui.adsabs.harvard.edu/abs/2018ApJS..239...35D); [Bryan & Norman (1998)](https://ui.adsabs.harvard.edu/abs/1998ApJ...495...80B) for the virial overdensity |
 | Merger trees (extended Press–Schechter) | {mod}`arborist.grow` | [Parkinson, Cole & Helly (2008)](https://ui.adsabs.harvard.edu/abs/2008MNRAS.383..557P) |
-| Merger-tree calibration $(G_0,\gamma_1,\gamma_2,\gamma_3)$ | {class}`~arborist.grow.ParkinsonParams` | [Benson, Ludlow & Cole (2021)](https://ui.adsabs.harvard.edu/abs/2019MNRAS.485.5010B) |
+| Merger-tree calibration $(G_0,\gamma_1,\gamma_2,\gamma_3)$ | {class}`~arborist.grow.ParkinsonParams` | the $\gamma_3$ form: [Nadler et al. (2023)](https://ui.adsabs.harvard.edu/abs/2023MNRAS.521.3201N); values: see {doc}`user_guide/configuration` |
 | Concentration (choice of three) | {mod}`arborist.concentration` | [Zhao et al. (2009)](https://ui.adsabs.harvard.edu/abs/2009ApJ...707..354Z); [Correa et al. (2015a, c)](https://ui.adsabs.harvard.edu/abs/2015MNRAS.452.1217C); [Ludlow et al. (2016)](https://ui.adsabs.harvard.edu/abs/2016MNRAS.460.1214L) |
 | Constrained merger trees | {mod}`arborist.constraints` | [Nadler et al. (2023)](https://ui.adsabs.harvard.edu/abs/2023MNRAS.521.3201N); [Lacey & Cole (1993)](https://ui.adsabs.harvard.edu/abs/1993MNRAS.262..627L) |
 | Infall velocity and angle | {mod}`arborist.grow` | [Li et al. (2020)](https://ui.adsabs.harvard.edu/abs/2020ApJ...905..177L) |
@@ -15,10 +15,12 @@ is taken from. Full citations are on the {doc}`references` page.
 | NFW velocity dispersion | {class}`~arborist.potentials.nfw.NFW` | [Zentner & Bullock (2003)](https://ui.adsabs.harvard.edu/abs/2003ApJ...598...49Z) |
 | Tidally stripped profile and its DASH tables | {class}`~arborist.potentials.green.Green` | [Green & van den Bosch (2019)](https://ui.adsabs.harvard.edu/abs/2019MNRAS.490.2091G); [Ogiya et al. (2019)](https://ui.adsabs.harvard.edu/abs/2019MNRAS.485..189O) for DASH |
 | Tidal radius | {mod}`arborist.tidal.gvdb`, {mod}`arborist.tidal.base` | [King (1962)](https://ui.adsabs.harvard.edu/abs/1962AJ.....67..471K) |
-| Mass-loss rate and $\alpha(c_{\rm host}, c_{\rm sub})$ | {mod}`arborist.tidal.gvdb` | [Jiang et al. (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.502..621J) (SatGen's `evolve.msub`, `alpha_from_c2`) |
-| Dynamical friction | {mod}`arborist.core.orbit` | [Chandrasekhar (1943)](https://ui.adsabs.harvard.edu/abs/1943ApJ....97..255C) |
-| Release to the grandparent, the evolution loop | {mod}`arborist.evolve` | [Jiang et al. (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.502..621J) (SatGen) |
-| Artificial disruption | {mod}`arborist.tidal.artificial_disruption` | [Green, van den Bosch & Jiang (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.503.4075G) |
+| Mass-loss rate | {mod}`arborist.tidal.gvdb` | [Jiang et al. (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.502..621J) (SatGen) |
+| Stripping efficiency $\alpha(c_{\rm sub}/c_{\rm host})$ | {mod}`arborist.tidal.gvdb` | [Green, van den Bosch & Jiang (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.503.4075G) |
+| Dynamical friction | {mod}`arborist.core.orbit` | [Chandrasekhar (1943)](https://ui.adsabs.harvard.edu/abs/1943ApJ....97..255C); $\beta_{\rm DF}$ from [Green, van den Bosch & Jiang (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.503.4075G) |
+| Evolution loop | {mod}`arborist.evolve` | [Jiang et al. (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.502..621J) (SatGen) |
+| Release to the grandparent | {mod}`arborist.evolve` | [Green, van den Bosch & Jiang (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.503.4075G) |
+| Artificial-disruption flag | {mod}`arborist.tidal.artificial_disruption` | [Green, van den Bosch & Jiang (2021)](https://ui.adsabs.harvard.edu/abs/2021MNRAS.503.4075G) |
 | Merging criterion | {class}`~arborist.config.PhysicsConfig` (`merger_crit`) | Arborist (criterion from the accreted-stellar-halo pipeline) |
 | Orbit integrator (Dormand–Prince 5(4)) | {mod}`arborist.core.orbit` | [Dormand & Prince (1980)](https://doi.org/10.1016/0771-050X(80)90013-3); Hairer, Nørsett & Wanner (1993) |
 | Root finding (Brent's method) | {mod}`arborist.tidal.base` | Brent (1973) |
@@ -42,4 +44,9 @@ is taken from. Full citations are on the {doc}`references` page.
 
 ## Using Arborist in a paper
 
-Please cite the Arborist paper (see `CITATION.cff`).
+The Arborist paper is in preparation. Until it is out, please link the repository
+and cite the papers behind the models you use, at least Parkinson, Cole & Helly
+(2008), Green & van den Bosch (2019) and Jiang et al. (2021).
+
+State the merger-tree calibration by its values, $(G_0,\gamma_1,\gamma_2,\gamma_3)$:
+the default has no published reference (see {doc}`user_guide/configuration`).
