@@ -34,7 +34,7 @@ mass_limit: 2.8e+7        # leaf mass and disruption mass of every tree: a fixed
                           # particles), not a fraction of the host mass
 precision: double         # of the saved trees: single (Arborist's default) or double
 concentration: zhao09
-evolution: {A_tidal: 0.55, beta_DF: 0.75, alpha_mode: conc, merger_crit: -2.0, release_on_host_termination: true}
+evolution: {A_tidal: 0.55, beta_DF: 0.75, alpha_mode: conc, merger_crit: -2.0, release_rate: 1.0}
 seeds:                    # tree j of host i: base + 1000 * i + j, the same in every set
   grow: 1000000
   evolve: 2000000
@@ -53,8 +53,8 @@ evolution_runs:
   vary:                   # one parameter at a time, the others as in `evolution`
     A_tidal: [0.35, 0.45, 0.65, 0.75]                 # stripping efficiency
     beta_DF: [0.5, 1.0, 1.5]                          # dynamical friction; 1 = Chandrasekhar
-    merger_crit: [-.inf, -1.5, -1.0]                  # -.inf: no merging
-    release_on_host_termination: [false]
+    release_rate: [0.0, 0.1, .inf]                    # of subhalos outside their host's tidal radius:
+                                                      # 0 never at random, .inf at once
   grid: {}                # every combination of these, e.g. {A_tidal: [0.45, 0.65], beta_DF: [0.5, 1.0]}
 
 # --- Cuts, the same for Symphony and Arborist ------------------------------------

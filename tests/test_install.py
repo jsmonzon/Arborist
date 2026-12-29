@@ -136,6 +136,18 @@ def test_evolving_a_loaded_tree_again(tree, tmp_path):
             np.testing.assert_array_equal(a[name][()], b[name][()], err_msg=name)
 
 
+def test_release_rate(tree):
+    """0 switches the random releases off; inf releases more than the default."""
+    default = tree.evolve_counts["released"]
+    seeds = dict(seed=tree.evolve_seed, ad_seed=tree.ad_seed)
+    counts = {}
+    for rate in (0.0, float("inf")):
+        again = tree.regrow()
+        again.evolve(PhysicsConfig(release_rate=rate), **seeds)
+        counts[rate] = again.evolve_counts["released"]
+    assert counts[0.0] == 0 < default <= counts[float("inf")]
+
+
 def test_mass_function(tree):
     """dN/dlog m adds up to the number of subhalos, and agrees with N(>m)."""
     canopy = tree.canopy()

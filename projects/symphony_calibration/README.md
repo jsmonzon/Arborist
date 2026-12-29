@@ -15,8 +15,7 @@ for all subhalos within $R_{\rm vir}$ of the host at z=0, whatever their order.
 Splashback subhalos and the split by order $k$ are measured and saved too
 (`measurements.h5`), but not plotted.
 
-**Next:** the evolution parameters (`A_tidal`, `beta_DF`, `merger_crit`,
-`release_on_host_termination`), with the trees of the best set. The scripts are
+**Next:** the evolution parameters (`A_tidal`, `beta_DF`, `release_rate`), with the trees of the best set. The scripts are
 ready; see [Evolution parameters](#evolution-parameters).
 
 | Set | Reference | $G_0$ | $\gamma_1$ | $\gamma_2$ | $\gamma_3$ |
@@ -83,18 +82,32 @@ The figures and the ranking are in `figures.ipynb`.
 Nothing is grown: each saved tree is loaded and evolved again from accretion with the same
 seeds, so only the physics differs between runs. From double-precision files
 this reproduces the original tree exactly. `vary` changes one parameter at a time around
-the values in `evolution`; `grid` runs combinations. As written, that is 11 runs of
-4,500 trees: about 28 h on 16 cores and 330 GB in single precision.
+the values in `evolution`; `grid` runs combinations. As written, that is 10 runs of
+4,500 trees: about 25 h on 16 cores and 300 GB in single precision.
 
-Two trees evolved with all 11 settings (2026-12-29) suggest where to spend the time. The number
-of subhalos within $R_{\rm vir}$ changed by
+| Parameter | What it is |
+|---|---|
+| `A_tidal` | normalization of the stripping efficiency $\alpha$ |
+| `beta_DF` | strength of dynamical friction |
+| `release_rate` | multiplies the probability $\alpha\,\Delta t/t_{\rm dyn}$ that a subhalo outside its host's tidal radius is released to the next host up |
 
-| Parameter | Range | Change |
-|---|---|---|
-| `A_tidal` | 0.35 to 0.75 | +14% to −13% |
-| `beta_DF` | 0.5 to 1.5 | +3% to −11% |
-| `merger_crit` | off to −1 | under 1% |
-| `release_on_host_termination` | off | none |
+$\alpha$ also sets the release probability, so `A_tidal` changes both.
+
+First tests (2026-12-29) on two trees: the number of subhalos within $R_{\rm vir}$ changes by
++14% to −13% for `A_tidal` from 0.35 to 0.75, and by +3% to −11% for `beta_DF` from
+0.5 to 1.5. `merger_crit` (off to −1) and `release_on_host_termination` (off) changed it by
+under 1%, so they are not varied. On one tree, `release_rate` moved subhalos
+between the hierarchy, the host and the far outskirts:
+
+| `release_rate` | within $R_{\rm vir}$ | of those, $k\geq2$ | 1–2 $R_{\rm vir}$ | beyond 2 $R_{\rm vir}$ |
+|---|---|---|---|---|
+| 0 | 206 | 37 | 65 | 32 |
+| 0.1 | 193 | 17 | 75 | 45 |
+| 1 (default) | 171 | 2 | 71 | 90 |
+| inf | 180 | 1 | 64 | 105 |
+
+(These counts include subhalos of groups that were never inside $R_{\rm vir}$ themselves;
+`measure_trees.py` leaves those out.)
 
 ## Output
 

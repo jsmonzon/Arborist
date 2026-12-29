@@ -43,8 +43,7 @@ STYLES = {"parkinson08": ("Parkinson 08", "#1f77b4"),           # legend name, c
           "benson17": ("Benson 17", "#d95f02"),
           "delos26": ("Delos 26", "#1b9e77")}
 PANELS = ("shmf", "radial", "mah")
-LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "merger_crit": "merger_crit",
-          "release_on_host_termination": "release on\nhost termination"}
+LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "release_rate": "release rate"}
 
 
 def read_trees(params, names) -> tuple:
@@ -57,6 +56,7 @@ def read_trees(params, names) -> tuple:
         runs = {name: dict(host=f[name]["host"][()], tree=f[name]["tree"].asstr()[()],
                            shmf=f[name]["shmf"][:, 0].sum(1) / np.diff(bins["mass_edges"]),        # all k
                            radial=f[name]["n_within"][()].sum(1)[:, inside].astype(float),
+                           outside=f[name]["shmf"][:, 1].sum((1, 2)), nested=f[name]["shmf"][:, 0, 1:].sum((1, 2)),
                            mah=f[name]["mah"][()])
                 for name in names if name in f}
     if not runs:
@@ -71,13 +71,15 @@ def read_trees(params, names) -> tuple:
 def read_symphony(params, hosts, bins) -> dict:
     """The same curves for Symphony, one row per host."""
     a, edges = params["analysis"], bins["mass_edges"]
-    rows = dict(shmf=[], radial=[])
+    rows = dict(shmf=[], radial=[], outside=[])
     with h5py.File(targets_path(params), "r") as f:
         m_p = float(f.attrs["particle_mass_msun_h"])
         for i in hosts:
             g = f[f"subhalos/{i:02d}"]
             m, x = g["m_z0"][()], g["r_z0"][()] / f["hosts/rvir_z0"][i]
-            keep = (g["m_peak"][()] > a["mpeak_min_particles"] * m_p) & (m > a["mz0_min_particles"] * m_p) & (x < 1)
+            keep = (g["m_peak"][()] > a["mpeak_min_particles"] * m_p) & (m > a["mz0_min_particles"] * m_p)
+            rows["outside"].append(np.sum(keep & (x >= 1)))
+            keep &= x < 1
             rows["shmf"].append(np.histogram(np.log10(m[keep]), edges)[0] / np.diff(edges))
             rows["radial"].append(np.searchsorted(np.sort(x[keep]), bins["radii"], side="right"))
         return dict({key: np.array(v, float) for key, v in rows.items()}, mah=f["hosts/mah"][()][hosts])
@@ -209,10 +211,14 @@ def chi2(run, sym) -> float:
 
 def rank(params):
     """Print every evolution run, best first: the mean number of subhalos
-    within R_vir, and chi2 / N against Symphony's means (dN/dlog m above 300
+    within R_vir, of those the ones with order k >= 2 now, the number outside
+    R_vir (splashback), and chi2 / N against Symphony's means (dN/dlog m above 300
     particles and N(<r/R_vir)). The points of one curve are correlated, so
     chi2 ranks the runs; it is not a probability."""
     _, runs, sym, _ = read_evolution(params)
-    print(f"{'Symphony':60s} {sym['radial'][:, -1].mean():6.1f}")
+    print(f"{'':45s} N(<R_vir)  k >= 2  outside  chi2/N")
+    print(f"{'Symphony':45s} {sym['radial'][:, -1].mean():9.1f} {'':7s} {sym['outside'].mean():8.1f}")
     for score, name in sorted((chi2(run, sym), name) for name, run in runs.items()):
-        print(f"{name:60s} {runs[name]['radial'][:, -1].mean():6.1f}  chi2/N {score:.2f}")
+        run = runs[name]
+        print(f"{name:45s} {run['radial'][:, -1].mean():9.1f} {run['nested'].mean():7.1f} "
+              f"{run['outside'].mean():8.1f} {score:7.2f}")

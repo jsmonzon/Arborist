@@ -345,6 +345,7 @@ def load_tree(path: str) -> "Tree":
                 tidal_radius_choice=str(f.attrs["physics.tidal_radius_choice"]),
                 merger_crit=float(f.attrs["physics.merger_crit"]),
                 coulomb_log_floor=_nan_to_none(f.attrs["physics.coulomb_log_floor"]),
+                release_rate=float(f.attrs.get("physics.release_rate", 1.0)),  # not in the EPS runs of 2026-12-29
                 release_on_host_termination=bool(f.attrs["physics.release_on_host_termination"]),
             )
 

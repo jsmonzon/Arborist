@@ -202,6 +202,13 @@ class PhysicsConfig:
         a subhalo heavier than its host feels no dynamical friction,
         rather than SatGen's negative log (friction that ACCELERATES
         it). `None` reproduces SatGen's unclamped log.
+    release_rate : float
+        Multiplies the probability that a subhalo outside its host's tidal
+        radius is released to the host's own host during a step,
+        `release_rate * alpha * dt / t_dyn` (Green, van den Bosch & Jiang
+        2021, who have no such factor). 1 (default) is their model, 0
+        switches the random releases off, `inf` releases a subhalo at the
+        first step it is outside.
     release_on_host_termination : bool
         Default True: the moment a subhalo is disrupted or merges, every
         surviving subhalo currently orbiting it is released to that
@@ -226,7 +233,12 @@ class PhysicsConfig:
     tidal_radius_choice: str = "King62"
     merger_crit: float = -2.0
     coulomb_log_floor: Optional[float] = 0.0
+    release_rate: float = 1.0
     release_on_host_termination: bool = True
+
+    def __post_init__(self):
+        if not self.release_rate >= 0:
+            raise ValueError(f"release_rate must be 0 or more, got {self.release_rate!r}")
 
     @classmethod
     def satgen(cls) -> "PhysicsConfig":
@@ -256,6 +268,7 @@ class PhysicsConfig:
             f"tidal_radius_choice={self.tidal_radius_choice}, "
             f"merger_crit={self.merger_crit:.3g}, "
             f"coulomb_log_floor={self.coulomb_log_floor}, "
+            f"release_rate={self.release_rate:.3g}, "
             f"release_on_host_termination={self.release_on_host_termination}"
         )
 

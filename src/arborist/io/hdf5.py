@@ -107,6 +107,7 @@ def _write_run_attrs(f, tree: "Tree") -> None:
         f.attrs["physics.merger_crit"] = float(phys.merger_crit)
         f.attrs["physics.coulomb_log_floor"] = (
             float("nan") if phys.coulomb_log_floor is None else float(phys.coulomb_log_floor))
+        f.attrs["physics.release_rate"] = float(phys.release_rate)
         f.attrs["physics.release_on_host_termination"] = bool(phys.release_on_host_termination)
     # Tidal-radius floor evolve_tree used (SatGen's Rres).
     r_floor = getattr(tree, "tidal_radius_floor_kpc_h", None)

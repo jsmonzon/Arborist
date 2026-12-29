@@ -6,6 +6,17 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### New setting `release_rate` (2026-12-29)
+
+- `PhysicsConfig(release_rate=...)` multiplies the probability that a subhalo
+  outside its host's tidal radius is released to the next host up. The default,
+  1, changes nothing; 0 switches these random releases off and `inf` releases a
+  subhalo as soon as it is outside. Saved with the tree.
+- Symphony calibration: the evolution runs vary `A_tidal`, `beta_DF` and
+  `release_rate`. `merger_crit` and `release_on_host_termination` barely changed the
+  population and are no longer varied. The ranking table also lists the subhalos
+  outside R_vir and those of order k >= 2.
+
 ### No figure files (2026-12-29)
 
 - Nothing in the repository saves a figure to a file any more. Plotting

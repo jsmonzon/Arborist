@@ -37,7 +37,7 @@ at step `iz` (advancing `z_grid[iz] -> z_grid[iz-1]`):
        which now sits outside that host's tidal radius from the
        PREVIOUS step (its virial radius on the host's own accretion
        step), is released to the grandparent with probability
-       `alpha_host * dt / t_dyn,host` (both from the host's own step
+       `release_rate * alpha_host * dt / t_dyn,host` (alpha and t_dyn from the host's own step
        this iz). Its phase-space coordinates are vector-added to the
        host's, and its bound mass is subtracted from the host's.
     6. Record the new state at `z_grid[iz-1]`.
@@ -515,7 +515,7 @@ def evolve_tree(
                 xv = sub.orbit.xv
                 r = np.hypot(xv[0], xv[2])
                 u = release_draws[index_of[sub]]
-                if r > pst.release_radius and u < pst.alpha * dt / pst.tdyn:
+                if r > pst.release_radius and u < physics.release_rate * pst.alpha * dt / pst.tdyn:
                     if parent.current_host is pst.host_start:
                         new_xv = add_cylindrical_vectors(xv, parent.orbit.xv)
                     else:  # parent itself was released this step

@@ -128,7 +128,8 @@ physics = PhysicsConfig.satgen()          # SatGen's choices
 | `alpha_fixed` | 0.55 | Stripping efficiency when `alpha_mode="fixed"`. |
 | `merger_crit` | −2 | A subhalo merges when its distance and relative speed are both below $10^{\rm merger\_crit}$ of its host's $r_{\max}$ and $V_{\max}$. `-inf` switches merging off. |
 | `coulomb_log_floor` | 0 | Lower bound on $\ln(M_{\rm host}/m)$, so a subhalo heavier than its host is not *accelerated* by friction. `None` leaves it unclamped (SatGen). |
-| `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). The random release of subhalos outside their host's tidal radius ({doc}`evolving`) happens either way. |
+| `release_rate` | 1 | Multiplies the probability per step that a subhalo outside its host's tidal radius is released to the next host up ({doc}`evolving`). 1 is the model of Green, van den Bosch & Jiang (2021); 0 switches random releases off, `inf` releases a subhalo as soon as it is outside. |
+| `release_on_host_termination` | `True` | When a subhalo is disrupted or merges, release the subhalos orbiting it to its own host. `False`: they keep orbiting the remnant (SatGen). Random releases (`release_rate`) happen either way. |
 | `tidal_radius_choice` | `"King62"` | Only King (1962) is implemented. |
 
 ## Seeds

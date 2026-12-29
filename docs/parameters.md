@@ -80,6 +80,7 @@ the values in SatGen's code, which have no published reference;
 | `alpha_fixed` | 0.55 | 0.55 | stripping efficiency when `alpha_mode="fixed"` |
 | `merger_crit` | −2.0 | $-\infty$ (off) | merge when distance and speed are below $10^{\rm merger\_crit}$ of the host's $r_{\max}$, $V_{\max}$ |
 | `coulomb_log_floor` | 0.0 | `None` | lower bound on $\ln(M_{\rm host}/m)$ |
+| `release_rate` | 1.0 | 1.0 | multiplies the probability that a subhalo outside its host's tidal radius is released; 0: never, `inf`: at once |
 | `release_on_host_termination` | `True` | `False` | release a dead subhalo's own subhalos to its host |
 | `tidal_radius_choice` | `"King62"` | `"King62"` | tidal-radius definition (only King 1962) |
 

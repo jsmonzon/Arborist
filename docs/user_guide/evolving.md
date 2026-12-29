@@ -50,8 +50,9 @@ parent before child:
    behaves as in SatGen), and the saved row of that step has NaN position
    and velocity.
 5. **Release.** A subhalo outside its parent's tidal radius is released
-   to its grandparent with probability $\alpha\,\Delta t / t_{\rm dyn}$; its
-   coordinates are added to its parent's.
+   to its grandparent with probability $\alpha\,\Delta t / t_{\rm dyn}$, with the
+   parent's own $\alpha$ and $t_{\rm dyn}$ (Green, van den Bosch & Jiang 2021), times
+   `release_rate` (1 by default). Its coordinates are added to its parent's.
 6. **Record.** The new state is appended to its histories; merging and the
    artificial-disruption flag are checked.
 
