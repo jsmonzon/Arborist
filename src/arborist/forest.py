@@ -281,8 +281,8 @@ def _evolve_one(task: "_EvolveTask") -> Tree:
 
 
 def _save_one(task) -> str:
-    tree, path = task
-    tree.save(path)
+    tree, path, precision = task
+    tree.save(path, precision=precision)
     return path
 
 
@@ -431,6 +431,7 @@ class Forest:
         directory: str,
         ncpus: int = 1,
         prefix: str = "tree",
+        precision: str = "single",
     ) -> List[str]:
         """
         Write each tree to its own rings file in `directory`.
@@ -448,6 +449,8 @@ class Forest:
             Worker processes writing files at the same time.
         prefix : str, default "tree"
             File name prefix.
+        precision : {"single", "double"}
+            Precision of the saved histories, as in `Tree.save`.
 
         Returns
         -------
@@ -456,7 +459,8 @@ class Forest:
         """
         os.makedirs(directory, exist_ok=True)
         paths = [os.path.join(directory, f"{prefix}_{i:05d}.h5") for i in range(len(self.trees))]
-        return run_in_parallel(_save_one, list(zip(self.trees, paths)), ncpus=ncpus)
+        tasks = [(tree, path, precision) for tree, path in zip(self.trees, paths)]
+        return run_in_parallel(_save_one, tasks, ncpus=ncpus)
 
     @classmethod
     def load(

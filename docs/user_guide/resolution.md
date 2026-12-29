@@ -39,14 +39,15 @@ $\psi=10^{-6}$ the reference cluster has 156,039 branches; on an older
 compute node it took 1,528 s to grow, 1,191 s to evolve and 760 s to save.
 Timings on a faster machine will be added here. Memory is
 about 65 kB per branch at peak (≈ 12 GB at $\psi = 10^{-6}$), and the tree
-file about 13 kB per branch. Run many trees as one tree per core
+file about 1.5 kB per branch (3 kB in double precision). The save times above
+were measured with an earlier file format; saving is now about 15 times faster. Run many trees as one tree per core
 ({doc}`many_trees`); a single tree never uses more than one core.
 
 `ResolutionConfig.max_branches` (default $2\times10^{6}$) is a safety cap;
 raise it for hosts or resolutions beyond this table.
 
-The remaining costs, in order: writing the rings file (one HDF5 group per
-subhalo), the pericentre/apocentre integrals at termination, and the
+The remaining costs, in order: the pericentre/apocentre integrals at
+termination and the
 per-subhalo bookkeeping inside each evolution step. For analysis of large
 trees, read the canopy file rather than the rings file ({doc}`output`).
 

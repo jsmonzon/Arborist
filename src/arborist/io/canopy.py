@@ -55,7 +55,7 @@ SNAPSHOT_COLUMNS = (
 
 #: What each column holds (units: Msun/h, kpc/h, physical kpc/Gyr).
 COLUMN_DOCS = {
-    "index": "subhalo's <index> in the rings file (`subhalos/<index>`)",
+    "index": "subhalo's index (row) in the rings file",
     "parent_index": "tree parent's index (-1 = the host)",
     "order": "tree order (1 = fell straight into the host)",
     "status": "SURVIVING, DISRUPTED or MERGED at this snapshot (an unevolved tree's own status, SURVIVING)",
@@ -237,10 +237,10 @@ class Canopy:
         ]
 
     # -- files ---------------------------------------------------------------
-    def save(self, path: str) -> str:
-        """Write this canopy as one flat HDF5 file (schema: `save_canopy`)."""
-        
-        save_canopy(self, path)
+    def save(self, path: str, precision: str = "single") -> str:
+        """Write this canopy as one flat HDF5 file (schema: `save_canopy`),
+        in "single" (default) or "double" precision."""
+        save_canopy(self, path, precision=precision)
         return path
 
     @classmethod
@@ -356,13 +356,13 @@ def _build_columns(tree: Tree, z, evolved: bool, canopy: Canopy) -> dict:
 # The file
 # ---------------------------------------------------------------------
 
-def save_canopy(canopy, path: str) -> None:
+def save_canopy(canopy, path: str, precision: str = "single") -> None:
     """
     Write a `arborist.io.canopy.Canopy` as one flat, columnar HDF5 file:
-    one dataset per column, all index-aligned over subhalos. A tree with
-    ~1e5 subhalos loads in well under a second, where the rings file
-    (one group per subhalo) is slow to read. Use `Canopy.save` /
-    `Canopy.load` rather than calling this directly.
+    one compressed dataset per column, all index-aligned over subhalos.
+    `precision` is that of the columns, "single" (default) or "double";
+    they are double again once loaded. Use `Canopy.save` / `Canopy.load`
+    rather than calling this directly.
 
     Syntax
     ------
@@ -374,8 +374,7 @@ def save_canopy(canopy, path: str) -> None:
     ::
 
         /   attrs: the provenance `save_tree` writes (seeds, cosmology,
-                   resolution, physics, ...), plus canopy_format (1),
-                   redshift, snapshot_index (into host.redshift),
+                   resolution, physics, ...), plus precision, redshift, snapshot_index (into host.redshift),
                    host_mass, host_rvir, host_concentration, evolved,
                    n_subhalos
         /subhalos   one dataset per column; see
@@ -384,10 +383,13 @@ def save_canopy(canopy, path: str) -> None:
     """
     import h5py
 
+    from arborist.io.rings import _float_type, _write
+
+    float_type = _float_type(precision)
     with h5py.File(path, "w") as f:
         for k, v in canopy.attrs.items():
             f.attrs[k] = v
-        f.attrs["canopy_format"] = 1
+        f.attrs["precision"] = precision
         f.attrs["redshift"] = canopy.redshift
         f.attrs["snapshot_index"] = canopy.snapshot_index
         f.attrs["host_mass"] = canopy.host_mass
@@ -397,23 +399,17 @@ def save_canopy(canopy, path: str) -> None:
         f.attrs["n_subhalos"] = len(canopy)
         g = f.create_group("subhalos")
         for k in canopy.columns:
-            v = canopy[k]
-            if k == "status":
-                g.create_dataset(k, data=np.asarray(v, dtype=object).astype("S"))
-            else:
-                g.create_dataset(k, data=v)
+            v = np.asarray(canopy[k])
+            _write(g, k, v.astype("S10") if k == "status" else v, float_type)
     log.info(f"saved canopy at z={canopy.redshift:.3f} to {path} ({len(canopy)} subhalos)")
 
 
 def load_canopy(path: str):
     """
-    Read a file written by `save_canopy` (or by `Tree.save_snapshot` in
-    Arborist versions before the canopy merge, whose rows are the
-    subhalos alive at the snapshot) into a `arborist.io.canopy.Canopy`
-    without a tree.
+    Read a file written by `save_canopy` into a
+    `arborist.io.canopy.Canopy` without a tree.
     """
     import h5py
-
 
     canopy = object.__new__(Canopy)
     canopy.tree = None
@@ -421,22 +417,18 @@ def load_canopy(path: str):
         attrs = {k: f.attrs[k] for k in f.attrs}
         g = f["subhalos"]
         data = {k: g[k][()] for k in g}
-    legacy = "canopy_format" not in attrs
-    n = len(data["index"])
-    if "status" in data:
-        data["status"] = np.asarray(data["status"]).astype(str)
-    else:  # pre-merge snapshot file: every row was alive at the snapshot
-        data["status"] = np.full(n, "SURVIVING")
-    if legacy and "in_host" not in data:
-        data["in_host"] = np.ones(n, dtype=bool)
-    canopy.redshift = float(attrs.pop("redshift", attrs.pop("snapshot_redshift", np.nan)))
-    canopy.snapshot_index = int(attrs.pop("snapshot_index", 0))
-    canopy.host_mass = float(attrs.pop("host_mass", np.nan))
-    canopy.host_rvir = float(attrs.pop("host_rvir", attrs.pop("host_rvir_kpc_h", np.nan)))
-    canopy.host_concentration = float(attrs.pop("host_concentration", np.nan))
-    canopy.evolved = bool(attrs.pop("evolved", "bound_mass" in data))
-    for k in ("canopy_format", "n_subhalos"):
-        attrs.pop(k, None)
+    data["status"] = data["status"].astype(str)
+    for k, v in data.items():
+        if v.dtype.kind == "f":
+            data[k] = v.astype(float)
+    canopy.redshift = float(attrs.pop("redshift"))
+    canopy.snapshot_index = int(attrs.pop("snapshot_index"))
+    canopy.host_mass = float(attrs.pop("host_mass"))
+    canopy.host_rvir = float(attrs.pop("host_rvir"))
+    canopy.host_concentration = float(attrs.pop("host_concentration"))
+    canopy.evolved = bool(attrs.pop("evolved"))
+    for k in ("precision", "n_subhalos"):
+        attrs.pop(k)
     canopy.attrs = attrs
     order = [c for c in (*ACCRETION_COLUMNS, *SNAPSHOT_COLUMNS) if c in data]
     canopy._data = {k: data[k] for k in order + [k for k in data if k not in order]}

@@ -31,7 +31,7 @@ import numpy as np
 
 from common import canopy_path, load_params, read_hosts, tree_path
 
-GB_PER_TREE = 0.05      # measured at 100 particles
+GB_PER_TREE = {"single": 0.0067, "double": 0.014}      # rings file and canopy, at 100 particles
 
 
 @dataclass
@@ -81,7 +81,7 @@ def run_tree(job: Job) -> tuple:
         for item, path in ((canopy, canopy_path(job.path)), (tree, job.path)):   # the tree last
             path.parent.mkdir(parents=True, exist_ok=True)
             part = path.with_suffix(".part")
-            item.save(str(part))
+            item.save(str(part), precision=p["precision"])
             os.replace(part, path)
     finally:
         signal.alarm(0)
@@ -102,7 +102,7 @@ def main():
     jobs = [Job(params, name, host, j, float(masses[host]), cosmology)
             for j in range(params["n_trees"]) for host in range(params["n_hosts"]) for name in params["sets"]]
     total, jobs = len(jobs), [job for job in jobs if not job.path.exists()]
-    need, free = len(jobs) * GB_PER_TREE, shutil.disk_usage(params["output_dir"]).free / 1e9
+    need, free = len(jobs) * GB_PER_TREE[params["precision"]], shutil.disk_usage(params["output_dir"]).free / 1e9
     print(f"{len(params['sets'])} sets x {params['n_hosts']} hosts x {params['n_trees']} trees = {total} trees, "
           f"{total - len(jobs)} already done\n"
           f"about {need:.0f} GB to write to {params['output_dir']}, {free:.0f} GB free", flush=True)

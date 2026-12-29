@@ -24,12 +24,16 @@ planning discussion:
       a saved tree always records what was truncated and how to
       reproduce its unevolved skeleton deterministically, instead of
       needing that skeleton persisted separately.
-    - Native structure, not padded arrays: each subhalo is its own HDF5
-      group, holding only its own lifetime-length time series (no
-      ``-99``-padded ``(Nmax, Nz)`` arrays, no dead rows).
+    - One compressed array per quantity, for the whole tree. Histories
+      are joined end to end, each subhalo contributing only its own
+      lifetime (no ``-99``-padded ``(Nmax, Nz)`` arrays, no dead rows), and
+      `offsets` says where each one starts.
+    - Histories in single precision by default (relative rounding 6e-8,
+      far below the 1e-5 tolerance of the orbits), or in double with
+      ``precision="double"``. The host's history and the one-per-subhalo
+      numbers are always double. Everything is double again once loaded.
 
-Scope (one file per tree; a columnar format for saving thousands of
-trees in one file is not implemented): this round-trips every bookkeeping field on `Tree`/
+Scope (one file per tree): this round-trips every bookkeeping field on `Tree`/
 `Host`/`Subhalo` -- structure, status, mass histories (both pre-infall
 `mass_history` and post-infall `bound_mass_history`), the full post-
 infall PHASE-SPACE trajectory (`position_history`/`velocity_history`/
@@ -49,7 +53,8 @@ Schema
 ------
 ::
 
-    /                       (attrs: seed, evolve_seed, ad_seed, arborist_version,
+    /                       (attrs: precision, seed, evolve_seed, ad_seed,
+                             arborist_version,
                              target_mass, z0, zmax,
                              cosmology_h, cosmology_Om0, cosmology_Ob0,
                              cosmology_sigma8, cosmology_ns,
@@ -71,58 +76,39 @@ Schema
         redshift, cosmic_time, mass, concentration    (datasets;
                                                         concentration
                                                         omitted if None)
-    /subhalos/<index>       (attrs: order, status, termination_reason,
-                             parent_index, current_host_index,
-                             accretion_redshift, accretion_mass,
-                             accretion_concentration,
-                             accretion_redshift_proper (the order-1
-                             ancestor's OWN accretion_redshift, i.e.
-                             when this subhalo's lineage actually fell
-                             into the Host, as opposed to when it first
-                             became a subhalo of its own immediate
-                             parent -- equal to accretion_redshift
-                             itself for an order-1 subhalo; see
-                             Subhalo.z_acc_proper's docstring), n_jump,
-                             final_bound_mass, final_bound_fraction,
-                             final_rmax_kpc_h, final_vmax_kpc_per_gyr,
-                             final_r_peri_kpc_h, final_r_apo_kpc_h --
-                             see Subhalo.final_r_peri/final_r_apo's
-                             docstring for exactly which moment these
-                             are measured at; NaN if never evolved or
-                             if the pericenter/apocenter root-find
-                             didn't converge)
+    /subhalos               (every dataset has one row per subhalo, in
+                             index order, except the histories)
+        order, status, termination_reason, parent_index,
+        current_host_index, accretion_redshift, accretion_mass,
+        accretion_concentration, accretion_redshift_proper (the order-1
+        ancestor's OWN accretion_redshift, i.e. when this subhalo's
+        lineage actually fell into the Host; equal to accretion_redshift
+        for an order-1 subhalo, see Subhalo.z_acc_proper), n_jump,
+        artificially_disrupted, artificial_disruption_mass,
+        artificial_disruption_redshift, final_bound_mass,
+        final_bound_fraction, final_rmax_kpc_h, final_vmax_kpc_per_gyr,
+        final_r_peri_kpc_h, final_r_apo_kpc_h (see Subhalo.final_r_peri
+        for which moment these are measured at). NaN where a value does
+        not exist (never evolved, no root found, ...).
+        phase_space_coords  (n, 6): the state at accretion, cylindrical
+    /subhalos               histories: the subhalos' own arrays joined end
+                             to end; a history no subhalo has is left out
         mass_history, redshift_history, concentration_history   (pre-
-                             infall, from arborist.grow -- concentration_
-                             history omitted if None/empty)
-        phase_space_coords  (initial, at-accretion cylindrical state)
-        bound_mass_history, bound_redshift_history               (post-
-                             infall, from Tree.evolve() -- omitted if
-                             evolve() was never run on this subhalo)
-        rmax_history, vmax_history, tidal_radius_history         (stripped-
-                             profile state per step, index-aligned with
-                             bound_mass_history -- written by
-                             arborist.evolve.evolve_tree only)
+                             infall, from arborist.grow)
+        bound_mass_history, bound_redshift_history,
         position_history, velocity_history, current_host_history,
-        dynamical_order_history                                  (post-
-                             infall PHASE-SPACE trajectory, index-
-                             aligned 1:1 with bound_mass_history/
-                             bound_redshift_history, from Tree.evolve()
-                             -- omitted under the
-                             same condition as bound_mass_history.
-                             current_host_history uses the SAME
-                             topological indexing as current_host_index
-                             above, just one value per recorded step)
+        dynamical_order_history, rmax_history, vmax_history,
+        tidal_radius_history (post-infall, from Tree.evolve(), index-
+                             aligned with each other within a subhalo)
+    /subhalos/offsets/<history>   (n + 1,): subhalo i's part of <history>
+                             is rows offsets[i] to offsets[i + 1]. Empty if
+                             the subhalo has none.
 
-`<index>` is an integer assigned in `Tree.__iter__`'s topological
-(parent-before-child) order at save time -- `parent_index`/
-`current_host_index` are `-1` when the parent/current host is the
-`Host` itself (order-1 subhalos, or anything released all the way back
-to the host), otherwise another subhalo's `<index>`. Because indices
-are assigned topologically, `parent_index` (and `current_host_index`,
-since a subhalo can only currently orbit something that was itself
-accreted no later) always refers to an index written earlier in the
-file, which is what lets `load_tree` reconstruct the graph with a
-single forward pass over increasing index.
+The index of a subhalo is its place in `Tree.__iter__`'s topological
+(parent-before-child) order at save time. `parent_index`,
+`current_host_index` and `current_host_history` are `-1` for the `Host`
+itself, otherwise another subhalo's index. A parent always comes before
+its children, which lets `load_tree` rebuild the graph in one pass.
 """
 
 
@@ -146,10 +132,73 @@ log = get_logger(__name__)
 # The file
 # ---------------------------------------------------------------------
 
-def save_tree(tree: "Tree", path: str) -> None:
+#: Per-subhalo numbers in the file -> attribute of `Subhalo` (NaN if None).
+_SCALARS = {
+    "accretion_redshift": "accretion_redshift",
+    "accretion_mass": "accretion_mass",
+    "accretion_concentration": "accretion_concentration",
+    "accretion_redshift_proper": "z_acc_proper",
+    "artificial_disruption_mass": "artificial_disruption_mass",
+    "artificial_disruption_redshift": "artificial_disruption_redshift",
+    "final_r_peri_kpc_h": "final_r_peri",
+    "final_r_apo_kpc_h": "final_r_apo",
+}
+#: Per-subhalo numbers in the file -> attribute of its `Green` potential.
+_FINAL = {"final_bound_mass": "Mh", "final_bound_fraction": "fb",
+          "final_rmax_kpc_h": "rmax", "final_vmax_kpc_per_gyr": "Vmax"}
+#: Histories: one array per subhalo, joined end to end in the file.
+_HISTORIES = (
+    "mass_history", "redshift_history", "concentration_history",
+    "bound_mass_history", "bound_redshift_history", "position_history", "velocity_history",
+    "current_host_history", "dynamical_order_history",
+    "rmax_history", "vmax_history", "tidal_radius_history",
+)
+
+
+#: `precision` argument of the save functions -> float type in the file.
+PRECISION = {"single": np.float32, "double": np.float64}
+
+
+def _float_type(precision: str):
+    if precision not in PRECISION:
+        raise ValueError(f"precision must be 'single' or 'double', got {precision!r}")
+    return PRECISION[precision]
+
+
+def _write(group, name: str, data: np.ndarray, float_type=np.float64) -> None:
+    """One compressed dataset; floats are stored as `float_type`."""
+    if data.dtype.kind == "f":
+        data = data.astype(float_type)
+    # HDF5 cannot compress an empty dataset
+    options = dict(compression="gzip", compression_opts=4, shuffle=True) if data.size else {}
+    group.create_dataset(name, data=data, **options)
+
+
+def _read_subhalos(g):
+    """Yield one dict per subhalo, in index order: its numbers, and the
+    histories it has."""
+    offsets = {name: g["offsets"][name][()] for name in g["offsets"]} if "offsets" in g else {}
+    data = {name: g[name][()] for name in g if name != "offsets"}
+    text = {name: data.pop(name).astype(str) for name in ("status", "termination_reason")}
+    for name in offsets:                     # back to NumPy's default types
+        data[name] = data[name].astype(float if data[name].dtype.kind == "f" else int)
+    for i in range(len(data["order"])):
+        row = {name: str(values[i]) for name, values in text.items()}
+        for name, values in data.items():
+            if name not in offsets:
+                row[name] = values[i]
+            elif offsets[name][i + 1] > offsets[name][i]:
+                row[name] = values[offsets[name][i]:offsets[name][i + 1]].copy()
+        if np.all(np.isnan(row["phase_space_coords"])):
+            del row["phase_space_coords"]
+        yield row
+
+
+def save_tree(tree: "Tree", path: str, precision: str = "single") -> None:
     """
     Write `tree` to a single HDF5 file at `path`, per the schema
-    documented in this module's docstring. Overwrites `path` if it
+    documented in this module's docstring. `precision` is that of the
+    histories, "single" (default) or "double". Overwrites `path` if it
     already exists (this is also what makes calling `Tree.save()`
     again after `Tree.evolve()` "just work" -- there is deliberately
     no separate evolved-tree file).
@@ -160,9 +209,11 @@ def save_tree(tree: "Tree", path: str) -> None:
     from arborist.core.subhalo import Subhalo
 
     host = tree.host
+    float_type = _float_type(precision)
 
     with h5py.File(path, "w") as f:
         _write_run_attrs(f, tree)
+        f.attrs["precision"] = precision
 
         g_host = f.create_group("host")
         g_host.attrs["z0_mass"] = host.z0_mass
@@ -174,76 +225,41 @@ def save_tree(tree: "Tree", path: str) -> None:
 
         subhalos = list(tree)  # Tree.__iter__: topological, parent-before-child
         index_of = {sub: i for i, sub in enumerate(subhalos)}
+        index_of[host] = -1
+        g = f.create_group("subhalos")
 
-        g_subhalos = f.create_group("subhalos")
-        for sub, idx in index_of.items():
-            g = g_subhalos.create_group(str(idx))
-            g.attrs["order"] = int(sub.order)
-            g.attrs["status"] = sub.status.name
-            g.attrs["termination_reason"] = sub.termination_reason or ""
-            g.attrs["parent_index"] = (
-                -1 if sub.parent is host else index_of[sub.parent]
-            )
-            g.attrs["current_host_index"] = (
-                -1 if sub.current_host is host else index_of[sub.current_host]
-            )
-            g.attrs["accretion_redshift"] = sub.accretion_redshift
-            g.attrs["accretion_mass"] = sub.accretion_mass
-            g.attrs["accretion_concentration"] = sub.accretion_concentration
-            g.attrs["accretion_redshift_proper"] = sub.z_acc_proper
-            g.attrs["n_jump"] = int(sub.n_jump)
-            g.attrs["artificially_disrupted"] = bool(sub.artificially_disrupted)
-            g.attrs["artificial_disruption_mass"] = (
-                float("nan") if sub.artificial_disruption_mass is None
-                else float(sub.artificial_disruption_mass)
-            )
-            g.attrs["artificial_disruption_redshift"] = (
-                float("nan") if sub.artificial_disruption_redshift is None
-                else float(sub.artificial_disruption_redshift)
-            )
+        def column(name, values, dtype=float):
+            _write(g, name, np.array(values, dtype=dtype))
 
-            if sub.potential is not None:
-                g.attrs["final_bound_mass"] = float(sub.potential.Mh)
-                g.attrs["final_bound_fraction"] = float(sub.potential.fb)
-                g.attrs["final_rmax_kpc_h"] = float(sub.potential.rmax)
-                g.attrs["final_vmax_kpc_per_gyr"] = float(sub.potential.Vmax)
+        def number(value):
+            return np.nan if value is None else float(value)
 
-            # Persisted (r_peri, r_apo) -- see Subhalo.final_r_peri's
-            # docstring for exactly which moment these were frozen at
-            # (Tree.evolve() sets them; NOT recomputed here from
-            # sub.orbit, which would reintroduce the exact live-
-            # reference aliasing problem final_r_peri/final_r_apo were
-            # added to avoid -- see that docstring).
-            g.attrs["final_r_peri_kpc_h"] = (
-                float("nan") if sub.final_r_peri is None else float(sub.final_r_peri)
-            )
-            g.attrs["final_r_apo_kpc_h"] = (
-                float("nan") if sub.final_r_apo is None else float(sub.final_r_apo)
-            )
-
-            if sub.mass_history is not None:
-                g.create_dataset("mass_history", data=sub.mass_history)
-            if sub.redshift_history is not None:
-                g.create_dataset("redshift_history", data=sub.redshift_history)
-            if sub.concentration_history is not None and len(sub.concentration_history) > 0:
-                g.create_dataset("concentration_history", data=sub.concentration_history)
-            if sub.phase_space_coords is not None:
-                g.create_dataset("phase_space_coords", data=sub.phase_space_coords)
-            if sub.bound_mass_history is not None:
-                g.create_dataset("bound_mass_history", data=sub.bound_mass_history)
-            if sub.bound_redshift_history is not None:
-                g.create_dataset("bound_redshift_history", data=sub.bound_redshift_history)
-            if sub.position_history is not None:
-                g.create_dataset("position_history", data=sub.position_history)
-            if sub.velocity_history is not None:
-                g.create_dataset("velocity_history", data=sub.velocity_history)
-            if sub.current_host_history is not None:
-                g.create_dataset("current_host_history", data=sub.current_host_history)
-            if sub.dynamical_order_history is not None:
-                g.create_dataset("dynamical_order_history", data=sub.dynamical_order_history)
-            for name in ("rmax_history", "vmax_history", "tidal_radius_history"):
-                if getattr(sub, name, None) is not None:
-                    g.create_dataset(name, data=getattr(sub, name))
+        column("order", [s.order for s in subhalos], np.int32)
+        column("status", [s.status.name for s in subhalos], "S10")
+        column("termination_reason", [s.termination_reason or "" for s in subhalos], "S")
+        column("parent_index", [index_of[s.parent] for s in subhalos], np.int32)
+        column("current_host_index", [index_of[s.current_host] for s in subhalos], np.int32)
+        column("n_jump", [s.n_jump for s in subhalos], np.int32)
+        column("artificially_disrupted", [s.artificially_disrupted for s in subhalos], bool)
+        for name, attribute in _SCALARS.items():
+            column(name, [number(getattr(s, attribute)) for s in subhalos])
+        # the potential's state at the end of the evolution (or as last loaded)
+        for name, attribute in _FINAL.items():
+            column(name, [number(getattr(s.potential, attribute)) if s.potential is not None else np.nan
+                          for s in subhalos])
+        no_state = np.full(6, np.nan)
+        column("phase_space_coords", [no_state if s.phase_space_coords is None else s.phase_space_coords
+                                      for s in subhalos] or np.empty((0, 6)))
+        for name in _HISTORIES:
+            parts = [getattr(s, name, None) for s in subhalos]
+            lengths = [0 if x is None else len(x) for x in parts]
+            if not any(lengths):
+                continue
+            joined = np.concatenate([np.asarray(x) for x, n in zip(parts, lengths) if n])
+            if joined.dtype.kind in "iu":
+                joined = joined.astype(np.int32)
+            _write(g, name, joined, float_type)
+            _write(g, f"offsets/{name}", np.concatenate([[0], np.cumsum(lengths)]).astype(np.int64))
 
     log.info("saved tree to %s (%d subhalos)", path, len(subhalos))
 
@@ -267,9 +283,7 @@ def load_tree(path: str) -> "Tree":
         seed = None if seed == -1 else seed
         evolve_seed = int(f.attrs["evolve_seed"])
         evolve_seed = None if evolve_seed == -1 else evolve_seed
-        # .get(..., -1): backward-compatible for files saved before
-        # ad_seed existed (2026-09-18) -- such files load with it unset.
-        ad_seed = int(f.attrs.get("ad_seed", -1))
+        ad_seed = int(f.attrs["ad_seed"])
         ad_seed = None if ad_seed == -1 else ad_seed
         target_mass = float(f.attrs["target_mass"])
         target_mass = None if np.isnan(target_mass) else target_mass
@@ -292,16 +306,12 @@ def load_tree(path: str) -> "Tree":
         resolution = ResolutionConfig(
             leaf_mass_resolution=float(f.attrs["resolution.leaf_mass_resolution"]),
             disruption_mass_resolution=float(f.attrs["resolution.disruption_mass_resolution"]),
-            relative_disruption_fraction=_nan_to_none(
-                f.attrs.get("resolution.relative_disruption_fraction", float("nan"))),
+            relative_disruption_fraction=_nan_to_none(f.attrs["resolution.relative_disruption_fraction"]),
             spatial_resolution_kpc_h=float(f.attrs["resolution.spatial_resolution_kpc_h"]),
             max_branches=int(f.attrs["resolution.max_branches"]),
         )
 
-        # .get(...)-with-default throughout this block: backward-
-        # compatible for files saved before these were recorded
-        # (2026-09-14) -- such files simply load with these left unset
-        # (None), same as a tree that was never grown/evolved this way.
+        # Missing for a tree that was not grown by `grow_tree` or not evolved.
         parkinson_params = None
         if "parkinson_params.G0" in f.attrs:
             from arborist.grow import ParkinsonParams
@@ -333,14 +343,9 @@ def load_tree(path: str) -> "Tree":
                 alpha_mode=str(f.attrs["physics.alpha_mode"]),
                 alpha_fixed=float(f.attrs["physics.alpha_fixed"]),
                 tidal_radius_choice=str(f.attrs["physics.tidal_radius_choice"]),
-                # .get(...)-with-default: backward-compatible for files
-                # saved before the merge flag existed (2026-09-14).
-                merger_crit=float(f.attrs.get("physics.merger_crit", -2.0)),
-                # Files saved before these existed were evolved with
-                # SatGen's behaviour (unclamped, no release on termination).
-                coulomb_log_floor=_nan_to_none(f.attrs.get("physics.coulomb_log_floor", float("nan"))),
-                release_on_host_termination=bool(
-                    f.attrs.get("physics.release_on_host_termination", False)),
+                merger_crit=float(f.attrs["physics.merger_crit"]),
+                coulomb_log_floor=_nan_to_none(f.attrs["physics.coulomb_log_floor"]),
+                release_on_host_termination=bool(f.attrs["physics.release_on_host_termination"]),
             )
 
         g_host = f["host"]
@@ -372,7 +377,7 @@ def load_tree(path: str) -> "Tree":
                 redshift=float(f.attrs["constraint.redshift"]),
                 host_mass=(float(f.attrs["constraint.host_mass"])
                            if "constraint.host_mass" in f.attrs else None),
-                n_pilot=int(f.attrs.get("constraint.n_pilot", 400)),
+                n_pilot=int(f.attrs["constraint.n_pilot"]),
             )
             constrained_index = (int(f.attrs["constraint.subhalo_index"])
                                  if "constraint.subhalo_index" in f.attrs else None)
@@ -380,94 +385,31 @@ def load_tree(path: str) -> "Tree":
         _floor = f.attrs.get("evolve.tidal_radius_floor_kpc_h")
         tree.tidal_radius_floor_kpc_h = None if _floor is None else float(_floor)
 
-        g_subhalos = f["subhalos"]
-        # Group keys are the string form of the topologically-assigned
-        # save-time index -- sort numerically so every subhalo is
-        # created (and added to the tree, wiring parent -> child) only
-        # after its own parent already exists, in one forward pass.
-        indices = sorted(int(k) for k in g_subhalos.keys())
-
-        index_to_subhalo = {}
-        for idx in indices:
-            g = g_subhalos[str(idx)]
+        nodes = []  # parents come before their children, so one pass is enough
+        for row in _read_subhalos(f["subhalos"]):
             sub = Subhalo(
-                accretion_redshift=float(g.attrs["accretion_redshift"]),
-                accretion_mass=float(g.attrs["accretion_mass"]),
-                accretion_concentration=float(g.attrs["accretion_concentration"]),
-                phase_space_coords=(
-                    g["phase_space_coords"][()] if "phase_space_coords" in g else None
-                ),
+                accretion_redshift=float(row["accretion_redshift"]),
+                accretion_mass=float(row["accretion_mass"]),
+                accretion_concentration=float(row["accretion_concentration"]),
+                phase_space_coords=row.get("phase_space_coords"),
             )
-            parent_index = int(g.attrs["parent_index"])
-            parent_node = host if parent_index == -1 else index_to_subhalo[parent_index]
-            tree.add_subhalo(sub, parent=parent_node)
+            parent, current_host = int(row["parent_index"]), int(row["current_host_index"])
+            tree.add_subhalo(sub, parent=host if parent == -1 else nodes[parent])
+            nodes.append(sub)
+            sub.current_host = host if current_host == -1 else nodes[current_host]
+            sub.status = Status[row["status"]]
+            sub.termination_reason = row["termination_reason"] or None
+            sub.n_jump = int(row["n_jump"])
+            sub.artificially_disrupted = bool(row["artificially_disrupted"])
+            sub.artificial_disruption_mass = _nan_to_none(row["artificial_disruption_mass"])
+            sub.artificial_disruption_redshift = _nan_to_none(row["artificial_disruption_redshift"])
+            sub.final_r_peri = _nan_to_none(row["final_r_peri_kpc_h"])
+            sub.final_r_apo = _nan_to_none(row["final_r_apo_kpc_h"])
+            for name in _HISTORIES:
+                if name in row:
+                    setattr(sub, name, row[name])
 
-            current_host_index = int(g.attrs["current_host_index"])
-            sub.current_host = (
-                host if current_host_index == -1 else index_to_subhalo[current_host_index]
-            )
-
-            sub.status = Status[g.attrs["status"]]
-            termination_reason = g.attrs["termination_reason"]
-            sub.termination_reason = termination_reason or None
-            # .get(..., 0): backward-compatible default for files saved
-            # before n_jump existed (2026-09-11).
-            sub.n_jump = int(g.attrs.get("n_jump", 0))
-            # .get(...)-with-default throughout: backward-compatible for
-            # files saved before the artificial-disruption flag existed
-            # (2026-09-14) -- such files simply load as "pass not run yet".
-            sub.artificially_disrupted = bool(g.attrs.get("artificially_disrupted", False))
-            _adm = float(g.attrs.get("artificial_disruption_mass", float("nan")))
-            sub.artificial_disruption_mass = None if np.isnan(_adm) else _adm
-            _adz = float(g.attrs.get("artificial_disruption_redshift", float("nan")))
-            sub.artificial_disruption_redshift = None if np.isnan(_adz) else _adz
-
-            # .get(...)-with-default: backward-compatible for files saved
-            # before final_r_peri/final_r_apo existed.
-            _frp = float(g.attrs.get("final_r_peri_kpc_h", float("nan")))
-            sub.final_r_peri = None if np.isnan(_frp) else _frp
-            _fra = float(g.attrs.get("final_r_apo_kpc_h", float("nan")))
-            sub.final_r_apo = None if np.isnan(_fra) else _fra
-
-            if "mass_history" in g:
-                sub.mass_history = g["mass_history"][()]
-            if "redshift_history" in g:
-                sub.redshift_history = g["redshift_history"][()]
-            if "concentration_history" in g:
-                sub.concentration_history = g["concentration_history"][()]
-            if "bound_mass_history" in g:
-                sub.bound_mass_history = g["bound_mass_history"][()]
-            if "bound_redshift_history" in g:
-                sub.bound_redshift_history = g["bound_redshift_history"][()]
-            # `in g` throughout: backward-compatible for files saved
-            # before the persisted trajectory existed (2026-09-14) --
-            # such files simply load with these unset (None), same as
-            # a subhalo evolve() was never run on.
-            if "position_history" in g:
-                sub.position_history = g["position_history"][()]
-            if "velocity_history" in g:
-                sub.velocity_history = g["velocity_history"][()]
-            if "current_host_history" in g:
-                sub.current_host_history = g["current_host_history"][()]
-            if "dynamical_order_history" in g:
-                sub.dynamical_order_history = g["dynamical_order_history"][()]
-            for name in ("rmax_history", "vmax_history", "tidal_radius_history"):
-                if name in g:
-                    setattr(sub, name, g[name][()])
-            # The step a subhalo is disrupted or merges on has NaN position
-            # and velocity. Older files hold SatGen's disruption placeholder
-            # (or the merger position) there; read them the same way.
-            if (sub.status in (Status.DISRUPTED, Status.MERGED)
-                    and sub.position_history is not None and len(sub.position_history)):
-                sub.position_history = np.array(sub.position_history, dtype=float)
-                sub.position_history[-1] = np.nan
-                if sub.velocity_history is not None and len(sub.velocity_history):
-                    sub.velocity_history = np.array(sub.velocity_history, dtype=float)
-                    sub.velocity_history[-1] = np.nan
-
-            index_to_subhalo[idx] = sub
-
-    log.info("loaded tree from %s (%d subhalos)", path, len(index_to_subhalo))
+    log.info("loaded tree from %s (%d subhalos)", path, len(nodes))
     if constrained_index is not None:
         tree.constrained_subhalo = tree.subhalos[constrained_index]
     return tree

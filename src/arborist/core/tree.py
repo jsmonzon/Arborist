@@ -487,11 +487,13 @@ class Tree:
         green.update_mass_jsm(fb)
         return green
 
-    def save(self, path: str) -> None:
-        """Write this tree to an HDF5 file. See `arborist.io.rings.save_tree`."""
+    def save(self, path: str, precision: str = "single") -> None:
+        """Write this tree to a compressed HDF5 file, with its histories in
+        "single" (default) or "double" precision. See
+        `arborist.io.rings.save_tree`."""
         from arborist.io.rings import save_tree
 
-        save_tree(self, path)
+        save_tree(self, path, precision=precision)
 
     def canopy(self, z: Optional[float] = None, status=None):
         """

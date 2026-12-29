@@ -4,10 +4,10 @@
 # else. The plan is in README.md. Masses are in Msun/h.
 
 # --- Where things live ------------------------------------------------------
-# Override either with the environment variables SYMPHONY_DATA_DIR and
-# SYMCAL_OUTPUT_DIR.
-symphony_data_dir: /path/to/symphony        # base directory passed to symlib
-output_dir: local_data/projects/symphony_calibration
+# On `min`. On another machine, change them here or set the environment
+# variables SYMPHONY_DATA_DIR and SYMCAL_OUTPUT_DIR.
+symphony_data_dir: /netb/vdbosch/jsm99/data/symphony            # base directory passed to symlib
+output_dir: /netb/vdbosch/jsm99/data/symphony_calibration       # targets.h5, trees, figures
 
 suite: SymphonyMilkyWay
 n_hosts: 45
@@ -32,6 +32,7 @@ sets:
 n_trees: 100              # per host and set
 mass_limit: 2.8e+7        # leaf mass and disruption mass of every tree: a fixed mass (100 Symphony
                           # particles), not a fraction of the host mass
+precision: double         # of the saved trees: single (Arborist's default) or double
 concentration: zhao09
 evolution: {A_tidal: 0.55, beta_DF: 0.75, alpha_mode: conc, merger_crit: -2.0}
 seeds:                    # tree j of host i: base + 1000 * i + j, the same in every set

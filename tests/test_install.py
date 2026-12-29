@@ -97,17 +97,26 @@ def test_smooth_host_mass(tree):
     assert direct[0] > 0
 
 
-def test_save_load_and_canopy(tree, tmp_path):
-    tree.save(tmp_path / "tree.h5")
+@pytest.mark.parametrize("precision, rtol", [("double", 0), ("single", 1e-6)])
+def test_save_load_and_canopy(tree, tmp_path, precision, rtol):
+    tree.save(tmp_path / "tree.h5", precision=precision)
     again = Tree.load(tmp_path / "tree.h5")
     assert len(again) == len(tree)
+    np.testing.assert_array_equal(again.host.mass, tree.host.mass)
+    for a, b in zip(tree, again):
+        assert (a.order, a.status, a.accretion_mass) == (b.order, b.status, b.accretion_mass)
+        for name in ("mass_history", "bound_mass_history", "position_history", "velocity_history",
+                     "current_host_history", "dynamical_order_history"):
+            assert getattr(b, name).dtype == getattr(a, name).dtype
+            np.testing.assert_allclose(getattr(b, name), getattr(a, name), rtol=rtol)
 
     alive = tree.canopy(status=Status.SURVIVING)
     assert 0 < len(alive) < len(tree)
     assert np.all(alive["bound_mass"] > 0)
-    alive.save(tmp_path / "canopy.h5")
+    alive.save(tmp_path / "canopy.h5", precision=precision)
     loaded = Canopy.load(tmp_path / "canopy.h5")
-    np.testing.assert_array_equal(loaded["bound_mass"], alive["bound_mass"])
+    np.testing.assert_allclose(loaded["bound_mass"], alive["bound_mass"], rtol=rtol)
+    np.testing.assert_array_equal(loaded["dynamical_order"], alive["dynamical_order"])
 
 
 def test_every_plot(tree, tmp_path):

@@ -40,16 +40,16 @@ Splashback subhalos and the split by order $k$ are measured and saved too
 In the `arborist` environment, inside `screen`:
 
 ```bash
-export SYMPHONY_DATA_DIR=/netb/vdbosch/jsm99/data/symphony
-export SYMCAL_OUTPUT_DIR=/netb/vdbosch/jsm99/data/symphony_calibration
 python extract_targets.py          # once
 python run_trees.py --dry-run      # number of trees and disk space; runs nothing
-python run_trees.py 2>&1 | tee -a $SYMCAL_OUTPUT_DIR/run_trees.log
+python run_trees.py 2>&1 | tee -a /netb/vdbosch/jsm99/data/symphony_calibration/run_trees.log
 python measure_trees.py            # only trees not measured yet
 python plot_comparison.py          # medians; --stat mean for means
 ```
 
-`run_trees.py` continues a run that was stopped and retries failed trees. One tree takes about 100 s on one core and 50 MB on disk.
+`run_trees.py` continues a run that was stopped and retries failed trees.
+One tree takes about 100 s on one core and 14 MB on disk, in
+double precision (`precision` in `params.yaml`, where the paths are too).
 
 ## Output
 

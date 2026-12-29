@@ -6,6 +6,18 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Smaller output files, in single or double precision (2026-12-29)
+
+- The rings file now stores one compressed array per quantity for the whole
+  tree, with offsets marking each subhalo's part of a history, instead of one
+  HDF5 group per subhalo. Canopy files are compressed too.
+- New `precision` argument of `Tree.save`, `Forest.save` and `Canopy.save`:
+  `"single"` (the new default) or `"double"`. A Milky-Way tree of 4,209
+  subhalos went from 53 MB to 6.5 MB in single and 13.7 MB in double
+  precision, and loads in 0.3 s instead of 6 s. Everything that was saved
+  still is, and loading always gives double-precision arrays.
+- **Files saved by earlier versions can no longer be read.**
+
 ### Fix: subhalos thrown out of the host at huge speeds (2026-12-29)
 
 - Orbits were integrated in polar coordinates in the orbital plane, which
