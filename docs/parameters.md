@@ -45,7 +45,9 @@ value used is also saved in the output file (see {doc}`user_guide/output`).
 | `G0` | 0.943 | normalization of the Parkinson et al. (2008) correction $G$ to the EPS merger rate |
 | `gamma1` | −0.158 | power of $\sigma_{\rm progenitor}/\sigma_{\rm parent}$ in $G$ |
 | `gamma2` | 0.0488 | power of the parent's peak height $\delta/\sigma$ in $G$ |
-| `gamma3` | 0.202 | third parameter of the fit (see Parkinson et al. 2008) |
+| `gamma3` | 0.202 | power of $1-\sigma_{\rm parent}^2/\sigma_{\rm progenitor}^2$ in $G$ (Nadler et al. 2023); 0 gives the original algorithm |
+
+$G$ multiplies both the resolved mergers and the smooth accretion.
 
 ## Concentrations: `ConcentrationConfig(...)`
 

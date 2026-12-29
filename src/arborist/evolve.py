@@ -259,7 +259,10 @@ def evolve_tree(
 
     # SatGen: cfg.Rres = min(0.1 kpc, 1e-4 * smallest host Rvir), physical
     # kpc there -- converted to native kpc/h here.
-    r_res = min(0.1 * h, 1e-4 * host.potential_at(z_grid[izmax]).halo_radius)
+    # The second term only applies if the host is resolved at the first step.
+    r_res = 0.1 * h
+    if np.isfinite(host.mass[izmax]):
+        r_res = min(r_res, 1e-4 * host.potential_at(z_grid[izmax]).halo_radius)
     tree.tidal_radius_floor_kpc_h = float(r_res)  # saved by arborist.io.hdf5
     track = GvdBTidalTrack(
         alpha_mode=physics.alpha_mode,

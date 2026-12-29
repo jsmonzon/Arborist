@@ -81,14 +81,15 @@ orbital plane: the plane does not precess, even though friction removes
 energy and angular momentum. Arborist therefore integrates
 
 $$
-\dot r = v_r,\quad \dot\theta = \frac{v_\theta}{r},\quad
-\dot v_r = \frac{v_\theta^2}{r} + g_r(r) + k\,v_r,\quad
-\dot v_\theta = -\frac{v_r v_\theta}{r} + k\,v_\theta
+\dot x = v_x,\quad \dot y = v_y,\quad
+\dot v_x = g_r(r)\,\frac{x}{r} + k\,v_x,\quad
+\dot v_y = g_r(r)\,\frac{y}{r} + k\,v_y
 $$
 
-with $k$ the friction coefficient. This is exact, not an approximation,
-and unlike SatGen's cylindrical coordinates it has no singular axis: a
-radial orbit passes cleanly through the centre.
+with $x, y$ the coordinates in the plane and $k$ the friction coefficient.
+This is exact, not an approximation, and unlike SatGen's cylindrical
+coordinates it has no singular axis: a radial orbit passes cleanly through
+the centre.
 
 ```{note}
 **Spherical hosts only.** Every host potential in Arborist (NFW, and the

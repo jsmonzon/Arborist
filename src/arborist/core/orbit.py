@@ -22,19 +22,20 @@ integrator relies on it. In a spherical, non-rotating host both forces --
 gravity (radial) and dynamical friction (anti-parallel to the velocity) --
 lie in the instantaneous orbital plane, so the plane never precesses even
 though friction drains energy and angular momentum. Integrating the 4D
-in-plane polar state (r, theta, v_r, v_theta) is therefore exact, about
-twice as cheap as the full 6D system, and free of the coordinate
-singularity at the centre. A non-spherical component (a disc) would need
-full 3D integration; it is not supported.
+in-plane state (x, y, v_x, v_y) is therefore exact and about twice as
+cheap as the full 6D system. The plane's coordinates are Cartesian, not
+polar, so nothing is singular at the centre and a radial orbit passes
+cleanly through it. A non-spherical component (a disc) would need full 3D
+integration; it is not supported.
 
 Equations of motion
 -------------------
 ::
 
-    dr/dt      = v_r
-    dtheta/dt  = v_theta / r
-    dv_r/dt    = v_theta^2 / r + g_r(r) + k v_r
-    dv_theta/dt = -v_r v_theta / r + k v_theta
+    dx/dt   = v_x
+    dy/dt   = v_y
+    dv_x/dt = g_r(r) x / r + k v_x
+    dv_y/dt = g_r(r) y / r + k v_y,      r = sqrt(x^2 + y^2)
 
 with the Chandrasekhar dynamical-friction coefficient::
 
@@ -389,12 +390,17 @@ def _deduplicate(potentials):
 
 # ---------------------------------------------------------------------
 # Orbital-plane coordinates
+#
+# Cartesian (x, y) in the plane, not polar (r, theta): an orbit that has
+# lost its angular momentum passes through r = 0, where the polar
+# equations are singular (v_theta^2 / r) and one step across the centre
+# could throw the subhalo out at any speed.
 # ---------------------------------------------------------------------
 
 def _to_plane(xv, h):
-    """Cylindrical state -> in-plane polar state (r, theta=0, v_r,
-    v_theta) in physical units, plus the plane's basis vectors e1
-    (initial radial direction) and e2."""
+    """Cylindrical state -> in-plane Cartesian state (x, y=0, v_x, v_y)
+    in physical units, plus the plane's basis vectors e1 (initial radial
+    direction, the x axis) and e2 (the y axis)."""
     R, phi, z, VR, Vphi, Vz = xv.T
     cphi, sphi = np.cos(phi), np.sin(phi)
     pos = np.stack([R * cphi, R * sphi, z], axis=1) / h
@@ -426,11 +432,9 @@ def _to_plane(xv, h):
 
 def _from_plane(y, e1, e2, h):
     """Inverse of `_to_plane`: in-plane state -> cylindrical `xv`."""
-    r, theta, vr, vt = y.T
-    ct, st = np.cos(theta)[:, None], np.sin(theta)[:, None]
-    radial_dir = ct * e1 + st * e2
-    pos = r[:, None] * radial_dir * h
-    vel = vr[:, None] * radial_dir + vt[:, None] * (-st * e1 + ct * e2)
+    px, py, pvx, pvy = y.T[:, :, None]
+    pos = (px * e1 + py * e2) * h
+    vel = pvx * e1 + pvy * e2
     x, yy, z = pos.T
     vx, vy, vz = vel.T
     R = np.hypot(x, yy)
@@ -464,9 +468,9 @@ def _rhs_scalar(y, out, p, df_fac, df_bl, kind, rs, rho0, phi0, vmax, rh, minit,
                 sigma0, fte, ate, dte, row, mass_rows, sigma_rows, r_grid, h):
     """Right-hand side for one orbit; mirrors
     `PackedPotentials.radial_terms` operation for operation."""
-    r, vr, vt = y[0], y[2], y[3]
-    r_safe = max(r, _TINY)
-    r_nat = max(r_safe, _TINY) * h
+    vx, vy = y[2], y[3]
+    r_safe = max(math.hypot(y[0], y[1]), _TINY)
+    r_nat = r_safe * h
     x = r_nat / rs[p]
     rho = rho0[p] / (x * (1.0 + x) ** 2)
     if kind[p] == KIND_NFW:
@@ -488,14 +492,14 @@ def _rhs_scalar(y, out, p, df_fac, df_bl, kind, rs, rho0, phi0, vmax, rh, minit,
         rho = rho * (fte[p] / (1.0 + (x * ate[p]) ** dte[p]))
     g_r = g * h
     rho = rho * h * h
-    V = max(math.hypot(vr, vt), _TINY)
+    V = max(math.hypot(vx, vy), _TINY)
     X = V / (_SQRT2 * sigma)
     chandra = math.erf(X) - _TWO_OVER_SQRTPI * X * math.exp(-(X * X))
     k = df_fac * (rho * df_bl * chandra / V**3)
-    out[0] = vr
-    out[1] = vt / r_safe
-    out[2] = vt * vt / r_safe + g_r + k * vr
-    out[3] = -vr * vt / r_safe + k * vt
+    out[0] = vx
+    out[1] = vy
+    out[2] = g_r * y[0] / r_safe + k * vx
+    out[3] = g_r * y[1] / r_safe + k * vy
 
 
 def _dopri5_batch(y, nstep, which, df_fac, df_bl, t_end, kind, rs, rho0, phi0, vmax,

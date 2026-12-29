@@ -1,136 +1,102 @@
 # Symphony-MW calibration
 
-Calibrate Arborist against the 45 Milky-Way hosts of the Symphony suite
-(Nadler et al. 2023), so that one set of physics reproduces, host by host:
+Compare Arborist with the 45 Milky-Way hosts of the Symphony suite
+(Nadler et al. 2023), dark matter only.
 
-1. the host mass-accretion histories,
-2. the z=0 subhalo mass functions (by peak mass and by bound mass),
-3. the z=0 radial distribution of subhalos,
-4. the total subhalo mass lost to tides.
+**Now:** which published calibration of the merger-tree (EPS) algorithm
+matches Symphony best? 100 trees per host for each parameter set, with the
+evolution parameters fixed, compared on
 
-## Strategy
+1. the z=0 subhalo mass function,
+2. the z=0 radial distribution,
+3. the host mass-accretion histories,
 
-The parameters are fixed in layers, each by the observables it controls,
-so no stage has to search everything at once.
+for all subhalos within $R_{\rm vir}$ of the host at z=0, whatever their order.
+Splashback subhalos and the split by order $k$ are measured and saved too
+(`measurements.h5`), but not plotted.
 
-| Stage | Runs | Varies | Scored on |
-|---|---|---|---|
-| 0 | once | — | measures the targets from Symphony → `targets.h5` |
-| 1 | trees + evolution | merger-tree (EPS) parameters `G0`, `gamma1`; evolution at its defaults | z=0 bound SHMF, z=0 radial distribution |
-| 2 (later) | trees + evolution | `A_tidal`, `beta_DF`, at the best stage-1 point | the same |
+**Later:** the evolution parameters (`A_tidal`, `beta_DF`), with the best set.
 
-`compare.py` prints checks next to every score that are not fitted: the
-number and summed mass of direct infalls, the number of subhalos at z=0
-and the stripped fraction. If the z=0 SHMF matches while the infall
-numbers don't, the EPS parameters are making up for the evolution.
-
-Choices that keep it self-consistent and cheap:
-
-- **One set of cuts for both codes.** Every mass cut is a number of
-  Symphony particles (`analysis` in `params.yaml`): the sample is subhalos
-  with $m_{\rm peak} > 300\,m_p$ (Symphony's catalogue has nothing below),
-  and a subhalo counts as surviving at z=0 only above $100\,m_p$ bound.
-- **One resolution limit in Arborist.** Leaf mass and disruption mass are
-  both $100\,m_p$ (`resolution.min_particles`). The cuts can be raised
-  later in `compare.py` without new trees, e.g. to 300 particles.
-- **Symfind at z=0.** `finder: symfind` takes z=0 masses and positions from
-  Symfind, which follows subhalos to lower bound mass than Rockstar. The
-  host, infall and peak masses come from Rockstar either way.
-- **Same units, same definitions.** Stage 0 converts symlib's Msun and
-  physical kpc to Arborist's Msun/h and kpc/h, takes the cosmology and
-  particle mass from the simulation itself (except n_s = 0.96, set in
-  `params.yaml` because symlib lists 0.95), and uses Bryan & Norman
-  virial masses like Arborist.
-- **Common random numbers.** Tree j of host i has the same seed at every
-  grid point, so differences between grid points are due to the
-  parameters, not to noise. Far fewer trees are needed per point.
-- **Small outputs.** Each task writes a summary (host MAH, and per subhalo
-  peak/accretion/z=0 mass, status, z=0 radius), not full trees: a few MB
-  per grid point instead of GB.
-- **Artificial disruption is part of the comparison.** Symphony loses
-  subhalos numerically, Arborist does not. Stage 2 is scored both raw and
-  with subhalos flagged by the Green, van den Bosch & Jiang (2021) model
-  counted as disrupted. Which one matches Symphony is itself a result.
-- **Restartable.** A task whose output exists is skipped, so a
-  resubmitted array only runs what is missing.
-
-Known subtleties to check as results come in:
-
-- Arborist's tree contains every branch, including higher-order subhalos
-  that disrupted inside their parent before the group reached the host.
-  Symphony only sees objects that crossed the host's virial radius. Counting
-  every order gives about three times too many in Arborist, so
-  `shmf_infall` and `f_stripped` use direct infall only: order 1 in
-  Arborist, not `preprocessed` in Symphony.
-- Stage 2 fixes the stage-1 tree parameters (`stage2.fixed`); copy the
-  best stage-1 values there before submitting stage 2.
-- Bound mass may not mean quite the same thing in Symfind, Rockstar and
-  Arborist (Arborist's is inclusive of sub-subhalos). Check at the massive
-  end of the SHMF.
+| Set | Reference | $G_0$ | $\gamma_1$ | $\gamma_2$ | $\gamma_3$ |
+|---|---|---|---|---|---|
+| `parkinson08` | Parkinson, Cole & Helly 2008; also Jiang & van den Bosch 2014 | 0.57 | 0.38 | −0.01 | 0 |
+| `benson17` | Benson 2017 | 0.6353 | 0.1761 | 0.0411 | 0 |
+| `delos26` | Delos, Ahvazi & Benson 2026; same fit as Nadler, Benson et al. 2023 | 1.14 | −0.33 | 0.059 | 0.65 |
 
 ## Files
 
 | File | Does |
 |---|---|
-| `params.yaml` | every setting: paths, cuts, resolution, seeds, the two grids |
-| `common.py` | settings, grid points, host list, per-tree summaries |
-| `download_symphony_mw.py` | downloads and checks the Symphony-MW halo catalogues; resumes if interrupted |
-| `download_symphony.py` | the same catalogues with symlib alone (used by the SLURM stage 0 job) |
-| `extract_targets.py` | stage 0: measures the targets → `targets.h5` |
-| `run_grid.py` | stages 1 and 2: one (grid point, host) task per call, or `--all` |
-| `compare.py` | scores every finished grid point against the targets; plots one |
-| `legacy_hosts.yaml` | the 45 host masses from SatGen, used until stage 0 has run |
-| `slurm/` | job scripts for Yale McCleary |
+| `params.yaml` | every setting: paths, parameter sets, resolution, seeds, cuts |
+| `download_symphony_mw.py` | downloads and checks the Symphony halo catalogues |
+| `extract_targets.py` | measures the hosts and subhalos of Symphony → `targets.h5` |
+| `run_trees.py` | grows, evolves and saves the trees |
+| `measure_trees.py` | measures the curves of the figures from the full trees → `measurements.h5` |
+| `plot_comparison.py` | the three standard figures: every set against Symphony |
+| `common.py` | settings, and where the trees are |
 
-## Running on `min` (no SLURM)
+## Running on `min`
 
-From this folder, in the `arborist` environment, inside `screen`:
+In the `arborist` environment, inside `screen`:
 
 ```bash
 export SYMPHONY_DATA_DIR=/netb/vdbosch/jsm99/data/symphony
 export SYMCAL_OUTPUT_DIR=/netb/vdbosch/jsm99/data/symphony_calibration
-python extract_targets.py
-python run_grid.py --stage 1 --all 2> $SYMCAL_OUTPUT_DIR/stage1.err | tee -a $SYMCAL_OUTPUT_DIR/stage1.log
-python compare.py --stage 1          # any time, also while it runs
+python extract_targets.py          # once
+python run_trees.py --dry-run      # number of trees and disk space; runs nothing
+python run_trees.py 2>&1 | tee -a $SYMCAL_OUTPUT_DIR/run_trees.log
+python measure_trees.py            # only trees not measured yet
+python plot_comparison.py          # medians; --stat mean for means
 ```
 
-Stage 1 is 15 points × 45 hosts = 675 tasks of 16 trees, one tree per core
-on 16 cores. It goes host by host, so a partial run ranks every point on
-the same hosts. Rerunning the same command continues where it stopped.
+`run_trees.py` continues a run that was stopped and retries failed trees. One tree takes about 100 s on one core and 50 MB on disk.
 
-## Running on McCleary
+## Output
 
-One-time setup:
+Arborist's own files, as in the docs. Each set is one forest: a folder of
+rings files (the full trees), with the z=0 canopy of every tree in `canopy/`.
 
-```bash
-module load miniconda
-conda create -n arborist python=3.12 -y && conda activate arborist
-pip install -e ~/Arborist symlib pyyaml
+```text
+parkinson08/host_07_tree_00012.h5
+parkinson08/canopy/host_07_tree_00012.h5
 ```
 
-Edit `slurm/common.sh` (the environment name and the scratch paths). Then,
-from `projects/symphony_calibration/`:
-
-```bash
-mkdir -p logs
-
-# Stage 0: get a username/password from the Symphony data-access form first
-export SYMPHONY_USER=... SYMPHONY_PASSWORD=...
-sbatch --export=ALL slurm/stage0_targets.sbatch
-
-# Stage 1 can start right away (it falls back to legacy_hosts.yaml until
-# targets.h5 exists); stage 2 after stage 0 and after choosing stage2.fixed
-./slurm/submit.sh 1
-./slurm/submit.sh 2
-
-# Scores, and a figure of one grid point against Symphony
-python compare.py --stage 1 --plot 0
+```python
+Forest.load("parkinson08", pattern="host_07_*.h5")
 ```
 
-Each array task runs `n_realizations` trees of one host on 16 cores, using
-`Forest` (one tree per core). Stages 1 and 2 are both 15 points × 45 hosts
-= 675 tasks.
+The order $k$ of a subhalo in the hierarchy is in both files, at infall and
+now:
 
-If stage 1 starts before stage 0 has run, its host masses come from
-`legacy_hosts.yaml` (recorded in each summary's metadata as
-`setup_source`). Rerun it once `targets.h5` exists if the masses differ.
+| | Rings file | Canopy |
+|---|---|---|
+| order at infall | `order` | `order` |
+| order at every step | `dynamical_order_history` | |
+| order at z=0 | its last value | `dynamical_order` |
+
+## Choices
+
+- **One mass limit:** leaf mass and disruption mass are both 2.8e7 Msun/h,
+  100 Symphony particles, in every tree whatever its host mass
+  (`measure_trees.py` checks it). The Symphony SHMF at z=0 is converged above
+  300 particles (Nadler et al. 2023), the edge of the grey area in the figures.
+- **Same cuts for both codes** (`analysis` in `params.yaml`): peak mass above
+  300 particles, bound mass above 100.
+- **Symfind at z=0:** z=0 masses and positions come from Symfind; the host,
+  infall and peak masses from Rockstar.
+- **Same seeds in every set:** tree j of host i has the same seed.
+
+## To watch
+
+- **Splashback:** symlib only lists halos that crossed the host's
+  $R_{\rm vir}$. Arborist counts a subhalo of a group as fallen in when the
+  group does, even if it never crossed itself. `measure_trees.py` therefore
+  only counts subhalos that were inside $R_{\rm vir}$ at least once.
+- **Host mass:** Arborist's host mass includes splashback subhalos,
+  Symphony's does not. `rings.host_growth_track(tree, splashback=False)`
+  leaves them out.
+- **Direct infall:** compare order 1 in Arborist with subhalos that were not
+  `preprocessed` in Symphony.
+- **Symphony main branches:** Halo570 (z = 1.4) and Halo628 (z = 2.0) drop by a
+  factor of 8 in mass within one step going back; probably a switch to
+  another progenitor in the halo catalogue.

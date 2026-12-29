@@ -6,6 +6,30 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Fix: subhalos thrown out of the host at huge speeds (2026-12-29)
+
+- Orbits were integrated in polar coordinates in the orbital plane, which
+  are singular at r = 0. A subhalo that had sunk to the centre of its host on
+  a radial orbit could step across the centre and leave at any speed: one
+  subhalo in about 1 of 1,000 Milky-Way trees ended up millions of virial radii
+  away. The plane's coordinates are now Cartesian. Other orbits agree with
+  the old ones to within the integration tolerance.
+- New install test: radial orbits through the centre conserve energy.
+
+### Fix: `gamma3` was missing from the smooth accretion (2026-12-29)
+
+- The $\gamma_3$ factor of the merger-rate correction was applied to resolved
+  mergers only, as in SatGen. It now also enters the smooth accretion below
+  the leaf mass (`grow._JuresTable`), as in Benson's Galacticus. Without it,
+  halos lost too much mass to smooth accretion going back in time, most of
+  all near the leaf mass: small halos formed too late, with concentrations
+  that were too low, and their histories depended on the leaf mass.
+- **Trees with $\gamma_3 \neq 0$ change, including the defaults** (0.202), and
+  no longer match SatGen's with the same parameters. Trees with
+  $\gamma_3 = 0$ are the same apart from rounding.
+- New install test: a halo's average growth rate does not depend on the
+  leaf mass.
+
 ### Symphony calibration scripts tracked in the repo (2026-12-28)
 
 - `projects/symphony_calibration` is tracked again, scripts only. The rest
@@ -29,11 +53,25 @@ at 0.0.1. The entries below record the development so far, newest first.
 
 - A subhalo falling onto the host at the host's earliest snapshot (near
   `zmax`) met a host without a concentration, and the infall-velocity draw
-  never ended. The host's concentration is now frozen at its earliest value
-  there, as it already was for subhalos (`Host.concentration_at_index`,
-  also used by `Host.potential_at`). Trees that grew before are unchanged.
+  never ended. Before its history starts, the host now keeps its earliest
+  known mass and concentration, as a subhalo's parent already did
+  (`Host.nearest_known_index`, also used by `Host.potential_at`). Trees
+  that grew before are unchanged.
 - A non-finite parent potential now raises an error instead of looping.
-- `run_grid.py --all` skips a task after `task_timeout_minutes`.
+
+### Symphony calibration: published merger-tree parameter sets (2026-12-29)
+
+- `projects/symphony_calibration` now compares published parameter sets
+  (Parkinson et al. 2008, Benson 2017, Delos et al. 2026) instead of
+  scanning a grid. The sets are in `params.yaml`; the grid scripts and the
+  SLURM job files are gone.
+- New `run_trees.py`: one job per tree, saved as a rings file with its z=0
+  canopy, one forest per set. It continues where it stopped, retries failed
+  trees, and gives up on a tree after `timeout_minutes`.
+- New `plot_comparison.py`: the SHMF, the radial distribution and the host
+  mass-accretion histories of every set against Symphony, for the subhalos
+  within R_vir at z=0. `measure_trees.py` measures them from the full trees,
+  along with the splashback subhalos and the split by order k.
 
 ### Forests in the workflow figure and the output docs (2026-12-28)
 

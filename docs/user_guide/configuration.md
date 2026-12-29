@@ -46,6 +46,24 @@ The four constants $(G_0, \gamma_1, \gamma_2, \gamma_3)$ of the Parkinson,
 Cole & Helly (2008) algorithm. The defaults are the Benson, Ludlow &
 Cole (2021) recalibration; you rarely need to change them.
 
+They multiply the extended Press–Schechter merger rate by
+
+$$G = G_0 \left(\frac{\sigma_1}{\sigma_2}\right)^{\gamma_1}
+\left(\frac{\delta_2}{\sigma_2}\right)^{\gamma_2}
+\left(1-\frac{\sigma_2^2}{\sigma_1^2}\right)^{\gamma_3},$$
+
+where 1 is the progenitor and 2 the parent. The $\gamma_3$ factor is the
+extension of Nadler et al. (2023); $\gamma_3=0$ is the original algorithm.
+$G$ applies to the resolved mergers and to the smooth accretion below the
+leaf mass alike, so a halo's average growth does not depend on the leaf
+mass. Published values, for example:
+
+| Reference | $G_0$ | $\gamma_1$ | $\gamma_2$ | $\gamma_3$ |
+|---|---|---|---|---|
+| Parkinson, Cole & Helly (2008) | 0.57 | 0.38 | −0.01 | 0 |
+| Benson (2017) | 0.6353 | 0.1761 | 0.0411 | 0 |
+| Delos, Ahvazi & Benson (2026) | 1.14 | −0.33 | 0.059 | 0.65 |
+
 ## Concentrations: `ConcentrationConfig`
 
 ```python

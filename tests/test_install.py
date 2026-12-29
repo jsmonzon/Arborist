@@ -163,15 +163,70 @@ def test_forest():
     assert b.seed == a.seed + 1 and b.evolve_seed == a.evolve_seed + 1
 
 
-def test_host_concentration_is_frozen_at_its_earliest_value(tree):
-    """The host's concentration history stops before its mass history; an
-    infall there used to get NaN and `grow_tree` never returned."""
+def test_host_potential_is_finite_before_its_history_starts(tree):
+    """An infall near zmax can be recorded a snapshot or two before the
+    host's own history starts; it used to meet a NaN potential there."""
     host = tree.host
-    last = np.flatnonzero(np.isfinite(host.concentration)).max()
-    saved = host.concentration[last]
-    host.concentration[last] = np.nan
+    known = np.flatnonzero(np.isfinite(host.mass) & np.isfinite(host.concentration))
+    first, saved = known[-1], (host.mass[known[-1]], host.concentration[known[-1]])
+    host.mass[first] = host.concentration[first] = np.nan
     try:
-        assert host.concentration_at_index(last) == host.concentration[last - 1]
-        assert np.isfinite(host.potential_at(float(host.redshift[last])).concentration)
+        p = host.potential_at(float(host.redshift[first]))
+        assert p.mass == host.mass[known[-2]]
+        assert p.concentration == host.concentration[known[-2]]
     finally:
-        host.concentration[last] = saved
+        host.mass[first], host.concentration[first] = saved
+
+
+@pytest.mark.parametrize("params", [(0.57, 0.38, -0.01, 0.0), (0.943, -0.158, 0.0488, 0.202),
+                                    (1.14, -0.33, 0.059, 0.65)])
+def test_average_growth_does_not_depend_on_the_leaf_mass(params):
+    """The leaf mass only divides a halo's growth into resolved mergers and
+    smooth accretion; their sum must stay the same. (gamma3 used to be
+    missing from the smooth part.) No tree is grown."""
+    from arborist.grow import (ParkinsonParams, _JuresTable, _R_factor,
+                               _smooth_accretion_fraction, _update_branch_state)
+
+    cosmology, params = build_cosmology(**BOLSHOIP), ParkinsonParams(*params)
+    jures = _JuresTable.build(params)
+
+    def growth_rate(mass, leaf):
+        s = _update_branch_state(cosmology, params, mass, 0.0, leaf, 0.04 * leaf)
+        smooth = _smooth_accretion_fraction(s, params, jures) / s.dW
+        q = np.geomspace(s.qres, 0.5, 400)
+        norm = s.NupperOverdW / ((0.5**s.eta - s.qres**s.eta) / s.eta)
+        rate = [norm * x ** (s.eta - 1) * _R_factor(s, params, cosmology, x) for x in q]
+        y = q**2 * rate
+        return smooth + np.sum(0.5 * (y[1:] + y[:-1]) * np.diff(np.log(q)))  # mass fraction per unit W
+
+    for mass in (1e9, 1e12):
+        rates = [growth_rate(mass, leaf) for leaf in (1e-4 * mass, 1e-2 * mass, 0.2 * mass)]
+        assert np.ptp(rates) < 5e-3 * rates[0]
+
+
+def test_radial_orbits_pass_through_the_centre():
+    """A subhalo on a radial orbit through its host's centre must keep its
+    energy. (It used to be thrown out at a huge speed.)"""
+    from colossus.halo import mass_so
+
+    from arborist.core.orbit import integrate_orbits
+    from arborist.potentials.green import Green
+
+    cosmology = build_cosmology(**BOLSHOIP)
+    host = Green(accretion_mass=2e10, accretion_concentration=4.4, delta=mass_so.deltaVir(2.0),
+                 z=2.0, cosmology=cosmology)
+    rng = np.random.default_rng(5)
+    n = 5000
+    r = host.rh * 10 ** rng.uniform(-3, -0.5, n)
+    v = np.array([host.circular_velocity(x) for x in r]) * rng.uniform(0.02, 1.4, n)
+    v_t = v * 10 ** rng.uniform(-8, -1, n)                       # little angular momentum
+    zero = np.zeros(n)
+    before = np.stack([r, zero, zero, -v, v_t, zero], axis=1)      # R, phi, z, V_R, V_phi, V_z
+    after = integrate_orbits(before, [host] * n, 0.06, h=BOLSHOIP["h"])
+
+    def energy(xv):
+        radius = np.hypot(xv[:, 0], xv[:, 2])
+        return 0.5 * np.sum(xv[:, 3:] ** 2, axis=1) + np.array([host.potential(x) for x in radius])
+
+    e0, e1 = energy(before), energy(after)
+    assert np.max(np.abs(e1 / e0 - 1)) < 0.01

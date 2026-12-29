@@ -1,11 +1,11 @@
 # projects/symphony_calibration/params.yaml
 #
-# Every setting of the Symphony-MW calibration. The scripts read nothing
-# else. See README.md for the plan and the order of the stages.
+# Every setting of the Symphony-MW calibration; the scripts read nothing
+# else. The plan is in README.md. Masses are in Msun/h.
 
-# --- Where things live -------------------------------------------------
+# --- Where things live ------------------------------------------------------
 # Override either with the environment variables SYMPHONY_DATA_DIR and
-# SYMCAL_OUTPUT_DIR (handy on the cluster, where these sit on scratch).
+# SYMCAL_OUTPUT_DIR.
 symphony_data_dir: /path/to/symphony        # base directory passed to symlib
 output_dir: local_data/projects/symphony_calibration
 
@@ -13,68 +13,37 @@ suite: SymphonyMilkyWay
 n_hosts: 45
 finder: symfind           # z=0 subhalos from "symfind" or "rockstar"; rerun extract_targets.py after changing it
 
-# --- Cosmology ------------------------------------------------------------
-# Stage 0 reads the real values from symlib.simulation_parameters and
-# writes them to targets.h5; the runs use those. These are only the
-# fallback for running stage 1 before the data is downloaded, except ns,
-# which stage 0 always takes from here (symlib lists 0.95, wrong for this suite).
-fallback_cosmology: {h: 0.7, Om0: 0.286, Ob0: 0.048, sigma8: 0.82, ns: 0.96}
+# Cosmology and particle mass come from symlib (extract_targets.py), except:
+cosmology_overrides:
+  ns: 0.96                # symlib lists 0.95; the suite was run with 0.96 (Nadler et al. 2023)
+  Ob0: 0.049              # only used if symlib has none
 
-# --- One set of cuts, applied identically to Symphony and to Arborist -------
-# All masses in units of the Symphony particle mass m_p, so the cuts follow
-# the simulation's resolution. m_p comes from symlib (stage 0); this is the
-# fallback [Msun/h] (Nadler et al. 2023, Symphony-MW).
-# Raising either cut later only needs compare.py; going below
-# resolution.min_particles needs new trees.
-fallback_particle_mass_msun_h: 2.82e+5   # = 4.0e5 Msun
+# --- Merger-tree (EPS) parameter sets ----------------------------------------
+# One forest per set. Add a set here and rerun run_trees.py to add its trees.
+sets:
+  parkinson08:            # Parkinson, Cole & Helly 2008; also used by Jiang & van den Bosch 2014
+    {G0: 0.57, gamma1: 0.38, gamma2: -0.01, gamma3: 0.0}
+  benson17:               # Benson 2017
+    {G0: 0.6353, gamma1: 0.1761, gamma2: 0.0411, gamma3: 0.0}
+  delos26:                # Delos, Ahvazi & Benson 2026; same fit as Nadler, Benson et al. 2023
+    {G0: 1.14, gamma1: -0.33, gamma2: 0.059, gamma3: 0.65}
+
+# --- The same for every set ----------------------------------------------------
+n_trees: 100              # per host and set
+mass_limit: 2.8e+7        # leaf mass and disruption mass of every tree: a fixed mass (100 Symphony
+                          # particles), not a fraction of the host mass
+concentration: zhao09
+evolution: {A_tidal: 0.55, beta_DF: 0.75, alpha_mode: conc, merger_crit: -2.0}
+seeds:                    # tree j of host i: base + 1000 * i + j, the same in every set
+  grow: 1000000
+  evolve: 2000000
+  artificial_disruption: 3000000
+
+ncpus: 16                 # one tree per core
+timeout_minutes: 20       # give up on a tree after this and move on
+
+# --- Cuts, the same for Symphony and Arborist ------------------------------------
 analysis:
   mpeak_min_particles: 300      # peak mass; Symphony's catalogue has nothing below 300
   mz0_min_particles: 100        # bound mass at z=0; below this a subhalo does not count as surviving
-  r_max_rvir: 1.0               # subhalos within this many host R_vir at z=0
-  z_grid: {start: 0.0, stop: 4.0, num: 81}            # host MAH grid
-  mass_ratio_bins: {start: -4.4, stop: -1.0, num: 18}  # log10(m / M_host); starts just above 100 particles
-  radius_bins: {start: 0.0, stop: 1.0, num: 21}        # r / R_vir
-
-# --- Arborist resolution ----------------------------------------------------
-# One limit for both: branches are grown down to this mass, and an evolved
-# subhalo is disrupted when its bound mass falls below it.
-resolution:
-  min_particles: 100            # 2.82e7 Msun/h, about 3e-5 of the host mass
-  spatial_resolution_kpc_h: 1.0e-3
-
-n_realizations: 16            # trees per host per grid point, one Forest
-ncpus: 16                     # cores on the node `min`; one tree per core
-task_timeout_minutes: 20      # run_grid.py --all gives up on a task after this and moves on
-seeds:                        # common random numbers: the same seeds at every grid point
-  grow_base: 1000000          # tree j of host i: grow_base + 1000 * i + j
-  evolve_base: 2000000
-  ad_base: 3000000
-
-# --- Stage 1: the merger-tree (EPS) parameters, with evolution at its defaults ---
-# Every combination of the lists under `grid` is one grid point.
-stage1:
-  grid:
-    G0: [0.70, 0.80, 0.943, 1.05, 1.15]
-    gamma1: [-0.30, -0.158, 0.0]
-  fixed:
-    gamma2: 0.0488
-    gamma3: 0.202
-    concentration: zhao09
-    A_tidal: 0.55
-    beta_DF: 0.75
-    alpha_mode: conc
-    merger_crit: -2.0
-
-# --- Stage 2: the evolution parameters, at the best stage-1 point (later) -----
-stage2:
-  grid:
-    A_tidal: [0.35, 0.45, 0.55, 0.65, 0.75]
-    beta_DF: [0.5, 0.75, 1.0]
-  fixed:                                    # take the stage-1 best fit here
-    G0: 0.943
-    gamma1: -0.158
-    gamma2: 0.0488
-    gamma3: 0.202
-    concentration: zhao09
-    alpha_mode: conc
-    merger_crit: -2.0
+  z_grid: {start: 0.0, stop: 4.0, num: 81}            # redshifts of the host histories

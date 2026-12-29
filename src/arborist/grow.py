@@ -25,6 +25,7 @@ References
 - Parkinson, Cole & Helly (2008), MNRAS 383, 557 -- the core algorithm.
 - Benson, Ludlow & Cole (2021), MNRAS -- the (G0, gamma1, gamma2, gamma3)
   recalibration used here.
+- Nadler et al. (2023), MNRAS 521, 3201 -- the gamma3 factor (Eq. 22).
 - Li, Zhao, Jing, Han & Dong (2020), ApJ 905, 177 -- the infall
   velocity/angle model used for orbit initialization at accretion
   (`_sample_infall_orbit`).
@@ -65,6 +66,16 @@ class ParkinsonParams:
     The Parkinson+08 algorithm's own calibration constants -- distinct
     from Colossus's own cosmology, since these describe the tree
     algorithm's fit to N-body merger trees, not the cosmological model.
+
+    They set the correction to the EPS merger rate,
+
+        G = G0 (s1/s2)^gamma1 (delta2/s2)^gamma2 (1 - s2^2/s1^2)^gamma3,
+
+    with s1 and s2 the rms density fluctuation at the progenitor's and the
+    parent's mass, and delta2 the collapse threshold at the parent's
+    redshift. The gamma3 factor is the extension of Nadler et al. (2023,
+    Eq. 22); gamma3 = 0 is the original algorithm. G multiplies both the
+    resolved mergers and the smooth accretion.
 
     Defaults are the Benson, Ludlow & Cole (2021) recalibration.
     """
@@ -158,7 +169,7 @@ def _R_factor(state: _BranchState, params: ParkinsonParams, cosmology, q):
     sigma1 = float(table.sigma(M1))
     S1 = sigma1**2
     V = S1 / (S1 - state.S0) ** 1.5
-    V = V * (1.0 - state.S0 / S1) ** params.gamma3  # Benson+21 modification
+    V = V * (1.0 - state.S0 / S1) ** params.gamma3
     dlnsigma_dlnM = float(table.dlnsigma_dlnR(M1)) / 3.0
     fac1 = -dlnsigma_dlnM / state.alphah
     fac2 = V / (state.B * q**state.beta)
@@ -168,21 +179,30 @@ def _R_factor(state: _BranchState, params: ParkinsonParams, cosmology, q):
 
 @dataclass
 class _JuresTable:
-    """Tabulated J(u_res) (Parkinson+08 Eq. A7), built once per
-    `ParkinsonParams` and reused across every branch/timestep."""
+    """
+    Tabulated J(u_res), the integral behind the smooth accretion
+    (Parkinson+08 Eq. A7), built once per `ParkinsonParams` and reused
+    across every branch/timestep.
+
+    J is the integral of G over unresolved progenitors, so it carries every
+    factor of G that depends on the progenitor's mass. With
+    u = s2 / sqrt(s1^2 - s2^2), the gamma3 factor (1 - s2^2/s1^2)^gamma3 is
+    (1 + u^2)^(-gamma3).
+    """
 
     interp: object
 
     @classmethod
     def build(cls, params: ParkinsonParams) -> "_JuresTable":
         def dJdu(u):
-            return (1.0 + 1.0 / u**2) ** (params.gamma1 / 2.0)
+            return (1.0 + 1.0 / u**2) ** (params.gamma1 / 2.0) * (1.0 + u**2) ** (-params.gamma3)
 
-        def J(ures):
-            return quad(dJdu, 0.0, ures, epsabs=1e-7, epsrel=1e-6, limit=50)[0]
-
+        # Summed piece by piece: one integral from 0 to a large u can step
+        # over the integrand's peak near u ~ 1.
         ures_grid = np.logspace(-6.0, 6.0, 1000)
-        J_grid = np.array([J(u) for u in ures_grid])
+        edges = np.concatenate([[0.0], ures_grid])
+        J_grid = np.cumsum([quad(dJdu, a, b, epsabs=0.0, epsrel=1e-8)[0]
+                            for a, b in zip(edges[:-1], edges[1:])])
         return cls(interp=(ures_grid.tolist(), J_grid.tolist()))
 
     def __call__(self, ures):
@@ -700,9 +720,9 @@ def _parent_potential_at_accretion(sub, cosmology) -> NFW:
     redshift, from the parent's own mass and concentration history."""
     parent_node = sub.parent
     if isinstance(parent_node, Host):
-        p_idx = _find_nearest_index(parent_node.redshift, sub.accretion_redshift)
+        p_idx = parent_node.nearest_known_index(sub.accretion_redshift)
         Mp = parent_node.mass[p_idx]
-        cp = parent_node.concentration_at_index(p_idx)
+        cp = parent_node.concentration[p_idx]
     else:
         # A parent's concentration history stops at its own leaf point,
         # while its mass history continues; a subhalo that accretes after

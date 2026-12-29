@@ -1,5 +1,5 @@
 """
-Stage 0: measure the calibration targets from the Symphony-MW suite, once.
+Measure the calibration targets from the Symphony-MW suite, once.
 
     python extract_targets.py           # writes <output_dir>/targets.h5
 
@@ -71,11 +71,11 @@ def main():
         f.attrs["finder"] = params["finder"]
         f.attrs["cosmology.h"] = h
         f.attrs["cosmology.Om0"] = float(sim["Om0"])
-        f.attrs["cosmology.Ob0"] = float(sim.get("Ob0", params["fallback_cosmology"]["Ob0"]))
+        f.attrs["cosmology.Ob0"] = float(sim.get("Ob0", params["cosmology_overrides"]["Ob0"]))
         f.attrs["cosmology.sigma8"] = float(sim["sigma8"])
         # symlib 1.7.0 lists n_s = 0.95 for this suite, but it was run with 0.96
         # (Nadler et al. 2023, Sec. 2.1), so n_s comes from params.yaml.
-        f.attrs["cosmology.ns"] = float(params["fallback_cosmology"]["ns"])
+        f.attrs["cosmology.ns"] = float(params["cosmology_overrides"]["ns"])
         f.attrs["particle_mass_msun_h"] = float(sim["mp"])  # symlib "mp" is in Msun/h
         f.create_dataset("z_grid", data=z_grid)
 

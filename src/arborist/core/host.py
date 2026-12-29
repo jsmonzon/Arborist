@@ -71,19 +71,18 @@ class Host(object):
         is stored ascending from the tree's starting redshift)."""
         return float(self.mass[0])
 
-    def concentration_at_index(self, idx: int) -> float:
+    def nearest_known_index(self, z: float) -> int:
         """
-        Concentration at snapshot `idx`. The concentration history stops
-        at the host's earliest resolved point, up to one snapshot before
-        the mass history does; beyond it the concentration is frozen at
-        its earliest value, as for a subhalo's history.
+        Snapshot nearest to `z` among those where the host has both a mass
+        and a concentration. Its history can stop a snapshot or two before
+        the redshift of its earliest infall (near `zmax`), because an infall
+        is recorded at the snapshot before it. Earlier than that, the host
+        keeps its earliest known state, as a subhalo's parent does.
         """
-        c = float(self.concentration[idx])
-        if not np.isfinite(c):
-            known = np.flatnonzero(np.isfinite(self.concentration))
-            if known.size:
-                c = float(self.concentration[known[np.argmin(np.abs(known - idx))]])
-        return c
+        known = np.flatnonzero(np.isfinite(self.mass) & np.isfinite(self.concentration))
+        if known.size == 0:
+            raise RuntimeError("the host has no snapshot with both a mass and a concentration")
+        return int(known[np.argmin(np.abs(self.redshift[known] - z))])
 
     def potential_at(self, z: float):
         """
@@ -104,11 +103,11 @@ class Host(object):
 
         from arborist.potentials.nfw import NFW
 
-        idx = int(np.argmin(np.abs(self.redshift - z)))
-        z_snap = float(self.redshift[idx])
+        z_snap = float(self.redshift[np.argmin(np.abs(self.redshift - z))])
+        idx = self.nearest_known_index(z_snap)
         return NFW(
             mass=float(self.mass[idx]),
-            concentration=self.concentration_at_index(idx),
+            concentration=float(self.concentration[idx]),
             delta=mass_so.deltaVir(z_snap),
             z=z_snap,
             cosmology=self.cosmology,
