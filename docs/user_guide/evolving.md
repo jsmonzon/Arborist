@@ -57,14 +57,15 @@ parent before child:
 
 ## Speed
 
-```{image} ../_static/validation/speed.png
+```{image} ../_figures/speed.png
 :alt: Time per tree for Arborist and SatGen, growing and evolving, against resolution.
 :width: 100%
 ```
 
 Time per tree against resolution, measured on one core of the same machine
 for a $10^{12}\,M_\odot$ host, with the leaf mass equal to the disruption
-floor (Arborist with `PhysicsConfig.satgen()`; one tree per point). See
+floor (Arborist with `PhysicsConfig.satgen()`; one tree per point), from
+{doc}`../tutorials/02_evolving_a_tree`. See
 {doc}`resolution` for the cost at finer resolution.
 
 All host potentials are frozen within a step, so the only dependency
@@ -135,11 +136,11 @@ Seeds and reproducibility are described in {ref}`reproducibility`.
 
 ## What an evolved tree looks like
 
-```{image} ../_static/analysis/mass_functions.png
+```{image} ../_figures/mass_functions.png
 :alt: Accretion- and bound-mass functions of the reference cluster at 1e-6.
 :width: 49%
 ```
-```{image} ../_static/analysis/subhalo_properties.png
+```{image} ../_figures/one_subhalo.png
 :alt: The history of one subhalo: mass, stripping, distance and order.
 :width: 49%
 ```
@@ -148,4 +149,5 @@ Left: the reference cluster's subhalo mass function at $10^{-6}M_{\rm vir}$,
 unevolved (accretion mass, every subhalo ever accreted) and evolved
 (bound mass of the survivors at $z_0$). Right: one subhalo that fell in as a
 sub-subhalo, was released to the host, and lost most of its mass
-({func}`~arborist.visualization.histories.example_subhalo`).
+({func}`~arborist.visualization.histories.example_subhalo`). Both are from
+{doc}`../tutorials/03_visualizing_a_tree`.

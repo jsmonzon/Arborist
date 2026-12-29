@@ -12,7 +12,7 @@ Nothing is grown. Each saved tree is loaded and evolved from accretion with the
 new settings and with its own seeds, so for a given tree the evolution physics is the
 only difference between runs. Every evolved tree is saved in full, with its
 canopy, like those of run_trees.py; measure_trees.py measures them and
-plot_evolution.py plots them. The same command continues a stopped run.
+figures.ipynb plots them. The same command continues a stopped run.
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ import time
 from common import evolution_runs, load_params, save_tree, tree_path
 from run_trees import GB_PER_TREE, _give_up
 
-SECONDS_PER_TREE = 42               # to load, evolve and save one tree, on one core of `min`
+SECONDS_PER_TREE = 32               # to load, evolve and save one tree, on one core of `min`
 
 
 def evolve_again(task) -> int:

@@ -49,19 +49,20 @@ tree and a tree never needs to be saved twice (unevolved and evolved). See
 
 ## What a grown tree looks like
 
-```{image} ../_static/analysis/draw.png
-:alt: The merger tree of the reference cluster at a leaf mass of 1e-3 of the host.
-:width: 49%
+```{image} ../_figures/merger_tree.png
+:alt: A merger tree of the reference cluster at a leaf mass of 1e-3 of the host.
+:width: 60%
 ```
-```{image} ../_static/analysis/unevolved_shmf.png
-:alt: The unevolved subhalo mass function of the reference cluster at 1e-6.
-:width: 49%
+```{image} ../_figures/before_infall.png
+:alt: Mass histories of the host and its five largest subhalos before infall, and the unevolved subhalo mass function.
+:width: 100%
 ```
 
-Left: the reference cluster's merger tree at a leaf mass of
-$10^{-3}M_{\rm vir}$ (each subhalo at its accretion redshift, coloured by
-order). Right: its unevolved subhalo mass function at $10^{-6}M_{\rm vir}$,
-the number of subhalos per dex in accretion mass.
+A tree of the reference cluster at a leaf mass of $10^{-3}M_{\rm vir}$, from
+{doc}`../tutorials/01_growing_a_tree`. Top: each subhalo at its accretion redshift,
+coloured by order. Bottom: the host and its five largest branches before infall, and
+the unevolved subhalo mass function, the number of subhalos per dex in accretion
+mass.
 
 ## Inspecting an unevolved tree
 

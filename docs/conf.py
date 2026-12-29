@@ -96,6 +96,30 @@ def _copy_tutorials(app):
         shutil.copy(path, dest)
 
 
+def _figures_from_tutorials(app):
+    """The figures on the docs pages are outputs of the tutorial notebooks: the
+    figure of a cell tagged `figure:<name>` is what a page shows as
+    `_figures/<name>.png`. Unpacked for the build only and gitignored; no
+    figure file is kept in the repository."""
+    import base64
+    import glob
+    import json
+
+    here = os.path.dirname(os.path.abspath(__file__))
+    dest = os.path.join(here, "_figures")
+    os.makedirs(dest, exist_ok=True)
+    for path in glob.glob(os.path.join(here, "..", "tutorial_notebooks", "*.ipynb")):
+        with open(path, encoding="utf-8") as f:
+            cells = json.load(f)["cells"]
+        for cell in cells:
+            names = [t.split(":", 1)[1] for t in cell["metadata"].get("tags", []) if t.startswith("figure:")]
+            images = [out["data"]["image/png"] for out in cell.get("outputs", []) if "image/png" in out.get("data", {})]
+            for name in names:
+                with open(os.path.join(dest, f"{name}.png"), "wb") as f:
+                    f.write(base64.b64decode(images[0]))
+
+
 def setup(app):
     app.connect("builder-inited", _copy_tutorials)
+    app.connect("builder-inited", _figures_from_tutorials)
     app.connect("autodoc-process-docstring", _syntax_sections, priority=400)

@@ -267,14 +267,12 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
     Uses matplotlib and imageio (installed with Arborist).
     """
     import os
-    import shutil
-    import tempfile
 
+    import imageio.v2 as imageio
     import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    import matplotlib.cm as cm
     import matplotlib.colors as mcolors
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.figure import Figure
 
     z_grid = np.asarray(tree.host.redshift, dtype=float)
     t_grid = np.asarray(tree.host.cosmic_time, dtype=float)
@@ -372,22 +370,20 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
     # max_order_colored+1 != 9 (see plot_merger_tree's comment for the
     # concrete symptom). host_color feeds the Rvir circle below so
     # it matches the SAME scale the subhalo markers use.
-    import matplotlib  # matplotlib.colormaps: cm.get_cmap was removed in matplotlib 3.9
-
     base_colors = matplotlib.colormaps["Pastel1"].colors
     n_colors = max_order_colored + 1
     cmap = mcolors.ListedColormap([base_colors[i % len(base_colors)] for i in range(n_colors)])
     norm = mcolors.BoundaryNorm(np.arange(-0.5, n_colors + 0.5, 1), cmap.N)
     host_color = cmap(norm(0))
 
-    frame_dir = tempfile.mkdtemp(prefix="arborist_animate_accretion_")
-    n_written = 0
-    try:
+    def frames():
+        """The frames of the movie, drawn in memory one at a time."""
         for iz in rendered_iz:  # high z (early) -> z=0 (late)
             entries = sorted(
                 stitched_frames.get(iz, []), key=lambda e: e[3]
             )  # ascending order -> higher order drawn LAST (on top)
-            fig, ax = plt.subplots(figsize=(6.5, 6.5))
+            fig = Figure(figsize=(6.5, 6.5), dpi=dpi)  # not pyplot, so the backend is untouched
+            canvas, ax = FigureCanvasAgg(fig), fig.subplots()
 
             if entries:
                 xs = np.array([e[0] for e in entries])
@@ -439,37 +435,23 @@ def animate_accretion(tree, out_path: str = "accretion.gif",
             )
 
             fig.tight_layout()
-            fig.savefig(os.path.join(frame_dir, f"frame_{n_written:04d}.png"), dpi=dpi)
-            plt.close(fig)
-            n_written += 1
+            canvas.draw()
+            yield np.asarray(canvas.buffer_rgba()).copy()
 
-        import imageio.v2 as imageio
+    def write(path, **options):
+        with imageio.get_writer(path, fps=fps, **options) as writer:
+            for frame in frames():
+                writer.append_data(frame)
+        return path
 
-        frame_paths = [
-            os.path.join(frame_dir, f"frame_{i:04d}.png") for i in range(n_written)
-        ]
-        root, ext = os.path.splitext(out_path)
-        written_path = out_path
-
-        if ext.lower() == ".mp4":
-            try:
-                with imageio.get_writer(out_path, fps=fps) as writer:
-                    for p in frame_paths:
-                        writer.append_data(imageio.imread(p))
-            except Exception:  # noqa: BLE001 -- ffmpeg plugin may be missing
-                written_path = root + ".gif"
-                with imageio.get_writer(written_path, fps=fps, loop=0) as writer:
-                    for p in frame_paths:
-                        writer.append_data(imageio.imread(p))
-        else:
-            with imageio.get_writer(out_path, fps=fps, loop=0) as writer:
-                for p in frame_paths:
-                    writer.append_data(imageio.imread(p))
-
-        log.info(
-            "wrote %d-frame accretion movie (z=%.2f -> z=0) to %s",
-            n_written, z_grid[iz_start], written_path,
-        )
-        return written_path
-    finally:
-        shutil.rmtree(frame_dir, ignore_errors=True)
+    root, ext = os.path.splitext(out_path)
+    if ext.lower() == ".mp4":
+        try:
+            written_path = write(out_path)
+        except Exception:  # noqa: BLE001 -- ffmpeg plugin may be missing
+            written_path = write(root + ".gif", loop=0)
+    else:
+        written_path = write(out_path, loop=0)
+    log.info("wrote %d-frame accretion movie (z=%.2f -> z=0) to %s",
+             len(rendered_iz), z_grid[iz_start], written_path)
+    return written_path

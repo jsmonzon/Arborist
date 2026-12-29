@@ -36,9 +36,9 @@ from $10^{-4}$ to $3\times10^{-6}$ (measured on a cluster host).
 for a $10^{12}\,M_\odot$ host (measured); saving adds well under a second. A
 $1.8\times10^{15}\,M_\odot/h$ cluster at the same $\psi$ has about the same
 number of branches. On an older compute node, a Milky-Way host at a leaf mass of
-$2.8\times10^{7}\,M_\odot/h$ (about 4,200 branches) took 29 s to grow and 41 s
-to evolve, and the reference cluster at $\psi=10^{-6}$ (156,039 branches) 1,528 s
-and 1,191 s.
+$2.8\times10^{7}\,M_\odot/h$ (about 4,200 branches) takes 54 s to grow, evolve and
+save, with one tree on each of its 16 cores. The reference cluster at $\psi=10^{-6}$
+(156,039 branches) took 1,528 s to grow and 1,191 s to evolve.
 
 Memory is about 65 kB per branch at peak (≈ 12 GB at $\psi = 10^{-6}$), and the
 tree file about 1.5 kB per branch (3 kB in double precision). Run many trees as

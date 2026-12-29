@@ -35,8 +35,8 @@ ready; see [Evolution parameters](#evolution-parameters).
 | `run_trees.py` | grows, evolves and saves the trees |
 | `run_evolution.py` | evolves the trees of one set again with other evolution parameters |
 | `measure_trees.py` | measures the curves of the figures from the full trees → `measurements.h5` |
-| `plot_comparison.py` | one figure per set against Symphony |
-| `plot_evolution.py` | one figure per evolution parameter, and a ranking of the runs |
+| `figures.ipynb` | the figures: one per set against Symphony, one per evolution parameter, and a ranking of the evolution runs |
+| `figures.py` | the functions the notebook calls; they return figures and write no files |
 | `common.py` | settings, and where the trees are |
 
 ## Running on `min`
@@ -48,16 +48,20 @@ python extract_targets.py          # once
 python run_trees.py --dry-run      # number of trees and disk space; runs nothing
 python run_trees.py 2>&1 | tee -a /netb/vdbosch/jsm99/data/symphony_calibration/run_trees.log
 python measure_trees.py            # only trees not measured yet
-python plot_comparison.py          # comparison_<set>.pdf and .png in figures/
 ```
 
 `run_trees.py` continues a run that was stopped and retries failed trees.
-One tree takes about 100 s on one core and 14 MB on disk, in
+One tree takes about 54 s on one core and 14 MB on disk, in
 double precision (`precision` in `params.yaml`, where the paths are too).
 
 ## The figures
 
-`plot_comparison.py` makes one figure per set with three panels: dN/dlog m,
+Open `figures.ipynb`. It reads `measurements.h5` and `targets.h5` from the output
+directory in `params.yaml`, or from `data/` here if that directory does not exist, so on
+another machine copy the two files there (`measurements.h5` is about 70 MB for
+13,500 trees). Figures are shown in the notebook, not saved.
+
+There is one figure per set with three panels: dN/dlog m,
 $N(<r/R_{\rm vir})$ and $M(z)/M_0$ against $\log(1+z)$. Symphony is black, the mean of
 its hosts. Arborist is the mean over all trees, with a band of ±1 standard
 deviation: its host-to-host scatter. Below is $\log$(Arborist/Symphony). Mass
@@ -72,14 +76,15 @@ Once a set is chosen, write its name in `evolution_runs: trees_from` in
 python run_evolution.py --dry-run  # the runs, disk space and time; runs nothing
 python run_evolution.py 2>&1 | tee -a /netb/vdbosch/jsm99/data/symphony_calibration/run_evolution.log
 python measure_trees.py
-python plot_evolution.py
 ```
+
+The figures and the ranking are in `figures.ipynb`.
 
 Nothing is grown: each saved tree is loaded and evolved again from accretion with the same
 seeds, so only the physics differs between runs. From double-precision files
 this reproduces the original tree exactly. `vary` changes one parameter at a time around
 the values in `evolution`; `grid` runs combinations. As written, that is 11 runs of
-4,500 trees: about 36 h on 16 cores and 330 GB in single precision.
+4,500 trees: about 28 h on 16 cores and 330 GB in single precision.
 
 Two trees evolved with all 11 settings (2026-12-29) suggest where to spend the time. The number
 of subhalos within $R_{\rm vir}$ changed by

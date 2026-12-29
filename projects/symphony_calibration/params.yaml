@@ -7,7 +7,7 @@
 # On `min`. On another machine, change them here or set the environment
 # variables SYMPHONY_DATA_DIR and SYMCAL_OUTPUT_DIR.
 symphony_data_dir: /netb/vdbosch/jsm99/data/symphony            # base directory passed to symlib
-output_dir: /netb/vdbosch/jsm99/data/symphony_calibration       # targets.h5, trees, figures
+output_dir: /netb/vdbosch/jsm99/data/symphony_calibration       # targets.h5, trees, measurements.h5
 
 suite: SymphonyMilkyWay
 n_hosts: 45

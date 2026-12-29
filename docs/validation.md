@@ -31,14 +31,14 @@ $\gamma_3\neq0$ are not SatGen's; and orbits are integrated in Cartesian
 coordinates, which changes only orbits that pass very close to the centre of
 their host (see the {doc}`changelog`).
 
-```{image} _static/validation/speed.png
+```{image} _figures/speed.png
 :alt: Time per tree for Arborist and SatGen against resolution.
 :width: 100%
 ```
 
 Measured time per tree on one core of the same machine, for a
 $10^{12}\,M_\odot$ host with the leaf mass equal to the disruption floor
-(`docs/_scripts/speed_figure.py`).
+(figure from {doc}`tutorials/02_evolving_a_tree`).
 
 ## Against simulations
 

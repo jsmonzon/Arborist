@@ -1,14 +1,19 @@
 """
-The standard comparison: one figure per merger-tree calibration, against Symphony.
+The figures of the Symphony calibration, drawn in figures.ipynb.
 
-    python plot_comparison.py
+Every function returns matplotlib figures and writes nothing to disk. They read
+measurements.h5 (measure_trees.py) and targets.h5 (extract_targets.py).
 
-Run measure_trees.py first. Writes comparison_<set>.pdf and .png to
-<output_dir>/figures, each with three panels:
+`compare`: one figure per merger-tree calibration against Symphony, with
+three panels: dN/dlog m and N(<r/R_vir) at z=0, and the host's
+mass-accretion history, M(z)/M_0.
 
-- dN/dlog m at z=0;
-- N(<r/R_vir) at z=0;
-- the host's mass-accretion history, M(z)/M_0.
+`evolution`: one figure per evolution parameter in `evolution_runs: vary`
+(params.yaml), with the first two panels; the host's history does not depend on
+the evolution. Lines run from light to dark with increasing value. The reference, the
+settings every other run differs from, is dashed and has the band.
+
+`rank`: a table of every evolution run, with chi2 against Symphony.
 
 The subhalos are all those within R_vir of the host at z=0, whatever their
 order. (measurements.h5 also has the splashback subhalos and the split by
@@ -23,24 +28,23 @@ Subhalos below 300 particles (grey) are only partly counted, because of the cut
 on peak mass.
 """
 
-import argparse
 import warnings
 from pathlib import Path
 
 import h5py
-import matplotlib
+import matplotlib.pyplot as plt
+import numpy as np
 
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
+from common import evolution_runs, targets_path
 
-import arborist  # noqa: E402
-from common import load_params, targets_path  # noqa: E402
+warnings.filterwarnings("ignore", message="Mean of empty slice|Degrees of freedom", category=RuntimeWarning)
 
 STYLES = {"parkinson08": ("Parkinson 08", "#1f77b4"),           # legend name, colour
           "benson17": ("Benson 17", "#d95f02"),
           "delos26": ("Delos 26", "#1b9e77")}
 PANELS = ("shmf", "radial", "mah")
+LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "merger_crit": "merger_crit",
+          "release_on_host_termination": "release on\nhost termination"}
 
 
 def read_trees(params, names) -> tuple:
@@ -56,7 +60,7 @@ def read_trees(params, names) -> tuple:
                            mah=f[name]["mah"][()])
                 for name in names if name in f}
     if not runs:
-        raise SystemExit("no measured trees yet; run measure_trees.py first")
+        raise ValueError("no measured trees yet; run measure_trees.py first")
     hosts = sorted(set.intersection(*(set(run["host"]) for run in runs.values())))
     for name, run in runs.items():
         keep = np.isin(run["host"], hosts)
@@ -116,6 +120,7 @@ def make_axes(bins, panels=PANELS):
         bottom.set_ylim(-0.4, 0.4)
         out[panel] = x, top, bottom
     axes[1, 0].set_ylabel(r"$\log\left(\frac{\rm Arborist}{\rm Symphony}\right)$")
+    fig.align_ylabels()
     return fig, out
 
 
@@ -140,26 +145,10 @@ def draw_trees(axes, sym, run, label, color, band=True, **line):
             bottom.fill_between(x, ratio[1], ratio[2], color=color, alpha=0.2, lw=0)
 
 
-def save(fig, params, name):
-    out = Path(params["output_dir"]) / "figures"
-    out.mkdir(parents=True, exist_ok=True)
-    fig.align_ylabels()
-    for ext in ("pdf", "png"):
-        fig.savefig(out / f"{name}.{ext}", bbox_inches="tight", dpi=300)
-    plt.close(fig)
-    print(f"wrote {out / name}.pdf and .png")
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--params", default=None, help="settings file (default: params.yaml)")
-    args = ap.parse_args()
-
-    params = load_params(args.params)
+def compare(params) -> list:
+    """One figure per parameter set in params.yaml."""
     bins, runs, hosts = read_trees(params, params["sets"])
-    sym = read_symphony(params, hosts, bins)
-    warnings.filterwarnings("ignore", category=RuntimeWarning)         # redshifts no history reaches
-    arborist.use_style()
+    sym, figures = read_symphony(params, hosts, bins), []
     print(f"{len(hosts)} hosts; mean number of subhalos within R_vir: Symphony {sym['radial'][:, -1].mean():.1f}")
     for name, run in runs.items():
         label, color = STYLES.get(name, (name, "#7b3294"))
@@ -169,8 +158,61 @@ def main():
         draw_symphony(axes, sym)
         draw_trees(axes, sym, run, label, color)
         axes["shmf"][1].legend(frameon=False, fontsize=11, loc="upper right")
-        save(fig, params, f"comparison_{name}")
+        figures.append(fig)
+    return figures
 
 
-if __name__ == "__main__":
-    main()
+def read_evolution(params) -> tuple:
+    """(bins, {name: curves}, Symphony's curves, {name: settings}) of the
+    evolution runs and their reference set, for the trees they have in common."""
+    settings, reference = evolution_runs(params), params["evolution_runs"]["trees_from"]
+    if not settings:
+        raise ValueError("choose the trees first: `evolution_runs: trees_from` in params.yaml")
+    bins, runs, hosts = read_trees(params, [reference, *settings])
+    same = set.intersection(*(set(run["tree"]) for run in runs.values()))
+    runs = {name: {key: v[np.isin(run["tree"], list(same))] for key, v in run.items()} for name, run in runs.items()}
+    return bins, runs, read_symphony(params, hosts, bins), {name: s for name, s in settings.items() if name in runs}
+
+
+def evolution(params) -> list:
+    """One figure per evolution parameter varied on its own."""
+    bins, runs, sym, settings = read_evolution(params)
+    reference, figures = params["evolution_runs"]["trees_from"], []
+    for key in params["evolution_runs"]["vary"]:
+        fiducial = params["evolution"][key]
+        chosen = {s[key]: name for name, s in settings.items() if s == {**params["evolution"], key: s[key]}}
+        if not chosen:
+            continue
+        values = sorted([*chosen, fiducial])
+        fig, axes = make_axes(bins, ("shmf", "radial"))
+        draw_symphony(axes, sym)
+        for value, color in zip(values, plt.get_cmap("plasma_r")(np.linspace(0.15, 0.9, len(values)))):
+            is_reference = value == fiducial
+            draw_trees(axes, sym, runs[reference if is_reference else chosen[value]], f"{value}", color,
+                       band=is_reference, ls="--" if is_reference else "-")
+        axes["shmf"][1].legend(frameon=False, fontsize=10, loc="upper right", title=LABELS.get(key, key),
+                               title_fontsize=10)
+        figures.append(fig)
+    return figures
+
+
+def chi2(run, sym) -> float:
+    """Mean squared distance between the two means, in errors on Symphony's mean."""
+    total = []
+    for key, first in (("shmf", 2), ("radial", 0)):                 # the first two mass bins are below 300 particles
+        s, y = sym[key][:, first:], run[key].mean(0)[first:]
+        error = s.std(0, ddof=1) / np.sqrt(len(s))
+        ok = np.sum(s > 0, axis=0) >= 10                             # at least 10 hosts with something in the bin
+        total += [((y - s.mean(0)) / error)[ok] ** 2]
+    return float(np.mean(np.concatenate(total)))
+
+
+def rank(params):
+    """Print every evolution run, best first: the mean number of subhalos
+    within R_vir, and chi2 / N against Symphony's means (dN/dlog m above 300
+    particles and N(<r/R_vir)). The points of one curve are correlated, so
+    chi2 ranks the runs; it is not a probability."""
+    _, runs, sym, _ = read_evolution(params)
+    print(f"{'Symphony':60s} {sym['radial'][:, -1].mean():6.1f}")
+    for score, name in sorted((chi2(run, sym), name) for name, run in runs.items()):
+        print(f"{name:60s} {runs[name]['radial'][:, -1].mean():6.1f}  chi2/N {score:.2f}")

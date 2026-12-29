@@ -6,6 +6,18 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### No figure files (2026-12-29)
+
+- Nothing in the repository saves a figure to a file any more. Plotting
+  functions return their axes and scripts write only data.
+- The figures on the documentation pages are now the outputs of the tutorial
+  notebooks (cells tagged `figure:<name>`), unpacked when the docs are built. The
+  PNG files in `docs/_static` and the three scripts that made them are gone. The timing
+  figure moved to the "Evolving a tree" tutorial and the brute-force test to
+  "Constrained merger trees".
+- `animate_accretion` draws its frames in memory instead of writing temporary PNG
+  files, and no longer switches matplotlib's backend.
+
 ### Standard plots and definitions, and evolution runs for the calibration (2026-12-29)
 
 - **Mass functions are now dN/dlog m** instead of the cumulative N(>m):
@@ -29,9 +41,8 @@ at 0.0.1. The entries below record the development so far, newest first.
 - A tree read from a file can be evolved again (`Tree.load(path).evolve(...)`)
   without growing it; now documented and tested.
 - Symphony calibration: `run_evolution.py` evolves the saved trees of one set with other
-  evolution parameters, `plot_evolution.py` shows the effect of each.
-  `plot_comparison.py` makes one figure per merger-tree calibration, with means and
-  Arborist's host-to-host scatter.
+  evolution parameters. `figures.ipynb` has one figure per merger-tree calibration,
+  with means and Arborist's host-to-host scatter, and one per evolution parameter.
 - All documentation figures and tutorials remade.
 
 ### Smaller output files, in single or double precision (2026-12-29)

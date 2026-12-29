@@ -66,12 +66,12 @@ half-mass redshift (right; 151 selected whole trees out of 2,140). Other
 properties (the other accretions, the satellite's own subhalos and
 concentration) agree as well.
 
-```{image} ../_static/validation/constrained_vs_bruteforce.png
+```{image} ../_figures/constrained_vs_bruteforce.png
 :alt: The forced satellite against the brute-force selection, and the host mass at infall and half-mass redshift of both.
 :width: 100%
 ```
 
-`docs/_scripts/constrained_figure.py` makes this figure from the saved runs.
+{doc}`../tutorials/04_constrained_merger_trees` makes this figure from the saved runs.
 
 ## Limits
 

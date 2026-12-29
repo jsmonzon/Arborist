@@ -18,8 +18,9 @@ outputs/
 # Gitignored deliberately (Sebastian's call): not part of the tracked repo.
 /validation/
 
-# Copied from tutorial_notebooks/ at docs build time (docs/conf.py)
+# Copied and unpacked from tutorial_notebooks/ at docs build time (docs/conf.py)
 /docs/tutorials/
+/docs/_figures/
 
 # Sebastian's own production runs and their data: private, not in the repo,
 # except the Symphony calibration scripts (scripts only, never its data)

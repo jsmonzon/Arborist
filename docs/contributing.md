@@ -42,6 +42,12 @@ alike. In figures:
 - $\log$ is base 10, lowercase $m$ is a subhalo's mass and uppercase $M$ a host's,
   without a "sub" subscript.
 
+Figures are never saved to image files. Plotting functions return their axes, and
+figures live in notebooks. A figure on a documentation page is the output of a
+tutorial notebook: tag its cell `figure:<name>` and show `_figures/<name>.png`, which
+`docs/conf.py` unpacks when the docs are built. (The two diagrams in `docs/_static` are
+SVG drawings from `docs/_scripts/diagrams.py`.)
+
 Cite the paper a value or a formula comes from, and check that the paper has it.
 
 ## Docstrings

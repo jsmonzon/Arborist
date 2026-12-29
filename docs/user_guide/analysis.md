@@ -43,13 +43,18 @@ The plots share three conventions (defined in {doc}`concepts`; $\log$ is base 10
 
 Masses are inclusive (see {doc}`concepts`).
 
-The figures on this page show the docs' reference halo, a cluster with
+The figures on this page come from the tutorials
+{doc}`../tutorials/01_growing_a_tree` and {doc}`../tutorials/03_visualizing_a_tree`.
+They show the docs' reference halo, a cluster with
 $M_{\rm vir}=1.8\times10^{15}\,M_\odot/h$ at $z_0=0.439$ (Bolshoi-Planck,
 default physics). Population figures come from its run at a leaf mass and
 disruption floor of $10^{-6}M_{\rm vir}$ (156,039 subhalos). The tree
-diagram would be unreadable at that resolution, so it shows the same host at
-$10^{-3}M_{\rm vir}$ (a couple of hundred subhalos).
-`docs/_scripts/analysis_figures.py` makes them all.
+diagram would be unreadable at that resolution, so it and the branches before
+infall show another tree of the same host at $10^{-3}M_{\rm vir}$ (a couple of
+hundred subhalos).
+
+No function writes a figure to a file. Each returns its axes, so saving one is up to
+you: `ax.figure.savefig("name.pdf")`.
 
 ## The merger tree
 
@@ -59,13 +64,9 @@ viz.plot_merger_tree(tree, z=2)     # only what had been accreted by z = 2
 viz.plot_unevolved_shmf(tree)       # dN/dlog m_acc against log(m_acc / M_host)
 ```
 
-```{image} ../_static/analysis/draw.png
+```{image} ../_figures/merger_tree.png
 :alt: The merger tree drawn by accretion redshift and order.
-:width: 49%
-```
-```{image} ../_static/analysis/unevolved_shmf.png
-:alt: The unevolved subhalo mass function.
-:width: 45%
+:width: 60%
 ```
 
 ## Histories
@@ -83,13 +84,17 @@ m_smooth = tree.host.mass - rings.direct_subhalo_mass(tree)   # host minus its d
 z_half = rings.formation_redshift(tree, fraction=0.5)
 ```
 
-```{image} ../_static/analysis/host_properties.png
-:alt: Host mass, concentration and Vmax histories.
-:width: 45%
+```{image} ../_figures/before_infall.png
+:alt: Mass histories of the host and its five largest subhalos before infall, and the unevolved subhalo mass function.
+:width: 100%
 ```
-```{image} ../_static/analysis/growth.png
-:alt: Mass histories of the host and its five largest subhalos before infall.
-:width: 49%
+```{image} ../_figures/host_history.png
+:alt: Host mass, concentration and Vmax histories.
+:width: 48%
+```
+```{image} ../_figures/host_growth.png
+:alt: Host mass history: everything accreted, only inside the virial radius, and the smooth host.
+:width: 48%
 ```
 
 The host's concentration is a sawtooth: it rises between mergers and drops
@@ -99,21 +104,12 @@ raises the mass suddenly moves $t_{0.04}$ later. It is not a sampling
 artefact: finding $t_{0.04}$ by interpolation instead of from the nearest
 snapshot gives the same curve.
 
-```{image} ../_static/analysis/host_growth.png
-:alt: Host mass history: everything accreted, only inside the virial radius, and the smooth host.
-:width: 49%
-```
-```{image} ../_static/analysis/host_growth_normalized.png
-:alt: The same histories as M(z)/M_0.
-:width: 49%
-```
-
 Masses in Arborist are inclusive: a subhalo's bound mass contains every
 subhalo orbiting inside it. So the smooth host, the host without its
 substructure, is the host's mass minus the bound masses of the subhalos
 orbiting it directly at each snapshot; their own subhalos are already in
 those masses. A subhalo released from its host counts as direct from then
-on. The bottom panel shows the fractions of the host's mass outside
+on. The bottom panel of `plot_host_growth` shows the fractions of the host's mass outside
 $R_{\rm vir}$ and in subhalos.
 
 ## One subhalo
@@ -123,7 +119,7 @@ subhalo = viz.example_subhalo(tree)       # fell in as a sub-subhalo, was releas
 viz.plot_subhalo_history(tree, subhalo)   # mass, stripping, distance and order over its life
 ```
 
-```{image} ../_static/analysis/subhalo_properties.png
+```{image} ../_figures/one_subhalo.png
 :alt: Mass, stripping, position and order of one subhalo.
 :width: 90%
 ```
@@ -155,11 +151,11 @@ viz.plot_mass_function(alive, mass="bound", ax=ax, label="evolved")
 viz.plot_radial_distribution(alive, mass_cuts=(1e-6, 1e-5, 1e-4))
 ```
 
-```{image} ../_static/analysis/mass_functions.png
+```{image} ../_figures/mass_functions.png
 :alt: Unevolved (accretion-mass) and evolved (bound-mass) subhalo mass functions.
 :width: 48%
 ```
-```{image} ../_static/analysis/radial_distribution.png
+```{image} ../_figures/radial_distribution.png
 :alt: Number of surviving subhalos within each radius, above three mass cuts.
 :width: 48%
 ```
@@ -177,7 +173,7 @@ subhalo: its orbit projected onto its orbital plane, with the host's virial
 radius as a dashed circle, and its distance from the host against cosmic
 time, with the pericentres marked.
 
-```{image} ../_static/analysis/orbits.png
+```{image} ../_figures/orbits.png
 :alt: Four orbits in the host frame, each projected on its plane and as r(t) with pericentres.
 :width: 80%
 ```
@@ -192,9 +188,9 @@ smap.physical                                        # total [Msun / kpc^2]
 smap.plot(component="subhalos")
 ```
 
-```{image} ../_static/analysis/surface_density.png
-:alt: Surface density of the host and its subhalos.
-:width: 60%
+```{image} ../_figures/surface_density.png
+:alt: Surface density of the host and its subhalos, and of the subhalos only.
+:width: 100%
 ```
 
 Halo masses include their subhalos, so the host is drawn with its smooth
