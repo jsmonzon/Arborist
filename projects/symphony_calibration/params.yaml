@@ -47,7 +47,7 @@ timeout_minutes: 20       # give up on a tree after this and move on
 # Evolves the trees of one set again with other evolution physics; nothing is grown.
 # The set itself, with `evolution` above, is the reference.
 evolution_runs:
-  trees_from: null        # the set whose trees are used: fill in once the best one is chosen
+  trees_from: parkinson08 # the set whose trees are used: the best match to Symphony (2026-12-31)
   n_trees: 100            # per host: the first 100 of each host
   precision: single
   vary:                   # one parameter at a time, the others as in `evolution`
