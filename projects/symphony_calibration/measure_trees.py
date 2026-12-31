@@ -1,11 +1,13 @@
 """
-Measure the curves of the comparison figures from the full trees.
+Measure the curves of the comparison figures from the trees.
 
     python measure_trees.py       # every tree that is not measured yet
 
 Writes one file, <output_dir>/measurements.h5: for each parameter set, and each
-run of run_evolution.py, one row per tree. It does for Arborist what targets.h5 does for Symphony, and
-can always be remade from the trees. Per tree:
+run of run_evolution.py, one row per tree. It does for Arborist what
+targets.h5 does for Symphony, and can always be remade from the trees.
+
+From the full trees, in `<set>/`:
 
 - `shmf` (region, k, mass bin): number of subhalos at z=0, inside R_vir
   (region 0) and outside it (region 1, splashback);
@@ -15,6 +17,14 @@ can always be remade from the trees. Per tree:
 - `f_sub` (k, redshift): fraction of the host's mass bound to subhalos of
   order k. Masses are inclusive: k = 1 holds everything nested in it;
 - `never_inside`: subhalos left out by the crossing rule below.
+
+From the z=0 canopies, in `infall/<set>/`, for direct infalls only (order 1):
+
+- `n_infall`, `n_alive` (infall redshift, mass at infall): number of subhalos
+  that fell in, and of those the ones still alive at z=0, wherever they are;
+- `mass_left`: number of survivors in bins of log10 m/m_acc, for those with
+  m_acc above 4,000 particles. Below that, simulations do not resolve the
+  mass loss (Mansfield et al. 2024).
 
 k is the order at that moment (what a subhalo orbits then), not at infall;
 the bins are k = 1, 2 and 3 or more.
@@ -35,7 +45,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from common import evolution_runs, finished_trees, linspace, load_params, read_hosts
+from common import canopy_path, evolution_runs, finished_trees, linspace, load_params, read_hosts
 
 N_K = 3                                                     # k = 1, 2, 3+
 
@@ -48,6 +58,38 @@ def mass_edges(particle_mass: float) -> np.ndarray:
 
 #: r/R_vir at which subhalos are counted: 25 inside R_vir, 15 beyond it.
 RADII = np.concatenate([np.logspace(-1.5, 0, 25), np.logspace(0, np.log10(5), 16)[1:]])
+
+
+#: Bins of the infall measurement: infall redshift, and log10 m/m_acc of survivors.
+INFALL_Z = np.array([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 30.0])
+MASS_LEFT = np.linspace(-1.6, 0, 9)                         # 100 of 4,000 particles is -1.6: complete
+
+
+def infall_counts(m_peak, z_infall, m_now, m_p, params, m_acc=None) -> dict:
+    """`n_infall`, `n_alive` and `mass_left` of a list of direct infalls; the
+    same function for Arborist and Symphony. `m_acc` is the mass at infall:
+    in Arborist also the peak mass, but Symphony's halos have already lost some
+    of theirs. `mass_left` uses it, so that it only measures what happens inside."""
+    m_acc = m_peak if m_acc is None else np.where(np.isfinite(m_acc), m_acc, m_peak)
+    bins = INFALL_Z, mass_edges(m_p)[2:]                    # from 300 particles up
+    alive = np.nan_to_num(m_now) > params["analysis"]["mz0_min_particles"] * m_p
+    big = alive & (m_acc > 4000 * m_p)
+    log_m, left = np.log10(m_peak), np.minimum(np.log10(m_now[big] / m_acc[big]), -1e-9)
+    return dict(n_infall=np.histogram2d(z_infall, log_m, bins)[0].astype(np.int16),
+                n_alive=np.histogram2d(z_infall[alive], log_m[alive], bins)[0].astype(np.int16),
+                mass_left=np.histogram(left, MASS_LEFT)[0].astype(np.int16))
+
+
+def measure_infall(task) -> dict:
+    """The rows of one tree from its canopy; `task` as in `measure`."""
+    from arborist import Canopy
+
+    logging.disable(logging.INFO)
+    path, m_p, params = task
+    canopy = Canopy.load(str(canopy_path(path)))
+    direct = canopy["order"] == 1
+    return infall_counts(canopy["accretion_mass"][direct], canopy["accretion_redshift"][direct],
+                         canopy["bound_mass"][direct], m_p, params)
 
 
 def _on_grid(z_grid, z, y):
@@ -103,12 +145,41 @@ def measure(task) -> dict:
                     f_sub=np.array([_on_grid(z_grid, z, row / total) for row in in_order]))
 
 
+def add_rows(f, group, function, paths, m_p, params, batch):
+    """Measure `paths` with `function` and append the rows to a group of the file."""
+    from arborist.forest import TaskError, run_in_parallel
+
+    done = set(f[group]["tree"].asstr()[()]) if group in f else set()
+    paths = [p for p in paths if p.name not in done]
+    if not done and not paths:
+        return
+    print(f"{group}: {len(done)} trees measured, {len(paths)} to do", flush=True)
+    for start in range(0, len(paths), batch):                # written after every batch, so a stop loses little
+        some, t0 = paths[start:start + batch], time.time()
+        rows = run_in_parallel(function, [(p, m_p, params) for p in some], ncpus=params["ncpus"], catch_exceptions=True)
+        for p, row in zip(some, rows):
+            if isinstance(row, TaskError):
+                print(f"FAILED {group} {p.name}: {row.exc!r}", flush=True)
+        good = [(p, row) for p, row in zip(some, rows) if not isinstance(row, TaskError)]
+        if good:
+            columns = {key: np.array([row[key] for _, row in good]) for key in good[0][1]}
+            columns["host"] = np.array([int(p.name.split("_")[1]) for p, _ in good])
+            columns["tree"] = np.array([p.name for p, _ in good], dtype=h5py.string_dtype())
+            g = f.require_group(group)
+            for key, value in columns.items():
+                if key not in g:
+                    g.create_dataset(key, data=value, maxshape=(None,) + value.shape[1:], chunks=True)
+                else:
+                    g[key].resize(len(g[key]) + len(value), axis=0)
+                    g[key][-len(value):] = value
+            f.flush()
+        print(f"  {start + len(some)}/{len(paths)}, {time.time() - t0:.0f} s", flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--params", default=None, help="settings file (default: params.yaml)")
     args = ap.parse_args()
-
-    from arborist.forest import TaskError, run_in_parallel
 
     params = load_params(args.params)
     _, _, m_p = read_hosts(params)
@@ -121,33 +192,12 @@ def main():
         for name, value in (("mass_edges", mass_edges(m_p)), ("radii", RADII), ("z_grid", linspace(params["analysis"]["z_grid"]))):
             if name not in f:
                 f[name] = value
-        for name in [*params["sets"], *evolution_runs(params)]:
-            done = set(f[name]["tree"].asstr()[()]) if name in f else set()
-            paths = [p for ps in finished_trees(params, name).values() for p in ps if p.name not in done]
-            if not done and not paths:
-                continue
-            print(f"{name}: {len(done)} trees measured, {len(paths)} to do", flush=True)
-            for start in range(0, len(paths), 320):          # written every 320 trees, so a stop loses little
-                batch, t0 = paths[start:start + 320], time.time()
-                rows = run_in_parallel(measure, [(p, m_p, params) for p in batch],
-                                       ncpus=params["ncpus"], catch_exceptions=True)
-                for p, row in zip(batch, rows):
-                    if isinstance(row, TaskError):
-                        print(f"FAILED {name} {p.name}: {row.exc!r}", flush=True)
-                good = [(p, row) for p, row in zip(batch, rows) if not isinstance(row, TaskError)]
-                if good:
-                    columns = {key: np.array([row[key] for _, row in good]) for key in good[0][1]}
-                    columns["host"] = np.array([int(p.name.split("_")[1]) for p, _ in good])
-                    columns["tree"] = np.array([p.name for p, _ in good], dtype=h5py.string_dtype())
-                    g = f.require_group(name)
-                    for key, value in columns.items():
-                        if key not in g:
-                            g.create_dataset(key, data=value, maxshape=(None,) + value.shape[1:], chunks=True)
-                        else:
-                            g[key].resize(len(g[key]) + len(value), axis=0)
-                            g[key][-len(value):] = value
-                    f.flush()
-                print(f"  {start + len(batch)}/{len(paths)}, {time.time() - t0:.0f} s", flush=True)
+        names = [*params["sets"], *evolution_runs(params)]
+        trees = {name: [p for ps in finished_trees(params, name).values() for p in ps] for name in names}
+        for name in names:                                   # the quick one first
+            add_rows(f, f"infall/{name}", measure_infall, trees[name], m_p, params, batch=4500)
+        for name in names:
+            add_rows(f, name, measure, trees[name], m_p, params, batch=320)
     print(f"wrote {out}")
 
 

@@ -33,7 +33,7 @@ ready; see [Evolution parameters](#evolution-parameters).
 | `extract_targets.py` | measures the hosts and subhalos of Symphony → `targets.h5` |
 | `run_trees.py` | grows, evolves and saves the trees |
 | `run_evolution.py` | evolves the trees of one set again with other evolution parameters |
-| `measure_trees.py` | measures the curves of the figures from the full trees → `measurements.h5` |
+| `measure_trees.py` | measures the curves of the figures from the trees → `measurements.h5` |
 | `figures.ipynb` | the figures: one per set against Symphony, one per evolution parameter, and a ranking of the evolution runs |
 | `figures.py` | the functions the notebook calls; they return figures and write no files |
 | `common.py` | settings, and where the trees are |
@@ -82,33 +82,36 @@ The figures and the ranking are in `figures.ipynb`.
 
 Nothing is grown: each saved tree is loaded and evolved again from accretion with the same
 seeds, so only the physics differs between runs. From double-precision files
-this reproduces the original tree exactly. `vary` changes one parameter at a time around
-the values in `evolution`; `grid` runs combinations. As written, that is 10 runs of
-4,500 trees: about 25 h on 16 cores and 300 GB in single precision.
+this reproduces the original tree exactly. `grid` runs every combination of its values;
+`vary` changes one parameter at a time around the values in `evolution`. As written: a
+3 × 3 grid of `A_tidal` and `beta_DF` (its centre is the set itself, already there) and two values
+of `release_rate`. That is 10 runs of 4,500 trees: about 25 h on 16 cores and 300 GB
+in single precision.
 
 | Parameter | What it is |
 |---|---|
 | `A_tidal` | normalization of the stripping efficiency $\alpha$ |
 | `beta_DF` | strength of dynamical friction |
-| `release_rate` | multiplies the probability $\alpha\,\Delta t/t_{\rm dyn}$ that a subhalo outside its host's tidal radius is released to the next host up |
+| `release_rate` | multiplies the probability $\alpha\,\Delta t/t_{\rm dyn}$ that a subhalo outside its host's tidal radius is released to the next host up; $\alpha$ is in it, so `A_tidal` changes it too |
 
-$\alpha$ also sets the release probability, so `A_tidal` changes both.
+What two Parkinson 08 trees showed (2026-12-31, subhalos per tree):
 
-First tests (2026-12-29) on two trees: the number of subhalos within $R_{\rm vir}$ changes by
-+14% to −13% for `A_tidal` from 0.35 to 0.75, and by +3% to −11% for `beta_DF` from
-0.5 to 1.5. `merger_crit` (off to −1) and `release_on_host_termination` (off) changed it by
-under 1%, so they are not varied. On one tree, `release_rate` moved subhalos
-between the hierarchy, the host and the far outskirts:
-
-| `release_rate` | within $R_{\rm vir}$ | of those, $k\geq2$ | 1–2 $R_{\rm vir}$ | beyond 2 $R_{\rm vir}$ |
+| Setting | > 300 particles, within $R_{\rm vir}$ | within 0.32 $R_{\rm vir}$ | $k\geq2$ | beyond 1.9 $R_{\rm vir}$ |
 |---|---|---|---|---|
-| 0 | 206 | 37 | 65 | 32 |
-| 0.1 | 193 | 17 | 75 | 45 |
-| 1 (default) | 171 | 2 | 71 | 90 |
-| inf | 180 | 1 | 64 | 105 |
+| reference | 90.5 | 26.5 | 14 | 25.5 |
+| `A_tidal` 0.65 | 83.5 | 22 | 11 | 27 |
+| `beta_DF` 1.0 | 87.5 | 26 | 11 | 22.5 |
+| `beta_DF` 1.5 | 84.5 | 27.5 | 9.5 | 20 |
+| `release_rate` 0 | 91 | 30 | 57.5 | 21.5 |
 
-(These counts include subhalos of groups that were never inside $R_{\rm vir}$ themselves;
-`measure_trees.py` leaves those out.)
+`merger_crit` (off to −1) and `release_on_host_termination` (off) changed the counts by
+under 1%, so they are not varied.
+
+**Trees or evolution?** An excess of subhalos at z=0 can come from too many infalls
+instead of too little stripping. `figures.survival` separates the two for direct infalls: how
+many fall in, which fraction is alive at z=0, and how much mass the survivors
+have left. The last two do not depend on the number that falls in. The evolution runs
+are ranked on them too, next to the SHMF and the radial distribution.
 
 ## Output
 
@@ -158,6 +161,11 @@ now:
   $R_{\rm vir}$ is slightly lower than Symphony's.
 - **Direct infall:** compare order 1 in Arborist with subhalos that were not
   `preprocessed` in Symphony.
+- **Peak mass and mass at infall:** the same in Arborist. Symphony's halos lose mass
+  before they cross $R_{\rm vir}$, so mass loss inside the host is measured from the
+  mass at infall (`m_infall` in `targets.h5`).
+- **Resolution of Symphony:** mass loss is resolved only above about 4,000 particles at
+  peak (Mansfield et al. 2024), and more subhalos survive in runs at higher resolution.
 - **Symphony main branches:** Halo570 (z = 1.4) and Halo628 (z = 2.0) drop by a
   factor of 8 in mass within one step going back; probably a switch to
   another progenitor in the halo catalogue.

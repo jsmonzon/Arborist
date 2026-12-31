@@ -6,6 +6,18 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Symphony calibration: Parkinson 08, and infall against survival (2026-12-31)
+
+- Of the three published merger-tree calibrations, Parkinson 08 matches the 45
+  Symphony Milky-Way hosts best (13,500 trees). Its trees are used for the
+  evolution runs: a grid of `A_tidal` and `beta_DF`, and two values of `release_rate`.
+- `measure_trees.py` also measures the direct infalls of every tree from its canopy:
+  how many fall in, how many survive and how much mass they keep.
+  `extract_targets.py` saves the mass at infall for Symphony. `figures.survival`
+  compares them, and the evolution runs are ranked on them too.
+- The mass-accretion histories in the comparison count only the mass inside R_vir,
+  as Symphony does.
+
 ### New setting `release_rate` (2026-12-29)
 
 - `PhysicsConfig(release_rate=...)` multiplies the probability that a subhalo

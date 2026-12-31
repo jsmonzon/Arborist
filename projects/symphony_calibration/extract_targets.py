@@ -10,7 +10,7 @@ kpc/h):
   analysis redshift grid, plus M_vir and R_vir at z=0;
 - every subhalo that ever fell into the host: peak mass before it first
   became a subhalo, redshift of first infall into the host
-  (`merger_snap`), whether it fell in inside a larger subhalo
+  (`merger_snap`) and its mass then, whether it fell in inside a larger subhalo
   (`preprocessed`), z=0 bound mass (0 if it no longer exists) and z=0
   distance from the host centre.
 
@@ -101,6 +101,9 @@ def main():
             g = f.create_group(f"subhalos/{i:02d}")
             g.create_dataset("m_peak", data=sh["mpeak_pre"] * h)
             g.create_dataset("z_infall_host", data=np.where(infall >= 0, z[np.clip(infall, 0, len(z) - 1)], np.nan))
+            at_infall = halos[1:][np.arange(len(sh)), np.clip(infall, 0, len(z) - 1)]
+            found = (infall >= 0) & at_infall["ok"] & (at_infall["mvir"] > 0)
+            g.create_dataset("m_infall", data=np.where(found, at_infall["mvir"] * h, np.nan))
             g.create_dataset("m_z0", data=np.where(alive, m_z0 * h, 0.0))
             g.create_dataset("r_z0", data=np.where(alive, r_z0 * h, np.nan))
             g.create_dataset("preprocessed", data=sh["preprocess"] >= 0)

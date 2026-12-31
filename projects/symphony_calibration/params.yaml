@@ -50,12 +50,12 @@ evolution_runs:
   trees_from: parkinson08 # the set whose trees are used: the best match to Symphony (2026-12-31)
   n_trees: 100            # per host: the first 100 of each host
   precision: single
+  grid:                   # every combination of these
+    A_tidal: [0.45, 0.55, 0.65]     # stripping efficiency
+    beta_DF: [0.5, 0.75, 1.0]       # dynamical friction; 1 = Chandrasekhar
   vary:                   # one parameter at a time, the others as in `evolution`
-    A_tidal: [0.35, 0.45, 0.65, 0.75]                 # stripping efficiency
-    beta_DF: [0.5, 1.0, 1.5]                          # dynamical friction; 1 = Chandrasekhar
-    release_rate: [0.0, 0.1, .inf]                    # of subhalos outside their host's tidal radius:
-                                                      # 0 never at random, .inf at once
-  grid: {}                # every combination of these, e.g. {A_tidal: [0.45, 0.65], beta_DF: [0.5, 1.0]}
+    release_rate: [0.0, .inf]       # of subhalos outside their host's tidal radius:
+                                    # 0 never at random, .inf at once
 
 # --- Cuts, the same for Symphony and Arborist ------------------------------------
 analysis:
