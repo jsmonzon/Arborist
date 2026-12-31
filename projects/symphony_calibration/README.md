@@ -63,8 +63,9 @@ another machine copy the two files there (`measurements.h5` is about 70 MB for
 There is one figure per set with three panels: dN/dlog m,
 $N(<r/R_{\rm vir})$ and $M(z)/M_0$ against $\log(1+z)$. Symphony is black, the mean of
 its hosts. Arborist is the mean over all trees, with a band of ±1 standard
-deviation: its host-to-host scatter. Below is $\log$(Arborist/Symphony). Mass
-histories are averaged in $\log M$.
+deviation: its host-to-host scatter. Below is $\log$(Arborist/Symphony).
+$M(z)$ counts only the mass inside $R_{\rm vir}$ at each time, as in Symphony, and
+is averaged in $\log M$.
 
 ## Evolution parameters
 
@@ -151,8 +152,10 @@ now:
   group does, even if it never crossed itself. `measure_trees.py` therefore
   only counts subhalos that were inside $R_{\rm vir}$ at least once.
 - **Host mass:** Arborist's host mass includes splashback subhalos,
-  Symphony's does not. `rings.host_growth_track(tree, splashback=False)`
-  leaves them out.
+  Symphony's does not. The figures use the history without them
+  (`rings.host_growth_track(tree, splashback=False)`). The tree's mass at z=0 is
+  still set to Symphony's $M_{\rm vir}$ with them included, so the mass inside
+  $R_{\rm vir}$ is slightly lower than Symphony's.
 - **Direct infall:** compare order 1 in Arborist with subhalos that were not
   `preprocessed` in Symphony.
 - **Symphony main branches:** Halo570 (z = 1.4) and Halo628 (z = 2.0) drop by a

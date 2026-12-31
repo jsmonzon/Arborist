@@ -9,15 +9,17 @@ three panels: dN/dlog m and N(<r/R_vir) at z=0, and the host's
 mass-accretion history, M(z)/M_0.
 
 `evolution`: one figure per evolution parameter in `evolution_runs: vary`
-(params.yaml), with the first two panels; the host's history does not depend on
-the evolution. Lines run from light to dark with increasing value. The reference, the
+(params.yaml), with the first two panels; the host's history barely depends on
+the evolution (only through which subhalos are outside R_vir). Lines run from light to dark with increasing value. The reference, the
 settings every other run differs from, is dashed and has the band.
 
 `rank`: a table of every evolution run, with chi2 against Symphony.
 
 The subhalos are all those within R_vir of the host at z=0, whatever their
 order. (measurements.h5 also has the splashback subhalos and the split by
-order k; they are not plotted.) The host mass is the merger tree's own.
+order k; they are not plotted.) The mass history is the mass inside R_vir at each
+time, without splashback subhalos, as a halo finder measures it in Symphony
+(`mah_inside`; `mah` in the file is the tree's own mass, with them).
 
 Top: the mean over Symphony's hosts (black) and over Arborist's trees
 (coloured). The band is Arborist's host-to-host scatter, +/- 1 standard
@@ -58,7 +60,7 @@ def read_trees(params, names) -> tuple:
                            shmf=f[name]["shmf"][:, 0].sum(1) / np.diff(bins["mass_edges"]),        # all k
                            radial=f[name]["n_within"][()].sum(1)[:, inside].astype(float),
                            outside=f[name]["shmf"][:, 1].sum((1, 2)), nested=f[name]["shmf"][:, 0, 1:].sum((1, 2)),
-                           mah=f[name]["mah"][()])
+                           mah=f[name]["mah_inside"][()])
                 for name in names if name in f}
     if not runs:
         raise ValueError("no measured trees yet; run measure_trees.py first")
