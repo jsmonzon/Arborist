@@ -8,6 +8,9 @@ measurements.h5 (measure_trees.py) and targets.h5 (extract_targets.py).
 three panels: dN/dlog m and N(<r/R_vir) at z=0, and the host's
 mass-accretion history, M(z)/M_0.
 
+`satgen`: the same figure for the older SatGen trees of the same hosts, one per value
+of beta_DF. Reads measurements_satgen.h5 (measure_satgen.py).
+
 `survival`: what falls in and what is left of it, for the set used in the
 evolution runs. Three panels, all for direct infalls (order 1 in Arborist, not
 `preprocessed` in Symphony): dN/dlog m_peak of everything that fell in; the fraction still
@@ -45,7 +48,7 @@ import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
-from common import evolution_runs, targets_path
+from common import evolution_runs, satgen_runs, targets_path
 from measure_trees import MASS_LEFT, infall_counts
 
 warnings.filterwarnings("ignore", message="Mean of empty slice|Degrees of freedom", category=RuntimeWarning)
@@ -53,15 +56,16 @@ warnings.filterwarnings("ignore", message="Mean of empty slice|Degrees of freedo
 STYLES = {"parkinson08": ("Parkinson 08", "#1f77b4"),           # legend name, colour
           "benson17": ("Benson 17", "#d95f02"),
           "delos26": ("Delos 26", "#1b9e77")}
+SATGEN_COLORS = ("#e7298a", "#7570b3", "#a6761d")
 PANELS = ("shmf", "radial", "mah")
 NO_RUNS = "no evolution runs measured yet: run_evolution.py, then measure_trees.py"
 LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "release_rate": "release rate"}
 
 
-def read_trees(params, names) -> tuple:
+def read_trees(params, names, file="measurements.h5") -> tuple:
     """(bins, {name: curves}, hosts); every curve has one row per tree. Only
     hosts that have trees under every name are kept."""
-    with h5py.File(Path(params["output_dir"]) / "measurements.h5", "r") as f:
+    with h5py.File(Path(params["output_dir"]) / file, "r") as f:
         bins = {key: f[key][()] for key in ("mass_edges", "radii", "z_grid")}
         inside = bins["radii"] < 1 + 1e-9
         bins["radii"] = bins["radii"][inside]
@@ -129,7 +133,7 @@ def curve(run, panel) -> tuple:
     return tuple(10**y for y in out) if panel == "mah" else out
 
 
-def make_axes(bins, panels=PANELS):
+def make_axes(bins, panels=PANELS, code="Arborist"):
     """The figure's axes and labels: {panel: (x, top axes, bottom axes)}."""
     fig, axes = plt.subplots(2, len(panels), figsize=(4.1 * len(panels), 4.9), sharex="col", squeeze=False,
                              gridspec_kw=dict(height_ratios=[2.6, 1], hspace=0, wspace=0.3))
@@ -170,7 +174,7 @@ def make_axes(bins, panels=PANELS):
         bottom.axhline(0, color="k", lw=1.3)
         bottom.set_ylim(-0.4, 0.4)
         out[panel] = x, top, bottom
-    axes[1, 0].set_ylabel(r"$\log\left(\frac{\rm Arborist}{\rm Symphony}\right)$")
+    axes[1, 0].set_ylabel(rf"$\log\left(\frac{{\rm {code}}}{{\rm Symphony}}\right)$")
     fig.align_ylabels()
     return fig, out
 
@@ -196,21 +200,34 @@ def draw_trees(axes, sym, run, label, color, band=True, **line):
             bottom.fill_between(x, ratio[1], ratio[2], color=color, alpha=0.2, lw=0)
 
 
-def compare(params) -> list:
-    """One figure per parameter set in params.yaml."""
-    bins, runs, hosts = read_trees(params, params["sets"])
+def compare(params, styles=None, file="measurements.h5", code="Arborist") -> list:
+    """One figure per parameter set in params.yaml, or per group of `file` in
+    `styles`, {name: (legend name, colour)}."""
+    bins, runs, hosts = read_trees(params, styles or params["sets"], file)
+    styles = styles or STYLES
     sym, figures = read_symphony(params, hosts, bins), []
     print(f"{len(hosts)} hosts; mean number of subhalos within R_vir: Symphony {sym['radial'][:, -1].mean():.1f}")
     for name, run in runs.items():
-        label, color = STYLES.get(name, (name, "#7b3294"))
+        label, color = styles.get(name, (name, "#7b3294"))
         n = run["radial"][:, -1]
         print(f"  {label}: {n.mean():.1f} +/- {n.std():.1f} ({len(n)} trees)")
-        fig, axes = make_axes(bins)
+        fig, axes = make_axes(bins, code=code)
         draw_symphony(axes, sym)
         draw_trees(axes, sym, run, label, color)
         axes["shmf"][1].legend(frameon=False, fontsize=11, loc="upper right")
         figures.append(fig)
     return figures
+
+
+def satgen(params) -> list:
+    """The figure of `compare` for the older SatGen trees, one per value of beta_DF."""
+    file = "measurements_satgen.h5"
+    if not (Path(params["output_dir"]) / file).exists():
+        print(f"no {file} yet; run measure_satgen.py")
+        return []
+    styles = {name: (rf"SatGen, $\beta_{{\rm DF}}={beta:g}$", color)
+              for (name, (beta, _)), color in zip(satgen_runs(params).items(), SATGEN_COLORS)}
+    return compare(params, styles, file, code="SatGen")
 
 
 def _error(sym, panel) -> np.ndarray:

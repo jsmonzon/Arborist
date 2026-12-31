@@ -163,7 +163,8 @@ def add_rows(f, group, function, paths, m_p, params, batch):
         good = [(p, row) for p, row in zip(some, rows) if not isinstance(row, TaskError)]
         if good:
             columns = {key: np.array([row[key] for _, row in good]) for key in good[0][1]}
-            columns["host"] = np.array([int(p.name.split("_")[1]) for p, _ in good])
+            if "host" not in columns:                        # measure_satgen.py gives it
+                columns["host"] = np.array([int(p.name.split("_")[1]) for p, _ in good])
             columns["tree"] = np.array([p.name for p, _ in good], dtype=h5py.string_dtype())
             g = f.require_group(group)
             for key, value in columns.items():

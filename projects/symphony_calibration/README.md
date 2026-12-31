@@ -34,7 +34,8 @@ ready; see [Evolution parameters](#evolution-parameters).
 | `run_trees.py` | grows, evolves and saves the trees |
 | `run_evolution.py` | evolves the trees of one set again with other evolution parameters |
 | `measure_trees.py` | measures the curves of the figures from the trees → `measurements.h5` |
-| `figures.ipynb` | the figures: one per set against Symphony, one per evolution parameter, and a ranking of the evolution runs |
+| `measure_satgen.py` | measures older SatGen trees of the same hosts in the same way → `measurements_satgen.h5` |
+| `figures.ipynb` | the figures: one per set against Symphony, one per `beta_DF` of the SatGen trees, one per evolution parameter, and a ranking of the evolution runs |
 | `figures.py` | the functions the notebook calls; they return figures and write no files |
 | `common.py` | settings, and where the trees are |
 
@@ -112,6 +113,22 @@ instead of too little stripping. `figures.survival` separates the two for direct
 many fall in, which fraction is alive at z=0, and how much mass the survivors
 have left. The last two do not depend on the number that falls in. The evolution runs
 are ranked on them too, next to the SHMF and the radial distribution.
+
+## The older SatGen trees
+
+`sym_MW` on `min` holds 100 SatGen trees for each of the same 45 hosts, evolved with
+`beta_DF` = 1, 2 and 3 (August 2026). `beta_DF` and `A_tidal` (0.55) mean the same in
+both codes, so these runs show what stronger friction does without a new run. Inside
+`screen`:
+
+```bash
+python measure_satgen.py           # 5-10 minutes on 16 cores (`ncpus`); reads the npz files, runs no trees
+```
+
+`figures.satgen` draws them like the parameter sets above. Compare the three values of
+`beta_DF` with each other: they share their trees. The level itself also depends on
+those trees, which are not Parkinson 08 but SatGen's (0.943, −0.158, 0.0488, 0.202).
+They stop at a leaf mass of 1e8 Msun, below the cut on peak mass.
 
 ## Output
 

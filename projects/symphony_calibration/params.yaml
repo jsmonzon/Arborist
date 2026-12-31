@@ -57,6 +57,14 @@ evolution_runs:
     release_rate: [0.0, .inf]       # of subhalos outside their host's tidal radius:
                                     # 0 never at random, .inf at once
 
+# --- Older SatGen trees (measure_satgen.py) ----------------------------------------
+# The same 45 hosts, 100 trees each, evolved with three values of beta_DF in August
+# 2026. Other trees than ours: SatGen's (G0, gamma1, gamma2, gamma3) = (0.943, -0.158,
+# 0.0488, 0.202), concentrations and leaf mass (1e8 Msun). A_tidal is 0.55.
+satgen:
+  dir: /netb/vdbosch/jsm99/data/sym_MW
+  beta_DF: {1.0: DF_1, 2.0: DF_2, 3.0: DF_3}
+
 # --- Cuts, the same for Symphony and Arborist ------------------------------------
 analysis:
   mpeak_min_particles: 300      # peak mass; Symphony's catalogue has nothing below 300

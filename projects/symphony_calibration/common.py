@@ -67,6 +67,12 @@ def evolution_runs(params: dict) -> dict:
     return runs
 
 
+def satgen_runs(params: dict) -> dict:
+    """{name in measurements_satgen.h5: (beta_DF, folder)} of the older SatGen trees."""
+    spec = params["satgen"]
+    return {f"satgen/beta_DF_{beta}": (beta, Path(spec["dir"]) / folder) for beta, folder in spec["beta_DF"].items()}
+
+
 def save_tree(tree, path: Path, precision: str):
     """Save a full tree and its z=0 canopy; returns the canopy. Each file
     gets its name only once it is complete, the tree last."""
