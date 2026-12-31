@@ -43,6 +43,7 @@ STYLES = {"parkinson08": ("Parkinson 08", "#1f77b4"),           # legend name, c
           "benson17": ("Benson 17", "#d95f02"),
           "delos26": ("Delos 26", "#1b9e77")}
 PANELS = ("shmf", "radial", "mah")
+NO_RUNS = "no evolution runs yet; choose the set with `evolution_runs: trees_from` in params.yaml"
 LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "release_rate": "release rate"}
 
 
@@ -168,8 +169,6 @@ def read_evolution(params) -> tuple:
     """(bins, {name: curves}, Symphony's curves, {name: settings}) of the
     evolution runs and their reference set, for the trees they have in common."""
     settings, reference = evolution_runs(params), params["evolution_runs"]["trees_from"]
-    if not settings:
-        raise ValueError("choose the trees first: `evolution_runs: trees_from` in params.yaml")
     bins, runs, hosts = read_trees(params, [reference, *settings])
     same = set.intersection(*(set(run["tree"]) for run in runs.values()))
     runs = {name: {key: v[np.isin(run["tree"], list(same))] for key, v in run.items()} for name, run in runs.items()}
@@ -178,6 +177,9 @@ def read_evolution(params) -> tuple:
 
 def evolution(params) -> list:
     """One figure per evolution parameter varied on its own."""
+    if not evolution_runs(params):
+        print(NO_RUNS)
+        return []
     bins, runs, sym, settings = read_evolution(params)
     reference, figures = params["evolution_runs"]["trees_from"], []
     for key in params["evolution_runs"]["vary"]:
@@ -215,6 +217,9 @@ def rank(params):
     R_vir (splashback), and chi2 / N against Symphony's means (dN/dlog m above 300
     particles and N(<r/R_vir)). The points of one curve are correlated, so
     chi2 ranks the runs; it is not a probability."""
+    if not evolution_runs(params):
+        print(NO_RUNS)
+        return
     _, runs, sym, _ = read_evolution(params)
     print(f"{'':45s} N(<R_vir)  k >= 2  outside  chi2/N")
     print(f"{'Symphony':45s} {sym['radial'][:, -1].mean():9.1f} {'':7s} {sym['outside'].mean():8.1f}")
