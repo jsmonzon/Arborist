@@ -6,7 +6,7 @@ Measure older SatGen trees the way measure_trees.py measures Arborist's.
 Reads the evolved trees (`*_evo.npz`) in the folders under `satgen` in
 params.yaml: the 45 Symphony hosts, 100 trees each, evolved with three values
 of beta_DF. Writes <output_dir>/measurements_satgen.h5, with the same groups
-and columns as measurements.h5 (`satgen/beta_DF_1.0/`, `infall/satgen/...`),
+and columns as measurements.h5 (`satgen/beta_DF_1.0/`, `canopy/satgen/...`),
 except `f_sub`. The cuts, the crossing rule and the mass inside R_vir are
 those of measure_trees.py. Nothing is grown or evolved.
 
@@ -31,7 +31,7 @@ import h5py
 import numpy as np
 
 from common import linspace, load_params, read_hosts, satgen_runs
-from measure_trees import N_K, RADII, _on_grid, add_rows, infall_counts, mass_edges
+from measure_trees import N_K, RADII, _on_grid, add_rows, infall_counts, mass_edges, present_counts, present_edges
 
 
 def read_tree(path, params, names) -> dict:
@@ -51,13 +51,32 @@ def host_number(path, params) -> int:
     return int(Path(path).name.split("_")[2]) % params["n_hosts"]
 
 
-def measure_infall(task) -> dict:
-    """The columns of measure_trees.measure_infall."""
+def positions(t, n_snap) -> tuple:
+    """(distance from the main host, whether the whole chain above has fallen in)
+    for every branch at the first `n_snap` snapshots; snapshot 0 is z=0."""
+    root, snap = t["root"], np.arange(n_snap)
+    parent = np.maximum(t["ParentID"][:, :n_snap], 0).astype(int)
+    R, phi, z = (t["coordinates"][:, :n_snap, i].astype(float) for i in range(3))
+    xyz = np.stack([R * np.cos(phi), R * np.sin(phi), z], axis=-1)
+    xyz[0] = 0
+    fallen_in = t["real"][:, None] & (snap <= root[:, None])
+    position, ids = xyz.copy(), parent
+    while ids.any():
+        position += xyz[ids, snap]
+        fallen_in &= (ids == 0) | (snap <= root[ids])
+        ids = np.where(ids > 0, parent[ids, snap], 0)
+    return np.linalg.norm(position, axis=-1), fallen_in
+
+
+def measure_present(task) -> dict:
+    """The columns of measure_trees.measure_canopy."""
     path, m_p, params = task
-    t = read_tree(path, params, ())
-    direct = t["real"] & (t["infall_order"] == 1)
-    return dict(infall_counts(t["m_acc"][direct], t["redshift"][t["root"][direct]], t["mass"][direct, 0], m_p, params),
-                host=host_number(path, params))
+    t = read_tree(path, params, ("coordinates", "VirialRadius"))
+    (r, fallen_in), m = positions(t, 1), t["mass"][:, 0]
+    now, direct = t["real"] & fallen_in[:, 0], t["real"] & (t["infall_order"] == 1)
+    return {**present_counts(m[now], r[now, 0] / t["VirialRadius"][0, 0], t["order"][now, 0], m_p, params),
+            **infall_counts(t["m_acc"][direct], t["redshift"][t["root"][direct]], m[direct], m_p, params),
+            "host": host_number(path, params)}
 
 
 def measure(task) -> dict:
@@ -72,17 +91,7 @@ def measure(task) -> dict:
     def up(ids):                                                # the next host up, at every snapshot
         return np.where(ids > 0, parent[ids, snap], 0)
 
-    # Position in the main host, once the whole chain above has fallen in.
-    R, phi, z = (t["coordinates"][..., i].astype(float) for i in range(3))
-    xyz = np.stack([R * np.cos(phi), R * np.sin(phi), z], axis=-1)
-    xyz[0] = 0
-    fallen_in = real[:, None] & (snap <= root[:, None])
-    position, ids = xyz.copy(), parent
-    while ids.any():
-        position += xyz[ids, snap]
-        fallen_in &= (ids == 0) | (snap <= root[ids])
-        ids = up(ids)
-    r = np.linalg.norm(position, axis=-1)
+    r, fallen_in = positions(t, len(snap))
     outside = r > (1 + 1e-5) * r_vir                            # positions are in single precision
 
     # When each subhalo became part of the host's mass (arborist.io.rings.host_entry_indices).
@@ -138,14 +147,15 @@ def main():
         if f.attrs.get("analysis", settings) != settings:
             raise SystemExit(f"{out} was measured with other cuts; delete it and run this again")
         f.attrs["analysis"] = settings
-        for name, value in (("mass_edges", mass_edges(m_p)), ("radii", RADII), ("z_grid", linspace(params["analysis"]["z_grid"]))):
+        for name, value in (("mass_edges", mass_edges(m_p)), ("present_edges", present_edges(params, m_p)), ("radii", RADII),
+                            ("z_grid", linspace(params["analysis"]["z_grid"]))):
             if name not in f:
                 f[name] = value
         for name, (_, folder) in satgen_runs(params).items():
             paths = sorted(folder.glob("tree_*_evo.npz"))
             if not paths:
                 raise SystemExit(f"no trees in {folder}")
-            add_rows(f, f"infall/{name}", measure_infall, paths, m_p, params, batch=4500)
+            add_rows(f, f"canopy/{name}", measure_present, paths, m_p, params, batch=4500)
             add_rows(f, name, measure, paths, m_p, params, batch=1500)
     print(f"wrote {out}")
 

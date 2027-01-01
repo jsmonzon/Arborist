@@ -6,6 +6,16 @@ Arborist has not been released. So far it has been validated only against
 SatGen's own code, not against simulations or the literature, so it starts
 at 0.0.1. The entries below record the development so far, newest first.
 
+### Symphony calibration: one cut, on the mass today (2027-01-01)
+
+- The SHMF and the radial distribution count every subhalo inside R_vir with more than
+  300 particles at z=0, in Arborist, SatGen and Symphony alike, with no cut on peak
+  mass. Nothing below 300 particles is shown. `measure_trees.py` takes both from the
+  canopies, and the same function counts the subhalos of all three codes.
+- The evolution runs are compared and ranked on these two curves. `figures.survival` is
+  a side check.
+- The docs say which of the two infalls of a group's subhalo the accretion mass belongs to.
+
 ### Symphony calibration: Parkinson 08, and infall against survival (2026-12-31)
 
 - Of the three published merger-tree calibrations, Parkinson 08 matches the 45

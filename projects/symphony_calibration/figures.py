@@ -12,23 +12,24 @@ mass-accretion history, M(z)/M_0.
 of beta_DF. Reads measurements_satgen.h5 (measure_satgen.py).
 
 `survival`: what falls in and what is left of it, for the set used in the
-evolution runs. Three panels, all for direct infalls (order 1 in Arborist, not
-`preprocessed` in Symphony): dN/dlog m_peak of everything that fell in; the fraction still
-alive at z=0 (more than 100 particles, anywhere); and the distribution of m/m_acc of the
-survivors with m_acc above 4,000 particles, as a density per dex. The last two do
-not depend on how many subhalos fall in, so they test the evolution alone. m_acc is
-the mass at infall; in Arborist it is also the peak mass, in Symphony it is lower.
+evolution runs. This one needs the mass at infall, m_acc, so it is not one of the
+standard figures. Three panels, all for direct infalls (order 1 in Arborist, not
+`preprocessed` in Symphony): dN/dlog m_acc of everything that fell in; the fraction that
+still has more than 300 particles at z=0, anywhere; and the distribution of m/m_acc of
+the survivors with m_acc above 4,000 particles, as a density per dex. The last two do
+not depend on how many subhalos fall in, so they test the evolution alone.
 
 `evolution`: one figure per evolution parameter (`evolution_runs` in params.yaml), the
-others at their reference values, with the first two panels of `compare` and the
-last two of `survival`. Lines run from light to dark with increasing value. The
+others at their reference values, with the first two panels of `compare`. Lines run from light to dark with increasing value. The
 reference, the settings every other run differs from, is dashed and has the band.
 
 `rank`: a table of every evolution run, with chi2 against Symphony.
 
-In `compare`, the subhalos are all those within R_vir of the host at z=0, whatever
-their order. (measurements.h5 also has the splashback subhalos and the split by
-order k; they are not plotted.) The mass history is the mass inside R_vir at each
+In `compare`, the subhalos are all those within R_vir of the host at z=0 that have more
+than 300 particles at z=0 (`min_particles` in params.yaml), whatever their order. Both
+panels show the same subhalos, in all codes, and there is no cut on peak mass.
+(measurements.h5 also has the splashback subhalos and the split by order k; they are not
+plotted.) The mass history is the mass inside R_vir at each
 time, without splashback subhalos, as a halo finder measures it in Symphony
 (`mah_inside`; `mah` in the file is the tree's own mass, with them).
 
@@ -37,8 +38,6 @@ Top: the mean over Symphony's hosts (black) and over Arborist's trees
 deviation over all trees of all hosts: every tree is one possible host. The mass
 histories are averaged in log M. Bottom: log of the ratio Arborist /
 Symphony. Only the Symphony hosts that have trees in every set are used.
-Subhalos below 300 particles (grey) are only partly counted, because of the cut
-on peak mass.
 """
 
 import warnings
@@ -49,7 +48,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import evolution_runs, satgen_runs, targets_path
-from measure_trees import MASS_LEFT, infall_counts
+from measure_trees import MASS_LEFT, N_INSIDE, infall_counts, present_counts
 
 warnings.filterwarnings("ignore", message="Mean of empty slice|Degrees of freedom", category=RuntimeWarning)
 
@@ -66,52 +65,45 @@ def read_trees(params, names, file="measurements.h5") -> tuple:
     """(bins, {name: curves}, hosts); every curve has one row per tree. Only
     hosts that have trees under every name are kept."""
     with h5py.File(Path(params["output_dir"]) / file, "r") as f:
-        bins = {key: f[key][()] for key in ("mass_edges", "radii", "z_grid")}
-        inside = bins["radii"] < 1 + 1e-9
-        bins["radii"] = bins["radii"][inside]
-        runs = {name: dict(host=f[name]["host"][()], tree=f[name]["tree"].asstr()[()],
-                           shmf=f[name]["shmf"][:, 0].sum(1) / np.diff(bins["mass_edges"]),        # all k
-                           radial=f[name]["n_within"][()].sum(1)[:, inside].astype(float),
-                           outside=f[name]["shmf"][:, 1].sum((1, 2)), nested=f[name]["shmf"][:, 0, 1:].sum((1, 2)),
-                           mah=f[name]["mah_inside"][()])
-                for name in names if name in f}
-        for name, run in runs.items():
-            if f"infall/{name}" in f:                               # rows in the order of run["tree"]
-                g = f[f"infall/{name}"]
-                row = {tree: i for i, tree in enumerate(g["tree"].asstr()[()])}
-                if not set(run["tree"]) <= set(row):
-                    continue                                        # not measured for every tree yet
-                order = [row[tree] for tree in run["tree"]]
-                run.update({key: g[key][()][order].astype(float) for key in ("n_infall", "n_alive", "mass_left")})
+        bins = dict(mass_edges=f["present_edges"][()], radii=f["radii"][:N_INSIDE], z_grid=f["z_grid"][()])
+        width, runs = np.diff(bins["mass_edges"]), {}
+        for name in names:
+            if name not in f or f"canopy/{name}" not in f:
+                continue
+            full, g = f[name], f[f"canopy/{name}"]
+            row = {tree: i for i, tree in enumerate(g["tree"].asstr()[()])}         # put the rows in the order of `full`
+            tree = full["tree"].asstr()[()]
+            here = np.array([t in row for t in tree])
+            order = [row[t] for t in tree[here]]
+            now = {key: g[key][()][order].astype(float) for key in ("shmf", "n_within", "n_infall", "n_alive", "mass_left")}
+            runs[name] = dict(tree=tree[here], host=full["host"][()][here], mah=full["mah_inside"][()][here],
+                              shmf=now["shmf"].sum(1) / width, radial=now["n_within"].sum(1),                 # all k
+                              **{key: now[key] for key in ("n_infall", "n_alive", "mass_left")})
     if not runs:
-        raise ValueError("no measured trees yet; run measure_trees.py first")
+        raise ValueError("no measured trees yet; run measure_trees.py (or measure_satgen.py) first")
     hosts = sorted(set.intersection(*(set(run["host"]) for run in runs.values())))
     for name, run in runs.items():
         keep = np.isin(run["host"], hosts)
-        runs[name] = dict({key: v[keep] for key, v in run.items()}, edges=bins["mass_edges"][2:])
+        runs[name] = dict({key: v[keep] for key, v in run.items()}, edges=bins["mass_edges"])
     return bins, runs, hosts
 
 
 def read_symphony(params, hosts, bins) -> dict:
     """The same curves for Symphony, one row per host."""
-    a, edges = params["analysis"], bins["mass_edges"]
-    rows = dict(shmf=[], radial=[], outside=[], n_infall=[], n_alive=[], mass_left=[])
+    edges, rows = bins["mass_edges"], dict(shmf=[], radial=[], n_infall=[], n_alive=[], mass_left=[])
     with h5py.File(targets_path(params), "r") as f:
         m_p = float(f.attrs["particle_mass_msun_h"])
         for i in hosts:
             g = f[f"subhalos/{i:02d}"]
             m, x = g["m_z0"][()], g["r_z0"][()] / f["hosts/rvir_z0"][i]
-            keep = (g["m_peak"][()] > a["mpeak_min_particles"] * m_p) & (m > a["mz0_min_particles"] * m_p)
-            rows["outside"].append(np.sum(keep & (x >= 1)))
-            keep &= x < 1
-            rows["shmf"].append(np.histogram(np.log10(m[keep]), edges)[0] / np.diff(edges))
-            rows["radial"].append(np.searchsorted(np.sort(x[keep]), bins["radii"], side="right"))
+            now = present_counts(m, x, np.ones(len(m), int), m_p, params)            # Symphony's k is not known
+            rows["shmf"].append(now["shmf"].sum(0) / np.diff(edges))
+            rows["radial"].append(now["n_within"].sum(0))
             direct = ~g["preprocessed"][()].astype(bool)
-            m_acc = g["m_infall"][()][direct] if "m_infall" in g else None       # else m_peak: rerun extract_targets.py
-            for key, value in infall_counts(g["m_peak"][()][direct], g["z_infall_host"][()][direct], m[direct],
-                                            m_p, params, m_acc).items():
+            for key, value in infall_counts(g["m_infall"][()][direct], g["z_infall_host"][()][direct], m[direct],
+                                            m_p, params).items():
                 rows[key].append(value)
-        return dict({key: np.array(v, float) for key, v in rows.items()}, mah=f["hosts/mah"][()][hosts], edges=edges[2:])
+        return dict({key: np.array(v, float) for key, v in rows.items()}, mah=f["hosts/mah"][()][hosts], edges=edges)
 
 
 def curve(run, panel) -> tuple:
@@ -144,23 +136,19 @@ def make_axes(bins, panels=PANELS, code="Arborist"):
             x = 0.5 * (edges[1:] + edges[:-1])
             top.set(xlim=(edges[0], edges[-1]), ylim=(0.05, 1000), ylabel=r"$\mathrm{d}N\,/\,\mathrm{d}\log m$")
             bottom.set_xlabel(r"$\log(m\,/\,h^{-1}{\rm M}_\odot)$")
-            for ax in (top, bottom):
-                ax.axvspan(edges[0], edges[2], color="0.92", lw=0, zorder=0)
-            top.text(0.5 * (edges[0] + edges[2]), 0.08, "$<300$ particles", rotation=90, fontsize=9, color="0.35",
-                     ha="center", va="bottom")
         elif panel == "radial":
             x = radii
             top.set(xlim=(0.05, 1), xscale="log", ylim=(0.12, 500), ylabel=r"$N(<r/R_{\rm vir})$")
             bottom.set_xlabel(r"$r/R_{\rm vir}$")
             bottom.set_xticks([0.1, 1], ["0.1", "1"])
         elif panel in ("infall", "alive"):
-            x = 0.5 * (edges[3:] + edges[2:-1])
-            top.set(xlim=(edges[2], edges[-1]))
+            x = 0.5 * (edges[1:] + edges[:-1])
+            top.set(xlim=(edges[0], edges[-1]))
             if panel == "infall":
-                top.set(ylim=(0.3, 1000), ylabel=r"$\mathrm{d}N\,/\,\mathrm{d}\log m_{\rm peak}$, direct infalls")
+                top.set(ylim=(0.3, 1000), ylabel=r"$\mathrm{d}N\,/\,\mathrm{d}\log m_{\rm acc}$, direct infalls")
             else:
                 top.set(ylim=(0, 1.1), ylabel=r"fraction alive at $z=0$")
-            bottom.set_xlabel(r"$\log(m_{\rm peak}\,/\,h^{-1}{\rm M}_\odot)$")
+            bottom.set_xlabel(r"$\log(m_{\rm acc}\,/\,h^{-1}{\rm M}_\odot)$")
         elif panel == "left":
             x = 0.5 * (MASS_LEFT[1:] + MASS_LEFT[:-1])
             top.set(xlim=(MASS_LEFT[0], 0), ylim=(0, 3), ylabel=r"$P(\log m/m_{\rm acc})$ of survivors")
@@ -206,11 +194,9 @@ def compare(params, styles=None, file="measurements.h5", code="Arborist") -> lis
     bins, runs, hosts = read_trees(params, styles or params["sets"], file)
     styles = styles or STYLES
     sym, figures = read_symphony(params, hosts, bins), []
-    print(f"{len(hosts)} hosts; mean number of subhalos within R_vir: Symphony {sym['radial'][:, -1].mean():.1f}")
     for name, run in runs.items():
         label, color = styles.get(name, (name, "#7b3294"))
-        n = run["radial"][:, -1]
-        print(f"  {label}: {n.mean():.1f} +/- {n.std():.1f} ({len(n)} trees)")
+        print(f"{label}: {len(run['host'])} trees of {len(hosts)} hosts")
         fig, axes = make_axes(bins, code=code)
         draw_symphony(axes, sym)
         draw_trees(axes, sym, run, label, color)
@@ -232,7 +218,7 @@ def satgen(params) -> list:
 
 def _error(sym, panel) -> np.ndarray:
     """Error on Symphony's curve, from resampling its hosts."""
-    n, rng = len(sym["n_infall"]), np.random.default_rng(0)
+    n, rng = len(sym["shmf"]), np.random.default_rng(0)
     draws = []
     for _ in range(300):
         pick = rng.integers(0, n, n)
@@ -245,11 +231,8 @@ def survival(params, names=None) -> list:
     set, by default the one used for the evolution runs."""
     names = names or [params["evolution_runs"]["trees_from"]]
     bins, runs, hosts = read_trees(params, names)
-    if not all("n_infall" in run for run in runs.values()):
-        print("no infall measurement in measurements.h5 yet; run measure_trees.py again")
-        return []
     sym, figures = read_symphony(params, hosts, bins), []
-    print("direct infalls per host, and the fraction alive at z=0, by particles at peak:")
+    print("direct infalls per host, and the fraction alive at z=0, by particles at infall:")
     cuts = ((">300", 0), (">900", 2), (">4700", 5))                          # first mass bin
     for label, run in [("Symphony", sym)] + [(STYLES.get(name, (name,))[0], run) for name, run in runs.items()]:
         infall, alive = run["n_infall"].sum(1), run["n_alive"].sum(1)
@@ -291,7 +274,7 @@ def evolution(params) -> list:
         if not chosen:
             continue
         values = sorted([*chosen, fiducial])
-        fig, axes = make_axes(bins, ("shmf", "radial", "alive", "left"))
+        fig, axes = make_axes(bins, ("shmf", "radial"))
         draw_symphony(axes, sym)
         for value, color in zip(values, plt.get_cmap("plasma_r")(np.linspace(0.15, 0.9, len(values)))):
             is_reference = value == fiducial
@@ -306,38 +289,21 @@ def evolution(params) -> list:
 def chi2(run, sym) -> dict:
     """{panel: mean squared distance between the two curves, in errors on Symphony's}."""
     out = {}
-    for panel in ("shmf", "radial", "alive", "left"):
-        counts = dict(alive=sym["n_infall"].sum(1), left=sym["mass_left"]).get(panel, sym.get(panel))
-        ok = np.sum(counts > 0, axis=0) >= 10                        # at least 10 hosts with something in the bin
-        if panel == "shmf":
-            ok[:2] = False                                           # below 300 particles
+    for panel in ("shmf", "radial"):
+        ok = np.sum(sym[panel] > 0, axis=0) >= 10                    # at least 10 hosts with something in the bin
         out[panel] = float(np.nanmean(((curve(run, panel)[0] - curve(sym, panel)[0]) / _error(sym, panel))[ok] ** 2))
     return out
 
 
 def rank(params):
-    """Print every evolution run, best first. Numbers of subhalos per host:
-    within R_vir with more than 300 particles, of all within R_vir those with
-    order k >= 2 now, and outside R_vir. `alive` is the fraction of direct
-    infalls that survive. Then chi2 / N against Symphony for each panel of the
-    evolution figures, and their mean, by which the runs are sorted. The
-    points of one curve are correlated, so chi2 ranks the runs; it is not a
-    probability."""
+    """Print every evolution run, best first: chi2 / N against Symphony for the SHMF and the
+    radial distribution, and their mean, by which the runs are sorted. The points of one
+    curve are correlated, so chi2 ranks the runs; it is not a probability."""
     bins, runs, sym, settings = read_evolution(params)
     if not settings:
         print(NO_RUNS)
         return
-    width = np.diff(bins["mass_edges"])[2:]
-
-    def numbers(run):
-        return (f"{(run['shmf'][:, 2:] * width).sum(1).mean():7.1f} {run['radial'][:, -1].mean():7.1f} "
-                f"{run['nested'].mean() if 'nested' in run else np.nan:7.1f} {run['outside'].mean():8.1f} "
-                f"{run['n_alive'].sum() / run['n_infall'].sum():6.3f}")
-
-    print(f"{'':32s}  >300p  <R_vir  k >= 2  outside  alive | chi2:  shmf  radial  alive   left | mean")
-    print(f"{'Symphony':32s}{numbers(sym)}")
-    rows = [(chi2(run, sym), name) for name, run in runs.items()]
-    for c, name in sorted(rows, key=lambda row: np.mean(list(row[0].values()))):
+    print(f"{'chi2':32s}   shmf  radial |  mean")
+    for c, name in sorted((list(chi2(run, sym).values()), name) for name, run in runs.items()):
         label = name.split("/")[-1] if "/" in name else f"{name} (reference)"
-        print(f"{label:32s}{numbers(runs[name])} | {'':5s}" + " ".join(f"{v:6.1f}" for v in c.values())
-              + f" | {np.mean(list(c.values())):5.1f}")
+        print(f"{label:32s} {c[0]:6.1f}  {c[1]:6.1f} | {np.mean(c):5.1f}")

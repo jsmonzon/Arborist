@@ -7,24 +7,31 @@ Writes one file, <output_dir>/measurements.h5: for each parameter set, and each
 run of run_evolution.py, one row per tree. It does for Arborist what
 targets.h5 does for Symphony, and can always be remade from the trees.
 
+From the z=0 canopies, in `canopy/<set>/`. This is what the figures show:
+
+- `shmf` (k, mass bin) and `n_within` (k, radius): the subhalos inside R_vir
+  today with more than `min_particles` (300) particles today. Nothing else is
+  asked of them: no cut on peak mass.
+- `n_infall`, `n_alive` (infall redshift, mass at infall), for direct infalls
+  only (order 1): number of subhalos that fell in with more than 300
+  particles, and of those the ones that still have 300 today, wherever they are;
+- `mass_left`: number of those survivors in bins of log10 m/m_acc, for m_acc above
+  4,000 particles. Below that, simulations do not resolve the mass loss
+  (Mansfield et al. 2024).
+
+A subhalo can fall in twice: into its own host, and with that host into the main
+one. For direct infalls the two are the same, so there is one mass at infall.
+
 From the full trees, in `<set>/`:
 
 - `shmf` (region, k, mass bin): number of subhalos at z=0, inside R_vir
-  (region 0) and outside it (region 1, splashback);
-- `n_within` (k, radius): number of subhalos within each r/R_vir at z=0;
+  (region 0) and outside it (region 1, splashback), from 100 particles up;
+- `n_within` (k, radius): the same subhalos within each r/R_vir at z=0;
 - `mah`, `mah_inside` (redshift): log10 M(z)/M(0) of the host, with
   everything it accreted and with only what is inside R_vir at that time;
 - `f_sub` (k, redshift): fraction of the host's mass bound to subhalos of
   order k. Masses are inclusive: k = 1 holds everything nested in it;
 - `never_inside`: subhalos left out by the crossing rule below.
-
-From the z=0 canopies, in `infall/<set>/`, for direct infalls only (order 1):
-
-- `n_infall`, `n_alive` (infall redshift, mass at infall): number of subhalos
-  that fell in, and of those the ones still alive at z=0, wherever they are;
-- `mass_left`: number of survivors in bins of log10 m/m_acc, for those with
-  m_acc above 4,000 particles. Below that, simulations do not resolve the
-  mass loss (Mansfield et al. 2024).
 
 k is the order at that moment (what a subhalo orbits then), not at infall;
 the bins are k = 1, 2 and 3 or more.
@@ -32,7 +39,8 @@ the bins are k = 1, 2 and 3 or more.
 **Crossing rule.** symlib only lists halos that crossed the host's R_vir.
 Arborist also counts a subhalo of an infalling group as fallen in when the
 group does. So a subhalo is only counted here if it was inside the host's
-R_vir at least once. The mass cuts are those in params.yaml.
+R_vir at least once. Those inside it today pass by definition, so the canopies
+do not need the rule.
 """
 
 from __future__ import annotations
@@ -56,40 +64,53 @@ def mass_edges(particle_mass: float) -> np.ndarray:
     return np.log10(100 * particle_mass) + 0.5 * np.log10(3.0) * np.arange(16)
 
 
+def present_edges(params, particle_mass: float) -> np.ndarray:
+    """log10 mass bins of the figures: as wide, from `min_particles` up to 3e11 Msun/h."""
+    return np.log10(params["min_particles"] * particle_mass) + 0.5 * np.log10(3.0) * np.arange(16)
+
+
 #: r/R_vir at which subhalos are counted: 25 inside R_vir, 15 beyond it.
 RADII = np.concatenate([np.logspace(-1.5, 0, 25), np.logspace(0, np.log10(5), 16)[1:]])
+N_INSIDE = 25
 
 
 #: Bins of the infall measurement: infall redshift, and log10 m/m_acc of survivors.
 INFALL_Z = np.array([0, 0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4, 30.0])
-MASS_LEFT = np.linspace(-1.6, 0, 9)                         # 100 of 4,000 particles is -1.6: complete
+MASS_LEFT = np.linspace(-1.125, 0, 10)                      # 300 of 4,000 particles is -1.125: complete
 
 
-def infall_counts(m_peak, z_infall, m_now, m_p, params, m_acc=None) -> dict:
-    """`n_infall`, `n_alive` and `mass_left` of a list of direct infalls; the
-    same function for Arborist and Symphony. `m_acc` is the mass at infall:
-    in Arborist also the peak mass, but Symphony's halos have already lost some
-    of theirs. `mass_left` uses it, so that it only measures what happens inside."""
-    m_acc = m_peak if m_acc is None else np.where(np.isfinite(m_acc), m_acc, m_peak)
-    bins = INFALL_Z, mass_edges(m_p)[2:]                    # from 300 particles up
-    alive = np.nan_to_num(m_now) > params["analysis"]["mz0_min_particles"] * m_p
+def present_counts(m, x, k, m_p, params) -> dict:
+    """`shmf` and `n_within` of a list of subhalos from their bound masses, distances
+    r/R_vir and orders k at z=0. The same function for Arborist, SatGen and Symphony."""
+    keep = (np.nan_to_num(m) > params["min_particles"] * m_p) & (np.nan_to_num(x, nan=np.inf) < 1)
+    log_m, x, k = np.log10(m[keep]), x[keep], np.clip(k[keep], 1, N_K)
+    edges, orders = present_edges(params, m_p), range(1, N_K + 1)
+    return dict(shmf=np.array([np.histogram(log_m[k == i], edges)[0] for i in orders]),
+                n_within=np.array([np.searchsorted(np.sort(x[k == i]), RADII[:N_INSIDE], side="right") for i in orders]))
+
+
+def infall_counts(m_acc, z_infall, m_now, m_p, params) -> dict:
+    """`n_infall`, `n_alive` and `mass_left` of a list of direct infalls, from their mass and
+    redshift at infall and their mass now. The same function for all three, too."""
+    bins = INFALL_Z, present_edges(params, m_p)
+    alive = np.nan_to_num(m_now) > params["min_particles"] * m_p
     big = alive & (m_acc > 4000 * m_p)
-    log_m, left = np.log10(m_peak), np.minimum(np.log10(m_now[big] / m_acc[big]), -1e-9)
+    log_m, left = np.log10(m_acc), np.minimum(np.log10(m_now[big] / m_acc[big]), -1e-9)
     return dict(n_infall=np.histogram2d(z_infall, log_m, bins)[0].astype(np.int16),
                 n_alive=np.histogram2d(z_infall[alive], log_m[alive], bins)[0].astype(np.int16),
                 mass_left=np.histogram(left, MASS_LEFT)[0].astype(np.int16))
 
 
-def measure_infall(task) -> dict:
+def measure_canopy(task) -> dict:
     """The rows of one tree from its canopy; `task` as in `measure`."""
     from arborist import Canopy
 
     logging.disable(logging.INFO)
     path, m_p, params = task
     canopy = Canopy.load(str(canopy_path(path)))
-    direct = canopy["order"] == 1
-    return infall_counts(canopy["accretion_mass"][direct], canopy["accretion_redshift"][direct],
-                         canopy["bound_mass"][direct], m_p, params)
+    m, direct = canopy["bound_mass"], canopy["order"] == 1
+    return {**present_counts(m, canopy["r"] / canopy.host_rvir, canopy["dynamical_order"], m_p, params),
+            **infall_counts(canopy["accretion_mass"][direct], canopy["accretion_redshift"][direct], m[direct], m_p, params)}
 
 
 def _on_grid(z_grid, z, y):
@@ -190,13 +211,14 @@ def main():
         if f.attrs.get("analysis", settings) != settings:
             raise SystemExit(f"{out} was measured with other cuts; delete it and run this again")
         f.attrs["analysis"] = settings
-        for name, value in (("mass_edges", mass_edges(m_p)), ("radii", RADII), ("z_grid", linspace(params["analysis"]["z_grid"]))):
+        for name, value in (("mass_edges", mass_edges(m_p)), ("present_edges", present_edges(params, m_p)), ("radii", RADII),
+                            ("z_grid", linspace(params["analysis"]["z_grid"]))):
             if name not in f:
                 f[name] = value
         names = [*params["sets"], *evolution_runs(params)]
         trees = {name: [p for ps in finished_trees(params, name).values() for p in ps] for name in names}
         for name in names:                                   # the quick one first
-            add_rows(f, f"infall/{name}", measure_infall, trees[name], m_p, params, batch=4500)
+            add_rows(f, f"canopy/{name}", measure_canopy, trees[name], m_p, params, batch=4500)
         for name in names:
             add_rows(f, name, measure, trees[name], m_p, params, batch=320)
     print(f"wrote {out}")

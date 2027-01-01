@@ -11,8 +11,8 @@ evolution parameters fixed, compared on
 2. the z=0 radial distribution,
 3. the host mass-accretion histories,
 
-for all subhalos within $R_{\rm vir}$ of the host at z=0, whatever their order.
-Splashback subhalos and the split by order $k$ are measured and saved too
+for all subhalos within $R_{\rm vir}$ of the host at z=0 that have more than 300 particles
+at z=0, whatever their order. There is no cut on peak mass. Splashback subhalos and the split by order $k$ are measured and saved too
 (`measurements.h5`), but not plotted.
 
 **Next:** the evolution parameters (`A_tidal`, `beta_DF`, `release_rate`), with the trees of the best set. The scripts are
@@ -111,8 +111,8 @@ under 1%, so they are not varied.
 **Trees or evolution?** An excess of subhalos at z=0 can come from too many infalls
 instead of too little stripping. `figures.survival` separates the two for direct infalls: how
 many fall in, which fraction is alive at z=0, and how much mass the survivors
-have left. The last two do not depend on the number that falls in. The evolution runs
-are ranked on them too, next to the SHMF and the radial distribution.
+have left. It is a side check: the evolution runs are compared and ranked on the SHMF and the
+radial distribution.
 
 ## The older SatGen trees
 
@@ -130,24 +130,8 @@ python measure_satgen.py           # 5-10 minutes on 16 cores (`ncpus`); reads t
 those trees, which are not Parkinson 08 but SatGen's (0.943, −0.158, 0.0488, 0.202).
 They stop at a leaf mass of 1e8 Msun, below the cut on peak mass.
 
-What they showed (2026-12-31; N is within $R_{\rm vir}$, and "alive" is the fraction of direct
-infalls left at z=0, by peak mass in particles):
-
-| | Symphony | `beta_DF` 1 | 2 | 3 | Parkinson 08, 0.75 |
-|---|---|---|---|---|---|
-| N, > 300 particles | 79.2 ± 2.6 | 92.5 | 82.5 | 76.9 | 87.4 |
-| alive, > 300 | 0.611 ± 0.013 | 0.565 | 0.546 | 0.532 | 0.598 |
-| alive, 300–900 | 0.554 ± 0.015 | 0.537 | 0.533 | 0.529 | 0.575 |
-| alive, > 4,700 | 0.648 ± 0.014 | 0.554 | 0.472 | 0.416 | 0.583 |
-| mean $\log m/m_{\rm acc}$ of survivors | −0.556 ± 0.015 | −0.455 | −0.428 | −0.411 | −0.433 |
-
-- Friction acts on massive subhalos. Too few of them survive already at 0.75, and every
-  step up makes it worse, so the grid goes down from 0.75.
-- The SHMF alone would prefer 2 to 3, for the wrong reason: these trees have 32% too many
-  infalls, and strong friction removes the surplus. Choose `beta_DF` from the survival, not
-  from the SHMF.
-- Friction does not change the host's mass history, nor the excess within 0.1 $R_{\rm vir}$ (about
-  25% in these trees). Survivors keep too much mass at every value, which is a question for `A_tidal`.
+`figures.satgen` shows that stronger friction lowers the SHMF, most at the massive end, and
+leaves the shape of the radial distribution and the mass history almost unchanged.
 
 ## Output
 
@@ -177,9 +161,10 @@ now:
 - **One mass limit:** leaf mass and disruption mass are both 2.8e7 Msun/h,
   100 Symphony particles, in every tree whatever its host mass
   (`measure_trees.py` checks it). The Symphony SHMF at z=0 is converged above
-  300 particles (Nadler et al. 2023), the edge of the grey area in the figures.
-- **Same cuts for both codes** (`analysis` in `params.yaml`): peak mass above
-  300 particles, bound mass above 100.
+  300 particles (Nadler et al. 2023), where the figures start.
+- **One cut, on the mass today** (`min_particles` in `params.yaml`): more than 300 particles
+  at z=0, in every code and every figure. Symphony is not trusted below that, and nothing
+  below it is shown. Peak mass plays no part.
 - **Symfind at z=0:** z=0 masses and positions come from Symfind; the host,
   infall and peak masses from Rockstar.
 - **Same seeds in every set:** tree j of host i has the same seed.
@@ -197,9 +182,11 @@ now:
   $R_{\rm vir}$ is slightly lower than Symphony's.
 - **Direct infall:** compare order 1 in Arborist with subhalos that were not
   `preprocessed` in Symphony.
-- **Peak mass and mass at infall:** the same in Arborist. Symphony's halos lose mass
-  before they cross $R_{\rm vir}$, so mass loss inside the host is measured from the
-  mass at infall (`m_infall` in `targets.h5`).
+- **Two infalls:** a subhalo of a group falls in twice, into the group (`accretion_redshift`
+  and `accretion_mass` in a canopy) and with the group into the host
+  (`accretion_redshift_proper`). Arborist's accretion mass is its peak mass, and it is also
+  the mass at infall into the host only for direct infalls ($k=1$). `m_infall` in `targets.h5` is the
+  mass at infall into the host. Only `figures.survival` uses these masses, for direct infalls.
 - **Resolution of Symphony:** mass loss is resolved only above about 4,000 particles at
   peak (Mansfield et al. 2024), and more subhalos survive in runs at higher resolution.
 - **Symphony main branches:** Halo570 (z = 1.4) and Halo628 (z = 2.0) drop by a

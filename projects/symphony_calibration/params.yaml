@@ -52,8 +52,7 @@ evolution_runs:
   precision: single
   grid:                   # every combination of these
     A_tidal: [0.45, 0.55, 0.65]     # stripping efficiency
-    beta_DF: [0.25, 0.5, 0.75]      # dynamical friction; 1 = Chandrasekhar. Not higher: the SatGen
-                                    # trees show that survival gets worse from 1 to 3 (README.md)
+    beta_DF: [0.25, 0.5, 0.75]      # dynamical friction; 1 = Chandrasekhar
   vary:                   # one parameter at a time, the others as in `evolution`
     release_rate: [0.0, .inf]       # of subhalos outside their host's tidal radius:
                                     # 0 never at random, .inf at once
@@ -66,8 +65,13 @@ satgen:
   dir: /netb/vdbosch/jsm99/data/sym_MW
   beta_DF: {1.0: DF_1, 2.0: DF_2, 3.0: DF_3}
 
-# --- Cuts, the same for Symphony and Arborist ------------------------------------
+# --- The cut, the same for Symphony, Arborist and SatGen ---------------------------
+min_particles: 300        # every figure counts the subhalos with more than this many particles today
+                          # (bound mass at z=0). Symphony is not trusted below it. No cut on peak mass.
+
+# What the full-tree part of measurements.h5 records, down to lower masses than are plotted.
+# Changing it means measuring every tree again.
 analysis:
-  mpeak_min_particles: 300      # peak mass; Symphony's catalogue has nothing below 300
-  mz0_min_particles: 100        # bound mass at z=0; below this a subhalo does not count as surviving
+  mpeak_min_particles: 300      # no effect above 300 particles today
+  mz0_min_particles: 100
   z_grid: {start: 0.0, stop: 4.0, num: 81}            # redshifts of the host histories

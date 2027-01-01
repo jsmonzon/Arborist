@@ -18,6 +18,10 @@ accretion (infall)
 : The moment a halo crosses the virial radius of its parent and becomes a
   subhalo. The two words mean the same thing here. Its *accretion mass*
   $m_{\rm acc}$ and *accretion redshift* $z_{\rm acc}$ are recorded then.
+  A subhalo of a group is accreted twice: by the group, and later with the
+  group by the host. $m_{\rm acc}$ and $z_{\rm acc}$ are those of the first time, onto its
+  own parent; the redshift of the second is `accretion_redshift_proper`. For a direct
+  infall (order 1) they are the same.
   A branch of a merger tree only grows until it is accreted, so in Arborist
   the accretion mass is also the *peak mass*. In simulations the peak mass is
   usually larger, because halos can lose mass before they cross the virial
