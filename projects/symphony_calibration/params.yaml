@@ -66,12 +66,13 @@ satgen:
   beta_DF: {1.0: DF_1, 2.0: DF_2, 3.0: DF_3}
 
 # --- The cut, the same for Symphony, Arborist and SatGen ---------------------------
-min_particles: 300        # every figure counts the subhalos with more than this many particles today
-                          # (bound mass at z=0). Symphony is not trusted below it. No cut on peak mass.
+min_particles: 300        # the figures count the subhalos with more than this many particles today (bound
+                          # mass at z=0): 300, or 100 to look for effects of numerical resolution. Both
+                          # are always saved, so this only changes what is drawn.
 
 # What the full-tree part of measurements.h5 records, down to lower masses than are plotted.
 # Changing it means measuring every tree again.
 analysis:
-  mpeak_min_particles: 300      # no effect above 300 particles today
+  mpeak_min_particles: 300      # Symphony's catalogue has nothing below; no effect above 300 particles today
   mz0_min_particles: 100
   z_grid: {start: 0.0, stop: 4.0, num: 81}            # redshifts of the host histories

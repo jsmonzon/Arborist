@@ -12,7 +12,7 @@ evolution parameters fixed, compared on
 3. the host mass-accretion histories,
 
 for all subhalos within $R_{\rm vir}$ of the host at z=0 that have more than 300 particles
-at z=0, whatever their order. There is no cut on peak mass. Splashback subhalos and the split by order $k$ are measured and saved too
+at z=0, whatever their order. Splashback subhalos and the split by order $k$ are measured and saved too
 (`measurements.h5`), but not plotted.
 
 **Next:** the evolution parameters (`A_tidal`, `beta_DF`, `release_rate`), with the trees of the best set. The scripts are
@@ -83,10 +83,14 @@ host, $k=2$ orbits a $k=1$ subhalo, and so on.
 | **Order** | every $k$ | every $k$ | every $k$ |
 | **Average** | mean number per host | mean number per host | mean of $\log M/M_0$ |
 
-- **Mass.** Every mass is inclusive: it contains the subhalos inside the halo, in both codes. There is
-  no cut on peak mass or mass at infall. symlib lists halos that had at least 300 particles at
-  their peak, which everything above 300 today did, and Arborist's trees go down to 100, so both are
-  complete above the cut.
+- **Mass.** Every mass is inclusive: it contains the subhalos inside the halo, in both codes.
+  symlib lists halos that had at least 300 particles at their peak, which everything above
+  300 today did, and Arborist's trees go down to 100, so both are complete above the cut.
+- **100 or 300 particles.** Both cuts are always saved. `min_particles` in `params.yaml`, or
+  `particles=100` in any function of `figures.py`, switches the figures between them to look for
+  effects of numerical resolution. At 100, Symphony's list lacks the halos that never had 300
+  particles, so those are left out of Arborist too (`CATALOGUE` in `measure_trees.py`); at 300
+  that changes nothing.
 - **Radius.** $r$ is the 3D distance to the centre of the main host, also for a subhalo of a subhalo.
   $R_{\rm vir}$ is that of Bryan & Norman (1998) in both, and the same number for the same host. Splashback
   subhalos, outside $R_{\rm vir}$ today, are left out of both. In the radial panel each
@@ -203,8 +207,8 @@ now:
   (`measure_trees.py` checks it). The Symphony SHMF at z=0 is converged above
   300 particles (Nadler et al. 2023), where the figures start.
 - **One cut, on the mass today** (`min_particles` in `params.yaml`): more than 300 particles
-  at z=0, in every code and every figure. Symphony is not trusted below that, and nothing
-  below it is shown. Peak mass plays no part.
+  at z=0, in every code and every figure. Symphony is not trusted below that. The same figures
+  can be drawn for more than 100 particles to see what resolution does.
 - **Symfind at z=0:** z=0 masses and positions come from Symfind; the host,
   infall and peak masses from Rockstar.
 - **Same seeds in every set:** tree j of host i has the same seed.

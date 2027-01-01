@@ -31,7 +31,7 @@ import h5py
 import numpy as np
 
 from common import linspace, load_params, read_hosts, satgen_runs
-from measure_trees import N_K, RADII, _on_grid, add_rows, infall_counts, mass_edges, present_counts, present_edges
+from measure_trees import N_BINS, N_K, RADII, _on_grid, add_rows, infall_counts, mass_edges, present_counts
 
 
 def read_tree(path, params, names) -> dict:
@@ -74,8 +74,8 @@ def measure_present(task) -> dict:
     t = read_tree(path, params, ("coordinates", "VirialRadius"))
     (r, fallen_in), m = positions(t, 1), t["mass"][:, 0]
     now, direct = t["real"] & fallen_in[:, 0], t["real"] & (t["infall_order"] == 1)
-    return {**present_counts(m[now], r[now, 0] / t["VirialRadius"][0, 0], t["order"][now, 0], m_p, params),
-            **infall_counts(t["m_acc"][direct], t["redshift"][t["root"][direct]], m[direct], m_p, params),
+    return {**present_counts(m[now], r[now, 0] / t["VirialRadius"][0, 0], t["order"][now, 0], t["m_acc"][now], m_p),
+            **infall_counts(t["m_acc"][direct], t["redshift"][t["root"][direct]], m[direct], m_p),
             "host": host_number(path, params)}
 
 
@@ -147,7 +147,7 @@ def main():
         if f.attrs.get("analysis", settings) != settings:
             raise SystemExit(f"{out} was measured with other cuts; delete it and run this again")
         f.attrs["analysis"] = settings
-        for name, value in (("mass_edges", mass_edges(m_p)), ("present_edges", present_edges(params, m_p)), ("radii", RADII),
+        for name, value in (("mass_edges", mass_edges(m_p)), ("canopy_edges", mass_edges(m_p, N_BINS)), ("radii", RADII),
                             ("z_grid", linspace(params["analysis"]["z_grid"]))):
             if name not in f:
                 f[name] = value

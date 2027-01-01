@@ -27,7 +27,9 @@ reference, the settings every other run differs from, is dashed and has the band
 
 In `compare`, the subhalos are all those within R_vir of the host at z=0 that have more
 than 300 particles at z=0 (`min_particles` in params.yaml), whatever their order. Both
-panels show the same subhalos, in all codes, and there is no cut on peak mass.
+panels show the same subhalos, in all codes. Every function takes `particles=100` or 300 to
+switch the cut; below 300 Symphony is not converged, and its catalogue leaves out halos that
+never had 300 particles, so they are left out of the other codes too.
 (measurements.h5 also has the splashback subhalos and the split by order k; they are not
 plotted.) The mass history is the mass inside R_vir at each
 time, without splashback subhalos, as a halo finder measures it in Symphony
@@ -48,7 +50,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from common import evolution_runs, satgen_runs, targets_path
-from measure_trees import MASS_LEFT, N_INSIDE, infall_counts, present_counts
+from measure_trees import CUTS, MASS_LEFT, N_INSIDE, infall_counts, present_counts
 
 warnings.filterwarnings("ignore", message="Mean of empty slice|Degrees of freedom", category=RuntimeWarning)
 
@@ -61,11 +63,14 @@ NO_RUNS = "no evolution runs measured yet: run_evolution.py, then measure_trees.
 LABELS = {"A_tidal": r"$A_{\rm tidal}$", "beta_DF": r"$\beta_{\rm DF}$", "release_rate": "release rate"}
 
 
-def read_trees(params, names, file="measurements.h5") -> tuple:
+def read_trees(params, names, file="measurements.h5", particles=None) -> tuple:
     """(bins, {name: curves}, hosts); every curve has one row per tree. Only
     hosts that have trees under every name are kept."""
     with h5py.File(Path(params["output_dir"]) / file, "r") as f:
-        bins = dict(mass_edges=f["present_edges"][()], radii=f["radii"][:N_INSIDE], z_grid=f["z_grid"][()])
+        cut = CUTS.index(particles or params["min_particles"])
+        first = 2 * cut                                             # mass bin that starts at the cut
+        bins = dict(cut=cut, mass_edges=f["canopy_edges"][first:], infall_edges=f["canopy_edges"][2:],
+                    radii=f["radii"][:N_INSIDE], z_grid=f["z_grid"][()])
         width, runs = np.diff(bins["mass_edges"]), {}
         for name in names:
             if name not in f or f"canopy/{name}" not in f:
@@ -76,6 +81,7 @@ def read_trees(params, names, file="measurements.h5") -> tuple:
             here = np.array([t in row for t in tree])
             order = [row[t] for t in tree[here]]
             now = {key: g[key][()][order].astype(float) for key in ("shmf", "n_within", "n_infall", "n_alive", "mass_left")}
+            now.update({key: now[key][:, cut] for key in ("n_within", "n_alive", "mass_left")}, shmf=now["shmf"][..., first:])
             runs[name] = dict(tree=tree[here], host=full["host"][()][here], mah=full["mah_inside"][()][here],
                               shmf=now["shmf"].sum(1) / width, radial=now["n_within"].sum(1),                 # all k
                               **{key: now[key] for key in ("n_infall", "n_alive", "mass_left")})
@@ -84,26 +90,25 @@ def read_trees(params, names, file="measurements.h5") -> tuple:
     hosts = sorted(set.intersection(*(set(run["host"]) for run in runs.values())))
     for name, run in runs.items():
         keep = np.isin(run["host"], hosts)
-        runs[name] = dict({key: v[keep] for key, v in run.items()}, edges=bins["mass_edges"])
+        runs[name] = dict({key: v[keep] for key, v in run.items()}, edges=bins["infall_edges"])
     return bins, runs, hosts
 
 
 def read_symphony(params, hosts, bins) -> dict:
     """The same curves for Symphony, one row per host."""
-    edges, rows = bins["mass_edges"], dict(shmf=[], radial=[], n_infall=[], n_alive=[], mass_left=[])
+    cut, rows = bins["cut"], dict(shmf=[], radial=[], n_infall=[], n_alive=[], mass_left=[])
     with h5py.File(targets_path(params), "r") as f:
         m_p = float(f.attrs["particle_mass_msun_h"])
         for i in hosts:
             g = f[f"subhalos/{i:02d}"]
             m, x = g["m_z0"][()], g["r_z0"][()] / f["hosts/rvir_z0"][i]
-            now = present_counts(m, x, np.ones(len(m), int), m_p, params)            # Symphony's k is not known
-            rows["shmf"].append(now["shmf"].sum(0) / np.diff(edges))
-            rows["radial"].append(now["n_within"].sum(0))
+            now = present_counts(m, x, np.ones(len(m), int), g["m_peak"][()], m_p)   # Symphony's k is not known
+            rows["shmf"].append(now["shmf"].sum(0)[2 * cut:] / np.diff(bins["mass_edges"]))
+            rows["radial"].append(now["n_within"][cut].sum(0))
             direct = ~g["preprocessed"][()].astype(bool)
-            for key, value in infall_counts(g["m_infall"][()][direct], g["z_infall_host"][()][direct], m[direct],
-                                            m_p, params).items():
-                rows[key].append(value)
-        return dict({key: np.array(v, float) for key, v in rows.items()}, mah=f["hosts/mah"][()][hosts], edges=edges)
+            for key, value in infall_counts(g["m_infall"][()][direct], g["z_infall_host"][()][direct], m[direct], m_p).items():
+                rows[key].append(value if key == "n_infall" else value[cut])
+        return dict({key: np.array(v, float) for key, v in rows.items()}, mah=f["hosts/mah"][()][hosts], edges=bins["infall_edges"])
 
 
 def curve(run, panel) -> tuple:
@@ -150,6 +155,7 @@ def make_axes(spec, bins, panels, code, labels=True) -> dict:
             bottom.set_xlabel(r"$r/R_{\rm vir}$")
             bottom.set_xticks([0.1, 1], ["0.1", "1"])
         elif panel in ("infall", "alive"):
+            edges = bins["infall_edges"]
             x = 0.5 * (edges[1:] + edges[:-1])
             top.set(xlim=(edges[0], edges[-1]))
             if panel == "infall":
@@ -199,13 +205,13 @@ def draw_trees(axes, sym, run, label, color, band=True, **line):
             bottom.fill_between(x, ratio[1], ratio[2], color=color, alpha=0.2, lw=0)
 
 
-def compare(params, styles=None, file="measurements.h5", code="Arborist", panels=PANELS):
+def compare(params, styles=None, file="measurements.h5", code="Arborist", particles=None):
     """The parameter sets in params.yaml, or the groups of `file` in `styles`,
     {name: (legend name, colour)}, against Symphony in one figure, a row for each."""
-    bins, runs, hosts = read_trees(params, styles or params["sets"], file)
+    bins, runs, hosts = read_trees(params, styles or params["sets"], file, particles)
     styles = styles or STYLES
     sym = read_symphony(params, hosts, bins)
-    fig, rows = make_rows(bins, len(runs), panels, code)
+    fig, rows = make_rows(bins, len(runs), code=code)
     for axes, (name, run) in zip(rows, runs.items()):
         label, color = styles.get(name, (name, "#7b3294"))
         print(f"{label}: {len(run['host'])} trees of {len(hosts)} hosts")
@@ -215,7 +221,7 @@ def compare(params, styles=None, file="measurements.h5", code="Arborist", panels
     return fig
 
 
-def satgen(params):
+def satgen(params, particles=None):
     """The figure of `compare` for the older SatGen trees, a row for each value of beta_DF."""
     file = "measurements_satgen.h5"
     if not (Path(params["output_dir"]) / file).exists():
@@ -223,7 +229,7 @@ def satgen(params):
         return None
     styles = {name: (rf"SatGen, $\beta_{{\rm DF}}={beta:g}$", color)
               for (name, (beta, _)), color in zip(satgen_runs(params).items(), SATGEN_COLORS)}
-    return compare(params, styles, file, code="SatGen")
+    return compare(params, styles, file, "SatGen", particles)
 
 
 def _error(sym, panel) -> np.ndarray:
@@ -236,11 +242,11 @@ def _error(sym, panel) -> np.ndarray:
     return np.nanstd(draws, axis=0)
 
 
-def survival(params, names=None):
+def survival(params, names=None, particles=None):
     """What falls in directly and what is left of it at z=0, by default for
     the set used for the evolution runs."""
     names = names or [params["evolution_runs"]["trees_from"]]
-    bins, runs, hosts = read_trees(params, names)
+    bins, runs, hosts = read_trees(params, names, particles=particles)
     sym = read_symphony(params, hosts, bins)
     print("direct infalls per host, and the fraction alive at z=0, by particles at infall:")
     cuts = ((">300", 0), (">900", 2), (">4700", 5))                          # first mass bin
@@ -257,11 +263,11 @@ def survival(params, names=None):
     return fig
 
 
-def read_evolution(params) -> tuple:
+def read_evolution(params, particles=None) -> tuple:
     """(bins, {name: curves}, Symphony's curves, {name: settings}) of the
     evolution runs and their reference set, for the trees they have in common."""
     settings, reference = evolution_runs(params), params["evolution_runs"]["trees_from"]
-    bins, runs, hosts = read_trees(params, [reference, *settings])
+    bins, runs, hosts = read_trees(params, [reference, *settings], particles=particles)
     same = set.intersection(*(set(run["tree"]) for run in runs.values()))
     for name, run in runs.items():
         keep = np.isin(run["tree"], list(same))
@@ -269,9 +275,9 @@ def read_evolution(params) -> tuple:
     return bins, runs, read_symphony(params, hosts, bins), {name: s for name, s in settings.items() if name in runs}
 
 
-def evolution(params):
+def evolution(params, particles=None):
     """One row of panels per evolution parameter, the others at their reference values."""
-    bins, runs, sym, settings = read_evolution(params)
+    bins, runs, sym, settings = read_evolution(params, particles)
     if not settings:
         print(NO_RUNS)
         return None
@@ -306,11 +312,11 @@ def chi2(run, sym) -> dict:
     return out
 
 
-def rank(params):
+def rank(params, particles=None):
     """Print every evolution run, best first: chi2 / N against Symphony for the SHMF, the radial
     distribution and the mass history, and their mean, by which the runs are sorted. The points of one
     curve are correlated, so chi2 ranks the runs; it is not a probability."""
-    bins, runs, sym, settings = read_evolution(params)
+    bins, runs, sym, settings = read_evolution(params, particles)
     if not settings:
         print(NO_RUNS)
         return

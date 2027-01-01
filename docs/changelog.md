@@ -9,9 +9,10 @@ at 0.0.1. The entries below record the development so far, newest first.
 ### Symphony calibration: one cut, on the mass today (2027-01-01)
 
 - The SHMF and the radial distribution count every subhalo inside R_vir with more than
-  300 particles at z=0, in Arborist, SatGen and Symphony alike, with no cut on peak
-  mass. Nothing below 300 particles is shown. `measure_trees.py` takes both from the
-  canopies, and the same function counts the subhalos of all three codes.
+  300 particles at z=0, in Arborist, SatGen and Symphony alike. `measure_trees.py` takes
+  both from the canopies, and the same function counts the subhalos of all three codes.
+- Everything is also saved for more than 100 particles; `particles=100` switches the
+  figures, to look for effects of numerical resolution.
 - The evolution runs are compared and ranked on the same three panels as the
   merger-tree sets: SHMF, radial distribution and mass history. `figures.survival` is a side check.
 - The docs say which of the two infalls of a group's subhalo the accretion mass belongs to.
