@@ -85,7 +85,7 @@ Nothing is grown: each saved tree is loaded and evolved again from accretion wit
 seeds, so only the physics differs between runs. From double-precision files
 this reproduces the original tree exactly. `grid` runs every combination of its values;
 `vary` changes one parameter at a time around the values in `evolution`. As written: a
-3 × 3 grid of `A_tidal` and `beta_DF` (its centre is the set itself, already there) and two values
+3 × 3 grid of `A_tidal` and `beta_DF` (one of its points is the set itself, already there) and two values
 of `release_rate`. That is 10 runs of 4,500 trees: about 25 h on 16 cores and 300 GB
 in single precision.
 
@@ -129,6 +129,25 @@ python measure_satgen.py           # 5-10 minutes on 16 cores (`ncpus`); reads t
 `beta_DF` with each other: they share their trees. The level itself also depends on
 those trees, which are not Parkinson 08 but SatGen's (0.943, −0.158, 0.0488, 0.202).
 They stop at a leaf mass of 1e8 Msun, below the cut on peak mass.
+
+What they showed (2026-12-31; N is within $R_{\rm vir}$, and "alive" is the fraction of direct
+infalls left at z=0, by peak mass in particles):
+
+| | Symphony | `beta_DF` 1 | 2 | 3 | Parkinson 08, 0.75 |
+|---|---|---|---|---|---|
+| N, > 300 particles | 79.2 ± 2.6 | 92.5 | 82.5 | 76.9 | 87.4 |
+| alive, > 300 | 0.611 ± 0.013 | 0.565 | 0.546 | 0.532 | 0.598 |
+| alive, 300–900 | 0.554 ± 0.015 | 0.537 | 0.533 | 0.529 | 0.575 |
+| alive, > 4,700 | 0.648 ± 0.014 | 0.554 | 0.472 | 0.416 | 0.583 |
+| mean $\log m/m_{\rm acc}$ of survivors | −0.556 ± 0.015 | −0.455 | −0.428 | −0.411 | −0.433 |
+
+- Friction acts on massive subhalos. Too few of them survive already at 0.75, and every
+  step up makes it worse, so the grid goes down from 0.75.
+- The SHMF alone would prefer 2 to 3, for the wrong reason: these trees have 32% too many
+  infalls, and strong friction removes the surplus. Choose `beta_DF` from the survival, not
+  from the SHMF.
+- Friction does not change the host's mass history, nor the excess within 0.1 $R_{\rm vir}$ (about
+  25% in these trees). Survivors keep too much mass at every value, which is a question for `A_tidal`.
 
 ## Output
 
