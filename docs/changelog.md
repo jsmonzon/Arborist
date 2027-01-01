@@ -12,8 +12,8 @@ at 0.0.1. The entries below record the development so far, newest first.
   300 particles at z=0, in Arborist, SatGen and Symphony alike, with no cut on peak
   mass. Nothing below 300 particles is shown. `measure_trees.py` takes both from the
   canopies, and the same function counts the subhalos of all three codes.
-- The evolution runs are compared and ranked on these two curves. `figures.survival` is
-  a side check.
+- The evolution runs are compared and ranked on the same three panels as the
+  merger-tree sets: SHMF, radial distribution and mass history. `figures.survival` is a side check.
 - The docs say which of the two infalls of a group's subhalo the accretion mass belongs to.
 
 ### Symphony calibration: Parkinson 08, and infall against survival (2026-12-31)

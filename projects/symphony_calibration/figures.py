@@ -1,14 +1,14 @@
 """
 The figures of the Symphony calibration, drawn in figures.ipynb.
 
-Every function returns matplotlib figures and writes nothing to disk. They read
+Every function returns one matplotlib figure and writes nothing to disk. They read
 measurements.h5 (measure_trees.py) and targets.h5 (extract_targets.py).
 
-`compare`: one figure per merger-tree calibration against Symphony, with
-three panels: dN/dlog m and N(<r/R_vir) at z=0, and the host's
+`compare`: the merger-tree calibrations against Symphony in one figure, a row for each
+and three columns: dN/dlog m and N(<r/R_vir) at z=0, and the host's
 mass-accretion history, M(z)/M_0.
 
-`satgen`: the same figure for the older SatGen trees of the same hosts, one per value
+`satgen`: the same figure for the older SatGen trees of the same hosts, a row for each value
 of beta_DF. Reads measurements_satgen.h5 (measure_satgen.py).
 
 `survival`: what falls in and what is left of it, for the set used in the
@@ -19,8 +19,8 @@ still has more than 300 particles at z=0, anywhere; and the distribution of m/m_
 the survivors with m_acc above 4,000 particles, as a density per dex. The last two do
 not depend on how many subhalos fall in, so they test the evolution alone.
 
-`evolution`: one figure per evolution parameter (`evolution_runs` in params.yaml), the
-others at their reference values, with the first two panels of `compare`. Lines run from light to dark with increasing value. The
+`evolution`: the same three columns, with a row for each evolution parameter (`evolution_runs` in
+params.yaml), the others at their reference values. Lines run from light to dark with increasing value. The
 reference, the settings every other run differs from, is dashed and has the band.
 
 `rank`: a table of every evolution run, with chi2 against Symphony.
@@ -125,10 +125,18 @@ def curve(run, panel) -> tuple:
     return tuple(10**y for y in out) if panel == "mah" else out
 
 
-def make_axes(bins, panels=PANELS, code="Arborist"):
-    """The figure's axes and labels: {panel: (x, top axes, bottom axes)}."""
-    fig, axes = plt.subplots(2, len(panels), figsize=(4.1 * len(panels), 4.9), sharex="col", squeeze=False,
-                             gridspec_kw=dict(height_ratios=[2.6, 1], hspace=0, wspace=0.3))
+def make_rows(bins, n, panels=PANELS, code="Arborist") -> tuple:
+    """A figure with `n` rows of panels, the x labels below the last: (figure, [axes of a row])."""
+    fig = plt.figure(figsize=(4.1 * len(panels), 0.9 + 4.0 * n))
+    grid = fig.add_gridspec(n, 1, hspace=0.1)
+    rows = [make_axes(grid[i], bins, panels, code, labels=i == n - 1) for i in range(n)]
+    fig.align_ylabels()
+    return fig, rows
+
+
+def make_axes(spec, bins, panels, code, labels=True) -> dict:
+    """The axes of one row, {panel: (x, top axes, bottom axes)}, in the cell `spec` of a grid."""
+    axes = spec.subgridspec(2, len(panels), height_ratios=[2.6, 1], hspace=0, wspace=0.3).subplots(sharex="col", squeeze=False)
     edges, radii, log_z = bins["mass_edges"], bins["radii"], np.log10(1 + bins["z_grid"])
     out = {}
     for panel, (top, bottom) in zip(panels, axes.T):
@@ -163,8 +171,11 @@ def make_axes(bins, panels=PANELS, code="Arborist"):
         bottom.set_ylim(-0.4, 0.4)
         out[panel] = x, top, bottom
     axes[1, 0].set_ylabel(rf"$\log\left(\frac{{\rm {code}}}{{\rm Symphony}}\right)$")
-    fig.align_ylabels()
-    return fig, out
+    if not labels:
+        for ax in axes[1]:
+            ax.set_xlabel("")
+            ax.tick_params(labelbottom=False, which="both")
+    return out
 
 
 def draw_symphony(axes, sym):
@@ -188,29 +199,28 @@ def draw_trees(axes, sym, run, label, color, band=True, **line):
             bottom.fill_between(x, ratio[1], ratio[2], color=color, alpha=0.2, lw=0)
 
 
-def compare(params, styles=None, file="measurements.h5", code="Arborist") -> list:
-    """One figure per parameter set in params.yaml, or per group of `file` in
-    `styles`, {name: (legend name, colour)}."""
+def compare(params, styles=None, file="measurements.h5", code="Arborist", panels=PANELS):
+    """The parameter sets in params.yaml, or the groups of `file` in `styles`,
+    {name: (legend name, colour)}, against Symphony in one figure, a row for each."""
     bins, runs, hosts = read_trees(params, styles or params["sets"], file)
     styles = styles or STYLES
-    sym, figures = read_symphony(params, hosts, bins), []
-    for name, run in runs.items():
+    sym = read_symphony(params, hosts, bins)
+    fig, rows = make_rows(bins, len(runs), panels, code)
+    for axes, (name, run) in zip(rows, runs.items()):
         label, color = styles.get(name, (name, "#7b3294"))
         print(f"{label}: {len(run['host'])} trees of {len(hosts)} hosts")
-        fig, axes = make_axes(bins, code=code)
         draw_symphony(axes, sym)
         draw_trees(axes, sym, run, label, color)
         axes["shmf"][1].legend(frameon=False, fontsize=11, loc="upper right")
-        figures.append(fig)
-    return figures
+    return fig
 
 
-def satgen(params) -> list:
-    """The figure of `compare` for the older SatGen trees, one per value of beta_DF."""
+def satgen(params):
+    """The figure of `compare` for the older SatGen trees, a row for each value of beta_DF."""
     file = "measurements_satgen.h5"
     if not (Path(params["output_dir"]) / file).exists():
         print(f"no {file} yet; run measure_satgen.py")
-        return []
+        return None
     styles = {name: (rf"SatGen, $\beta_{{\rm DF}}={beta:g}$", color)
               for (name, (beta, _)), color in zip(satgen_runs(params).items(), SATGEN_COLORS)}
     return compare(params, styles, file, code="SatGen")
@@ -226,12 +236,12 @@ def _error(sym, panel) -> np.ndarray:
     return np.nanstd(draws, axis=0)
 
 
-def survival(params, names=None) -> list:
-    """What falls in directly and what is left of it at z=0: one figure per
-    set, by default the one used for the evolution runs."""
+def survival(params, names=None):
+    """What falls in directly and what is left of it at z=0, by default for
+    the set used for the evolution runs."""
     names = names or [params["evolution_runs"]["trees_from"]]
     bins, runs, hosts = read_trees(params, names)
-    sym, figures = read_symphony(params, hosts, bins), []
+    sym = read_symphony(params, hosts, bins)
     print("direct infalls per host, and the fraction alive at z=0, by particles at infall:")
     cuts = ((">300", 0), (">900", 2), (">4700", 5))                          # first mass bin
     for label, run in [("Symphony", sym)] + [(STYLES.get(name, (name,))[0], run) for name, run in runs.items()]:
@@ -239,14 +249,12 @@ def survival(params, names=None) -> list:
         error = infall[:, 0:].sum(1).std() / np.sqrt(len(infall))
         print(f"  {label:13s}" + "   ".join(f"{cut}: {infall[:, i:].sum(1).mean():6.1f}, {alive[:, i:].sum() / infall[:, i:].sum():.3f}"
                                              for cut, i in cuts) + f"   (error on the first: {error:.1f})")
-    for name, run in runs.items():
-        label, color = STYLES.get(name, (name, "#7b3294"))
-        fig, axes = make_axes(bins, ("infall", "alive", "left"))
+    fig, rows = make_rows(bins, len(runs), ("infall", "alive", "left"))
+    for axes, (name, run) in zip(rows, runs.items()):
         draw_symphony(axes, sym)
-        draw_trees(axes, sym, run, label, color)
+        draw_trees(axes, sym, run, *STYLES.get(name, (name, "#7b3294")))
         axes["infall"][1].legend(frameon=False, fontsize=11, loc="upper right")
-        figures.append(fig)
-    return figures
+    return fig
 
 
 def read_evolution(params) -> tuple:
@@ -261,20 +269,21 @@ def read_evolution(params) -> tuple:
     return bins, runs, read_symphony(params, hosts, bins), {name: s for name, s in settings.items() if name in runs}
 
 
-def evolution(params) -> list:
-    """One figure per evolution parameter, the others at their reference values."""
+def evolution(params):
+    """One row of panels per evolution parameter, the others at their reference values."""
     bins, runs, sym, settings = read_evolution(params)
     if not settings:
         print(NO_RUNS)
-        return []
-    reference, figures = params["evolution_runs"]["trees_from"], []
-    for key in dict.fromkeys([*(params["evolution_runs"].get("grid") or {}), *(params["evolution_runs"].get("vary") or {})]):
-        fiducial = params["evolution"][key]
+        return None
+    spec, reference, varied = params["evolution_runs"], params["evolution_runs"]["trees_from"], {}
+    for key in dict.fromkeys([*(spec.get("grid") or {}), *(spec.get("vary") or {})]):
         chosen = {s[key]: name for name, s in settings.items() if s == {**params["evolution"], key: s[key]}}
-        if not chosen:
-            continue
+        if chosen:
+            varied[key] = chosen
+    fig, rows = make_rows(bins, len(varied))
+    for (key, chosen), axes in zip(varied.items(), rows):
+        fiducial = params["evolution"][key]
         values = sorted([*chosen, fiducial])
-        fig, axes = make_axes(bins, ("shmf", "radial"))
         draw_symphony(axes, sym)
         for value, color in zip(values, plt.get_cmap("plasma_r")(np.linspace(0.15, 0.9, len(values)))):
             is_reference = value == fiducial
@@ -282,28 +291,31 @@ def evolution(params) -> list:
                        band=is_reference, ls="--" if is_reference else "-")
         axes["shmf"][1].legend(frameon=False, fontsize=10, loc="upper right", title=LABELS.get(key, key),
                                title_fontsize=10)
-        figures.append(fig)
-    return figures
+    return fig
 
 
 def chi2(run, sym) -> dict:
     """{panel: mean squared distance between the two curves, in errors on Symphony's}."""
     out = {}
-    for panel in ("shmf", "radial"):
-        ok = np.sum(sym[panel] > 0, axis=0) >= 10                    # at least 10 hosts with something in the bin
-        out[panel] = float(np.nanmean(((curve(run, panel)[0] - curve(sym, panel)[0]) / _error(sym, panel))[ok] ** 2))
+    for panel in PANELS:
+        error = _error(sym, panel)
+        ok = error > 0                                               # the histories are all 1 at z=0
+        if panel != "mah":
+            ok &= np.sum(sym[panel] > 0, axis=0) >= 10               # at least 10 hosts with something in the bin
+        out[panel] = float(np.nanmean(((curve(run, panel)[0] - curve(sym, panel)[0])[ok] / error[ok]) ** 2))
     return out
 
 
 def rank(params):
-    """Print every evolution run, best first: chi2 / N against Symphony for the SHMF and the
-    radial distribution, and their mean, by which the runs are sorted. The points of one
+    """Print every evolution run, best first: chi2 / N against Symphony for the SHMF, the radial
+    distribution and the mass history, and their mean, by which the runs are sorted. The points of one
     curve are correlated, so chi2 ranks the runs; it is not a probability."""
     bins, runs, sym, settings = read_evolution(params)
     if not settings:
         print(NO_RUNS)
         return
-    print(f"{'chi2':32s}   shmf  radial |  mean")
-    for c, name in sorted((list(chi2(run, sym).values()), name) for name, run in runs.items()):
+    print(f"{'chi2':32s}   shmf  radial     mah |  mean")
+    rows = [(list(chi2(run, sym).values()), name) for name, run in runs.items()]
+    for c, name in sorted(rows, key=lambda row: np.mean(row[0])):
         label = name.split("/")[-1] if "/" in name else f"{name} (reference)"
-        print(f"{label:32s} {c[0]:6.1f}  {c[1]:6.1f} | {np.mean(c):5.1f}")
+        print(f"{label:32s} {c[0]:6.1f}  {c[1]:6.1f}  {c[2]:6.1f} | {np.mean(c):5.1f}")

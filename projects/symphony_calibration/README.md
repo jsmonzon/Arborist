@@ -35,7 +35,7 @@ ready; see [Evolution parameters](#evolution-parameters).
 | `run_evolution.py` | evolves the trees of one set again with other evolution parameters |
 | `measure_trees.py` | measures the curves of the figures from the trees → `measurements.h5` |
 | `measure_satgen.py` | measures older SatGen trees of the same hosts in the same way → `measurements_satgen.h5` |
-| `figures.ipynb` | the figures: one per set against Symphony, one per `beta_DF` of the SatGen trees, one per evolution parameter, and a ranking of the evolution runs |
+| `figures.ipynb` | the figures: the sets against Symphony, the SatGen trees with three values of `beta_DF` and the evolution parameters, each one figure, and a ranking of the evolution runs |
 | `figures.py` | the functions the notebook calls; they return figures and write no files |
 | `common.py` | settings, and where the trees are |
 
@@ -61,12 +61,52 @@ directory in `params.yaml`, or from `data/` here if that directory does not exis
 another machine copy the two files there (`measurements.h5` is about 70 MB for
 13,500 trees). Figures are shown in the notebook, not saved.
 
-There is one figure per set with three panels: dN/dlog m,
+The sets are in one figure, a row for each, with three columns: dN/dlog m,
 $N(<r/R_{\rm vir})$ and $M(z)/M_0$ against $\log(1+z)$. Symphony is black, the mean of
 its hosts. Arborist is the mean over all trees, with a band of ±1 standard
 deviation: its host-to-host scatter. Below is $\log$(Arborist/Symphony).
 $M(z)$ counts only the mass inside $R_{\rm vir}$ at each time, as in Symphony, and
 is averaged in $\log M$.
+
+## The cuts, plot by plot
+
+300 particles are 8.46e7 Msun/h. "Order" is the order $k$ in the hierarchy today: $k=1$ orbits the
+host, $k=2$ orbits a $k=1$ subhalo, and so on.
+
+| | SHMF | Radial distribution | Mass history |
+|---|---|---|---|
+| **What** | dN/dlog m at z=0 | $N(<r/R_{\rm vir})$ at z=0 | $M(z)/M_0$ of the host |
+| **Mass** | bound mass today > 300 particles | the same subhalos | no cut on subhalos |
+| Arborist | `bound_mass` | | tree mass minus the bound subhalos outside $R_{\rm vir}(z)$ |
+| Symphony | Symfind `m` | | Rockstar $M_{\rm vir}$ |
+| **Radius** | $r<R_{\rm vir}$ today | $r<R_{\rm vir}$ today | inside $R_{\rm vir}$ at each redshift |
+| **Order** | every $k$ | every $k$ | every $k$ |
+| **Average** | mean number per host | mean number per host | mean of $\log M/M_0$ |
+
+- **Mass.** Every mass is inclusive: it contains the subhalos inside the halo, in both codes. There is
+  no cut on peak mass or mass at infall. symlib lists halos that had at least 300 particles at
+  their peak, which everything above 300 today did, and Arborist's trees go down to 100, so both are
+  complete above the cut.
+- **Radius.** $r$ is the 3D distance to the centre of the main host, also for a subhalo of a subhalo.
+  $R_{\rm vir}$ is that of Bryan & Norman (1998) in both, and the same number for the same host. Splashback
+  subhalos, outside $R_{\rm vir}$ today, are left out of both. In the radial panel each
+  distance is divided by the $R_{\rm vir}$ of its own host; the counts are not normalized, so the curve ends
+  at the number of subhalos in the SHMF.
+- **Order.** Each subhalo counts once, with its own mass, whatever it orbits. Symphony's list also
+  holds subhalos of subhalos, but not their $k$, so a split by $k$ cannot be compared.
+- **Mass history.** A tree's mass holds everything ever accreted; a halo finder only sees what is inside
+  $R_{\rm vir}$. So at every redshift the subhalos outside $R_{\rm vir}(z)$ then are taken out of the tree's mass
+  (those still above 100 particles). Each is judged by its own position and taken out without the
+  subhalos inside it, so nothing is taken out twice. Each history is divided by its own value
+  today, and runs from z=0 to 4.
+
+**Not identical, and not corrected:**
+
+- The tree's mass at z=0 is set to Symphony's $M_{\rm vir}$ with splashback subhalos included, so
+  Arborist's hosts are a few per cent light inside $R_{\rm vir}$.
+- Mass stripped from a subhalo outside $R_{\rm vir}$ stays in the host's mass.
+- Symphony loses some subhalos numerically, most near the centre; Arborist does not.
+- Halo570 and Halo628 have sudden drops in their Symphony histories and are included.
 
 ## Evolution parameters
 
@@ -111,8 +151,8 @@ under 1%, so they are not varied.
 **Trees or evolution?** An excess of subhalos at z=0 can come from too many infalls
 instead of too little stripping. `figures.survival` separates the two for direct infalls: how
 many fall in, which fraction is alive at z=0, and how much mass the survivors
-have left. It is a side check: the evolution runs are compared and ranked on the SHMF and the
-radial distribution.
+have left. It is a side check: the evolution runs are compared and ranked on the SHMF, the
+radial distribution and the mass history, like the sets.
 
 ## The older SatGen trees
 
