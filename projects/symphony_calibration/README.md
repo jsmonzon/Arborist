@@ -35,7 +35,7 @@ ready; see [Evolution parameters](#evolution-parameters).
 | `run_evolution.py` | evolves the trees of one set again with other evolution parameters |
 | `measure_trees.py` | measures the curves of the figures from the trees → `measurements.h5` |
 | `measure_satgen.py` | measures older SatGen trees of the same hosts in the same way → `measurements_satgen.h5` |
-| `measure_fbound.py` | f_bound of the dark matter, m(<r_max) today / at peak, per subhalo, from the canopies and Symphony's Rockstar catalogue → `fbound.h5` (a few minutes on 4 cores) |
+| `measure_fbound.py` | f_bound of the dark matter, bound mass at z=0 / mass at infall (Symfind in Symphony), per subhalo → `fbound.h5` (a few minutes on 4 cores) |
 | `figures.ipynb` | the figures: the sets against Symphony, the SatGen trees with three values of `beta_DF` and the evolution parameters, each one figure, and a ranking of the evolution runs |
 | `figures.py` | the functions the notebook calls; they return figures and write no files |
 | `common.py` | settings, and where the trees are |
