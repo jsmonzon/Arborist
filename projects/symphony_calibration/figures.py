@@ -25,6 +25,10 @@ reference, the settings every other run differs from, is dashed and has the band
 
 `rank`: a table of every evolution run, with chi2 against Symphony.
 
+`fbound`: how much of their inner mass the subhalos of the SHMF keep, m(<r_max) today over
+m(<r_max) at peak, as P(<f_bound) with a column per parameter set, drawn like the stellar
+f_bound of the SatGen paper. Reads fbound.h5 (measure_fbound.py).
+
 In `compare`, the subhalos are all those within R_vir of the host at z=0 that have more
 than 300 particles at z=0 (`min_particles` in params.yaml), whatever their order. Both
 panels show the same subhalos, in all codes. Every function takes `particles=100` or 300 to
@@ -325,3 +329,65 @@ def rank(params, particles=None):
     for c, name in sorted(rows, key=lambda row: np.mean(row[0])):
         label = name.split("/")[-1] if "/" in name else f"{name} (reference)"
         print(f"{label:32s} {c[0]:6.1f}  {c[1]:6.1f}  {c[2]:6.1f} | {np.mean(c):5.1f}")
+
+
+#: f_bound grid of the cumulative distributions.
+FBOUND_GRID = np.linspace(0, 1.5, 301)
+
+
+def _cdf(values) -> np.ndarray:
+    values = np.sort(values[np.isfinite(values)])
+    return np.searchsorted(values, FBOUND_GRID, side="right") / max(len(values), 1)
+
+
+def fbound(params, names=None, particles=None, file="fbound.h5"):
+    """
+    f_bound of the dark matter, m(<r_max) today / m(<r_max) at peak, for the subhalos of the
+    SHMF (inside R_vir at z=0, more than 300 particles today, or `particles`). Made by
+    measure_fbound.py; its docstring has the definitions.
+
+    Drawn like the stellar f_bound of the SatGen paper: one column per parameter set. Top: the
+    cumulative P(<f_bound) of all subhalos of all hosts together, Symphony in black, the set
+    in its colour, with a band from the 16th to the 84th percentile of the distributions of
+    single trees (Arborist's host-to-host scatter: every tree is one possible host). Bottom:
+    Arborist minus Symphony, in percentage points. Symphony uses only the hosts with trees,
+    and only the subhalos Rockstar still has at z=0.
+    """
+    names = names or list(STYLES)
+    with h5py.File(Path(params["output_dir"]) / file, "r") as f:
+        m_p = float(f.attrs["particle_mass_msun_h"])
+        cut = (particles or params["min_particles"]) * m_p
+        names = [n for n in names if n in f]
+        hosts = sorted(set.intersection(*(set(f[n]["host"][()]) for n in names)))
+        s = f["symphony"]
+        keep = (s["m_z0"][()] > cut) & s["has_rockstar"][()].astype(bool) & np.isin(s["host"][()], hosts)
+        sym = _cdf(s["fbound"][()][keep])
+        runs = {}
+        for n in names:
+            g = f[n]
+            keep = (g["m_z0"][()] > cut) & np.isin(g["host"][()], hosts)
+            runs[n] = (g["fbound"][()][keep], g["tree"][()][keep])
+
+    fig, ax = plt.subplots(2, len(names), figsize=(4.2 * len(names), 4.8), sharex=True, sharey="row",
+                           gridspec_kw=dict(height_ratios=[3, 1], hspace=0.06, wspace=0.06), squeeze=False)
+    for j, n in enumerate(names):
+        label, color = STYLES.get(n, (n, "#7b3294"))
+        fb, tree = runs[n]
+        order = np.argsort(tree, kind="stable")
+        groups = np.split(fb[order], np.flatnonzero(np.diff(tree[order])) + 1)
+        low, high = np.percentile([_cdf(g) for g in groups if len(g)], [16, 84], axis=0)
+        top, bottom = ax[0, j], ax[1, j]
+        top.fill_between(FBOUND_GRID, low, high, color=color, alpha=0.2, lw=0)
+        top.plot(FBOUND_GRID, sym, color="k", lw=1.6, label="Symphony")
+        top.plot(FBOUND_GRID, _cdf(fb), color=color, lw=2, label=label)
+        top.legend(frameon=False, loc="upper left", fontsize=11)
+        bottom.axhline(0, color="k", lw=1)
+        bottom.plot(FBOUND_GRID, 100 * (_cdf(fb) - sym), color=color, lw=2)
+        bottom.set_xlabel(r"$f_{\rm bound} = m(<r_{\max})\,/\,m_{\rm peak}(<r_{\max})$")
+    ax[0, 0].set(xlim=(0, FBOUND_GRID[-1]), ylim=(0, 1), ylabel=r"$P(<f_{\rm bound})$",
+                 xticks=[0, 0.25, 0.5, 0.75, 1, 1.25])
+    ax[1, 0].set_ylabel("Arborist $-$\nSymphony [% pts]")
+    for a in ax[0]:
+        a.axvline(1, color="0.6", lw=0.8, ls=":")
+    fig.align_ylabels(ax[:, 0])
+    return fig
